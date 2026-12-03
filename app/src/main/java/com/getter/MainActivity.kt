@@ -100,6 +100,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
 import androidx.compose.material.icons.filled.WifiOff
@@ -168,6 +169,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -324,6 +326,8 @@ class MainActivity : ComponentActivity() {
         FileSafetyScanner.init(applicationContext)
         DownloadManagerCore.init(applicationContext)
         TorrentEngineManager.init(applicationContext)
+        // The browser tab follows the DNS chosen in Settings (WebView only uses the device's DNS otherwise)
+        com.getter.browser.BrowserDnsProxy.start()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2685,29 +2689,32 @@ private fun DownloadsScreen(
                 }
             }
         } else {
-            // Row 1: Clean Title + Utility Actions (wraps gracefully on larger fonts so title never clips)
-            FlowRow(
+            // Row 1: Title + utility actions on one line. On narrow screens or with a wide font the title
+            // shrinks a little instead of pushing the buttons onto a second line.
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val roomyHeader = maxWidth >= 400.dp
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                com.getter.ui.components.SingleLineFitText(
                     text = "Downloads",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    softWrap = false,
-                    modifier = Modifier.align(Alignment.CenterVertically)
+                    minFontSize = 20.sp,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.align(Alignment.CenterVertically)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     NerdModeToggleButton(
                         enabled = nerdModeEnabled,
                         onToggle = onToggleNerdMode,
-                        modifier = Modifier.padding(end = 2.dp)
+                        modifier = Modifier.padding(end = 2.dp),
+                        showLabel = roomyHeader
                     )
 
                     IconButton(
@@ -2844,6 +2851,7 @@ private fun DownloadsScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -3579,7 +3587,8 @@ private fun SettingsScreen(
             "downloads",
             "data_speed",
             "background_safety",
-            "media_tools",
+            "storage",
+            "media",
             "torrents",
             "advanced",
             "about_updates"
@@ -3801,7 +3810,7 @@ private fun SettingsScreen(
                                     text = "Cap download speed to keep browsing smooth",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -4262,6 +4271,19 @@ private fun SettingsScreen(
                 }
             }
 
+            // Storage: what Getter keeps on the phone, and a clean-up for leftovers
+            item(key = "sec_storage") {
+                SettingsAccordionCard(
+                    title = "Storage",
+                    subtitle = com.getter.ui.components.storageSettingsSummary(),
+                    icon = Icons.Default.Storage,
+                    expanded = "storage" in expandedSet,
+                    onToggle = { toggleSection("storage") }
+                ) {
+                    com.getter.ui.components.StorageSettingsPanel()
+                }
+            }
+
             // Power User Category Label
             item(key = "label_power_user") {
                 SettingsSectionLabel("POWER USER")
@@ -4512,14 +4534,14 @@ private fun SettingsAccordionCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -4905,15 +4927,14 @@ private fun AboutUpdatesSettingsCard(
                 }
             )
 
-            Row(
+            com.getter.ui.components.AdaptiveButtonRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                spacing = 10.dp
             ) {
                 FilledTonalButton(
                     onClick = onCheckNow,
                     enabled = appUpdateState !is AppUpdateState.Checking &&
-                        appUpdateState !is AppUpdateState.Downloading,
-                    modifier = Modifier.weight(1f)
+                        appUpdateState !is AppUpdateState.Downloading
                 ) {
                     Text(
                         text = if (appUpdateState is AppUpdateState.Checking) "Checking…" else "Check for Updates",
@@ -4924,8 +4945,7 @@ private fun AboutUpdatesSettingsCard(
 
                 if (hasAvailableOrDownload) {
                     Button(
-                        onClick = onOpenUpdateDialog,
-                        modifier = Modifier.weight(1f)
+                        onClick = onOpenUpdateDialog
                     ) {
                         Text(
                             text = if (appUpdateState is AppUpdateState.ReadyToInstall) "Install Now" else "View Update",

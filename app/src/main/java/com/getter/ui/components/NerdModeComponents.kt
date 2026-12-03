@@ -143,7 +143,9 @@ fun latencyColor(latencyMs: Long): Color {
 fun NerdModeToggleButton(
     enabled: Boolean,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** False on narrow screens: just the bolt, so the screen title keeps its room. */
+    showLabel: Boolean = true
 ) {
     val haptics = LocalHapticFeedback.current
     Surface(
@@ -171,7 +173,7 @@ fun NerdModeToggleButton(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = if (showLabel) 11.dp else 9.dp, vertical = 7.dp)
         ) {
             Icon(
                 imageVector = Icons.Filled.Bolt,
@@ -183,7 +185,7 @@ fun NerdModeToggleButton(
                 },
                 modifier = Modifier.size(15.dp)
             )
-            Text(
+            if (showLabel) Text(
                 text = "Nerd",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (enabled) FontWeight.Bold else FontWeight.Medium,

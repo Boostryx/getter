@@ -100,6 +100,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.getter.core.BackgroundPermissionsHelper
 import com.getter.core.DebridClient
@@ -1332,11 +1333,12 @@ fun PowerNetworkSettingsContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
+                        // One line: the times shrink a little on narrow screens instead of breaking apart
+                        SingleLineFitText(
                             text = "${DownloadScheduler.formatMinuteOfDay(schedulerStartMinute)} → ${DownloadScheduler.formatMinuteOfDay(schedulerEndMinute)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = if (schedulerEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            minFontSize = 10.sp,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -2275,10 +2277,11 @@ fun DataSaverSettingsCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
+                        SingleLineFitText(
                             text = "${DownloadScheduler.formatMinuteOfDay(freeNightStartMinute)} → ${DownloadScheduler.formatMinuteOfDay(freeNightEndMinute)}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            minFontSize = 10.sp
                         )
                     }
                     OutlinedButton(

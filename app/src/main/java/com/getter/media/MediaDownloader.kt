@@ -106,16 +106,19 @@ object MediaDownloader {
      * Deletes work folders no task owns any more (a task removed while the app was being killed, an older
      * version's leftovers). Partial videos can be gigabytes, so they must not pile up unseen.
      */
-    fun sweepOrphans(context: Context, keepTaskIds: Set<String>) {
+    fun sweepOrphans(context: Context, keepTaskIds: Set<String>, minAgeMs: Long = 60 * 60 * 1000L): Long {
+        var freed = 0L
         runCatching {
-            val root = workDir(context, "probe").parentFile ?: return
+            val root = workDir(context, "probe").parentFile ?: return 0L
             val keep = keepTaskIds.map { workDir(context, it).name }.toSet()
-            val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
-            root.listFiles()?.filter { it.isDirectory && it.name !in keep && it.lastModified() < cutoff }?.forEach {
+            val cutoff = System.currentTimeMillis() - minAgeMs
+            root.listFiles()?.filter { it.isDirectory && it.name !in keep && it.lastModified() <= cutoff }?.forEach {
                 Log.i(TAG, "Removing leftover work folder ${it.name}")
-                it.deleteRecursively()
+                val size = it.walkBottomUp().filter { f -> f.isFile }.sumOf { f -> f.length() }
+                if (it.deleteRecursively()) freed += size
             }
         }
+        return freed
     }
 
     suspend fun run(job: MediaJob, host: MediaTransferHost): File {

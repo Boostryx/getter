@@ -146,6 +146,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.getter.core.DownloadScheduler
 import com.getter.core.FileSafetyScanner
@@ -508,28 +509,31 @@ fun TorrentsScreen(
                 }
             }
         } else {
-            FlowRow(
+            // Title + actions on one line; the title shrinks a little on narrow screens instead of wrapping
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val roomyHeader = maxWidth >= 400.dp
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
+                SingleLineFitText(
                     text = "Torrents",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
-                    softWrap = false,
-                    modifier = Modifier.align(Alignment.CenterVertically)
+                    minFontSize = 20.sp,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.align(Alignment.CenterVertically)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     NerdModeToggleButton(
                         enabled = nerdModeEnabled,
                         onToggle = onToggleNerdMode,
-                        modifier = Modifier.padding(end = 2.dp)
+                        modifier = Modifier.padding(end = 2.dp),
+                        showLabel = roomyHeader
                     )
 
                     IconButton(
@@ -686,6 +690,7 @@ fun TorrentsScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -3965,12 +3970,9 @@ fun TorrentSettingsCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            // Button beside the text when there's room, below it on narrow screens
+            InfoActionRow(modifier = Modifier.fillMaxWidth()) {
+                Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -3989,7 +3991,6 @@ fun TorrentSettingsCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
                 FilledTonalButton(
                     enabled = !isUpdatingTrackers,
                     onClick = {

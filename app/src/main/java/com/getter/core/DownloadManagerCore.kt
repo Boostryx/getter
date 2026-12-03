@@ -270,6 +270,10 @@ object DownloadManagerCore {
     private val bypassDataLimitsTaskIds = ConcurrentHashMap.newKeySet<String>()
     private val autoRefreshAttemptsByTaskId = ConcurrentHashMap<String, Int>()
     private val mediaWorkSwept = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** True once the saved downloads list has been read, so [activeDownloads] is complete. */
+    @Volatile
+    var tasksLoaded = false
+        private set
     private val offlineRetryCountsByTaskId = ConcurrentHashMap<String, Int>()
     private val taskCellularUsedBytes = ConcurrentHashMap<String, AtomicLong>()
     private val transientStageMessages = ConcurrentHashMap<String, String>()
@@ -452,6 +456,7 @@ object DownloadManagerCore {
                         if (ctx != null) scope.launch(Dispatchers.IO) {
                             delay(15_000L)
                             MediaDownloader.sweepOrphans(ctx, keep + _activeDownloads.value.map { it.id })
+                            StorageCleaner.dropOldUpdateFiles(ctx)
                         }
                     }
                     val mapped = entities.map { entity ->
@@ -520,6 +525,7 @@ object DownloadManagerCore {
                         )
                     }
                     _activeDownloads.value = mapped
+                    tasksLoaded = true
                 }
             }
         }

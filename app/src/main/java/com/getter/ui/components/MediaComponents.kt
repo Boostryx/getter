@@ -786,7 +786,8 @@ fun MediaSettingsPanel() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf("mp4" to "MP4 (plays everywhere)", "mkv" to "MKV (any codec)").forEachIndexed { i, (c, label) ->
+            // Short labels so they fit on small phones; what each one means is spelled out below
+            listOf("mp4" to "MP4", "mkv" to "MKV").forEachIndexed { i, (c, label) ->
                 SegmentedButton(
                     selected = container == c,
                     onClick = { MediaPreferences.setContainer(c) },
@@ -795,6 +796,12 @@ fun MediaSettingsPanel() {
                 )
             }
         }
+        Text(
+            if (container == "mkv") "Holds any video and sound format; some players can't open it"
+            else "Plays everywhere: phones, TVs and editors",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text("Audio-only downloads", style = MaterialTheme.typography.titleSmall)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             AudioOutputFormat.entries.forEachIndexed { i, a ->

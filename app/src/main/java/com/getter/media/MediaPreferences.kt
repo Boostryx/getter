@@ -33,7 +33,7 @@ enum class PreferredQuality(val maxHeight: Int, val label: String) {
 }
 
 enum class AudioOutputFormat(val key: String, val label: String, val hint: String) {
-    ORIGINAL("original", "Original (M4A / Opus)", "No conversion, best quality, fastest"),
+    ORIGINAL("original", "Original", "M4A or Opus as the site sends it: no conversion, best quality, fastest"),
     MP3("mp3", "MP3", "Converted to MP3 (uses FFmpeg), plays everywhere");
 
     companion object {
