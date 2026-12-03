@@ -1,0 +1,576 @@
+package com.getter.browser
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.net.Uri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.UUID
+
+data class BrowserTab(
+    val id: String = UUID.randomUUID().toString(),
+    val url: String = DEFAULT_HOME_URL,
+    val title: String = "New Tab",
+    val favicon: Bitmap? = null,
+    val isIncognito: Boolean = false,
+    val desktopMode: Boolean = false,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val parentTabId: String? = null,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val NEW_TAB_URL = "about:newtab"
+        const val DEFAULT_HOME_URL = NEW_TAB_URL
+
+        fun isNewTabUrl(url: String?): Boolean {
+            return url?.trim().equals(NEW_TAB_URL, ignoreCase = true)
+        }
+    }
+}
+
+data class BrowserHistoryEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val url: String,
+    val visitedAt: Long = System.currentTimeMillis()
+)
+
+data class BrowserBookmark(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val url: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+enum class BookmarkToggleResult {
+    ADDED,
+    REMOVED,
+    INVALID_URL
+}
+
+class TabManager(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    // Dedicated single-threaded IO dispatcher serializes SharedPreferences writes off the Main thread cleanly
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    private val _tabs = MutableStateFlow<List<BrowserTab>>(emptyList())
+    val tabs: StateFlow<List<BrowserTab>> = _tabs.asStateFlow()
+
+    private val _activeTab = MutableStateFlow(BrowserTab())
+    val activeTab: StateFlow<BrowserTab> = _activeTab.asStateFlow()
+
+    private val _history = MutableStateFlow<List<BrowserHistoryEntry>>(emptyList())
+    val history: StateFlow<List<BrowserHistoryEntry>> = _history.asStateFlow()
+
+    private val _bookmarks = MutableStateFlow<List<BrowserBookmark>>(emptyList())
+    val bookmarks: StateFlow<List<BrowserBookmark>> = _bookmarks.asStateFlow()
+
+    init {
+        restoreTabsFromStorage()
+        restoreHistoryFromStorage()
+        restoreBookmarksFromStorage()
+    }
+
+    @Synchronized
+    fun openTab(
+        url: String = BrowserTab.DEFAULT_HOME_URL,
+        isIncognito: Boolean = false,
+        desktopMode: Boolean = false,
+        selectImmediately: Boolean = true,
+        parentTabId: String? = null
+    ): BrowserTab {
+        val sanitizedUrl = url.trim().ifEmpty { BrowserTab.DEFAULT_HOME_URL }
+        val newTab = BrowserTab(
+            id = UUID.randomUUID().toString(),
+            url = sanitizedUrl,
+            title = deriveInitialTitle(sanitizedUrl, isIncognito),
+            isIncognito = isIncognito,
+            desktopMode = desktopMode,
+            parentTabId = parentTabId,
+            createdAt = System.currentTimeMillis()
+        )
+
+        _tabs.update { current -> current + newTab }
+        if (selectImmediately || _tabs.value.size == 1) {
+            _activeTab.value = newTab
+        }
+        if (sanitizedUrl != "about:blank" && !isIncognito) {
+            persistTabsToStorage()
+        }
+        return newTab
+    }
+
+    @Synchronized
+    fun closeTab(tabId: String) {
+        val currentList = _tabs.value
+        val closingIndex = currentList.indexOfFirst { it.id == tabId }
+        if (closingIndex == -1) return
+        val closingTab = currentList[closingIndex]
+
+        val updatedList = currentList.filterNot { it.id == tabId }
+        if (updatedList.isEmpty()) {
+            val replacement = BrowserTab(
+                id = UUID.randomUUID().toString(),
+                url = BrowserTab.DEFAULT_HOME_URL,
+                title = "New Tab"
+            )
+            _tabs.value = listOf(replacement)
+            _activeTab.value = replacement
+        } else {
+            _tabs.value = updatedList
+            if (_activeTab.value.id == tabId) {
+                val parentTarget = closingTab.parentTabId?.let { pid ->
+                    updatedList.firstOrNull { it.id == pid }
+                }
+                val nextIndex = closingIndex.coerceAtMost(updatedList.lastIndex)
+                _activeTab.value = parentTarget ?: updatedList[nextIndex]
+            }
+        }
+        persistTabsToStorage()
+    }
+
+    @Synchronized
+    fun selectTab(tabId: String) {
+        if (_activeTab.value.id == tabId) return
+        val target = _tabs.value.firstOrNull { it.id == tabId } ?: return
+        _activeTab.value = target
+        persistTabsToStorage()
+    }
+
+    @Synchronized
+    fun closeAllTabs() {
+        val freshTab = BrowserTab(
+            id = UUID.randomUUID().toString(),
+            url = BrowserTab.DEFAULT_HOME_URL,
+            title = "New Tab"
+        )
+        _tabs.value = listOf(freshTab)
+        _activeTab.value = freshTab
+        persistTabsToStorage()
+    }
+
+    @Synchronized
+    fun closeIncognitoTabs() {
+        val remaining = _tabs.value.filterNot { it.isIncognito }
+        if (remaining.isEmpty()) {
+            closeAllTabs()
+        } else {
+            _tabs.value = remaining
+            if (_activeTab.value.isIncognito) {
+                _activeTab.value = remaining.last()
+            }
+            persistTabsToStorage()
+        }
+    }
+
+    @Synchronized
+    fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
+        var previousTarget: BrowserTab? = null
+        var updatedTarget: BrowserTab? = null
+        _tabs.update { list ->
+            list.map { tab ->
+                if (tab.id == tabId) {
+                    previousTarget = tab
+                    transform(tab).also { updatedTarget = it }
+                } else {
+                    tab
+                }
+            }
+        }
+        val modified = updatedTarget ?: return
+        val prior = previousTarget
+        if (_activeTab.value.id == tabId) {
+            _activeTab.value = modified
+        }
+        val persistedFieldsChanged = prior == null ||
+            prior.url != modified.url ||
+            prior.title != modified.title ||
+            prior.desktopMode != modified.desktopMode
+        if (!modified.isIncognito && persistedFieldsChanged && modified.url != "about:blank") {
+            persistTabsToStorage()
+        }
+    }
+
+    @Synchronized
+    fun recordHistory(title: String, url: String, isIncognito: Boolean) {
+        if (isIncognito) return
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty() || cleanUrl.startsWith("about:") || cleanUrl.startsWith("javascript:")) {
+            return
+        }
+        val cleanTitle = title.trim().ifEmpty { cleanUrl }
+        val existing = _history.value
+        if (existing.firstOrNull()?.url == cleanUrl && existing.firstOrNull()?.title == cleanTitle) return
+
+        val entry = BrowserHistoryEntry(
+            title = cleanTitle,
+            url = cleanUrl,
+            visitedAt = System.currentTimeMillis()
+        )
+        val updated = (listOf(entry) + existing.filterNot { it.url == cleanUrl }).take(MAX_HISTORY_ENTRIES)
+        _history.value = updated
+        persistHistoryToStorage(updated)
+    }
+
+    @Synchronized
+    fun removeHistoryEntry(entryId: String) {
+        val updated = _history.value.filterNot { it.id == entryId }
+        _history.value = updated
+        persistHistoryToStorage(updated)
+    }
+
+    @Synchronized
+    fun clearHistory() {
+        _history.value = emptyList()
+        persistScope.launch {
+            prefs.edit().remove(KEY_HISTORY_JSON).apply()
+        }
+    }
+
+    fun matchingHistory(query: String, limit: Int = 4): List<BrowserHistoryEntry> {
+        val clean = query.trim().lowercase(Locale.ROOT)
+        val entries = _history.value
+        if (clean.isEmpty()) return entries.take(limit)
+        return entries
+            .filter {
+                it.title.lowercase(Locale.ROOT).contains(clean) || it.url.lowercase(Locale.ROOT).contains(clean)
+            }
+            .take(limit)
+    }
+
+    fun isBookmarked(url: String): Boolean {
+        val normalized = normalizeBookmarkUrl(url) ?: return false
+        return _bookmarks.value.any { normalizeBookmarkUrl(it.url) == normalized }
+    }
+
+    @Synchronized
+    fun toggleBookmarkResult(title: String, url: String): BookmarkToggleResult {
+        val cleanUrl = sanitizeBookmarkInputUrl(url) ?: return BookmarkToggleResult.INVALID_URL
+        val targetNorm = normalizeBookmarkUrl(cleanUrl) ?: return BookmarkToggleResult.INVALID_URL
+        val existing = _bookmarks.value
+        val alreadyExists = existing.any { normalizeBookmarkUrl(it.url) == targetNorm }
+        val updated = if (alreadyExists) {
+            existing.filterNot { normalizeBookmarkUrl(it.url) == targetNorm }
+        } else {
+            val cleanTitle = title.trim().ifEmpty { deriveInitialTitle(cleanUrl, false) }
+            listOf(BrowserBookmark(title = cleanTitle, url = cleanUrl)) + existing
+        }
+        _bookmarks.value = updated
+        persistBookmarksToStorage(updated)
+        return if (alreadyExists) BookmarkToggleResult.REMOVED else BookmarkToggleResult.ADDED
+    }
+
+    @Synchronized
+    fun toggleBookmark(title: String, url: String): Boolean {
+        return toggleBookmarkResult(title, url) == BookmarkToggleResult.ADDED
+    }
+
+    @Synchronized
+    fun addBookmark(title: String, url: String): Boolean {
+        val cleanUrl = sanitizeBookmarkInputUrl(url) ?: return false
+        val targetNorm = normalizeBookmarkUrl(cleanUrl) ?: return false
+        val cleanTitle = title.trim().ifEmpty { deriveInitialTitle(cleanUrl, false) }
+        val existing = _bookmarks.value
+        val matchIdx = existing.indexOfFirst { normalizeBookmarkUrl(it.url) == targetNorm }
+        val updated = if (matchIdx >= 0) {
+            existing.mapIndexed { idx, b ->
+                if (idx == matchIdx) b.copy(title = cleanTitle, url = cleanUrl) else b
+            }
+        } else {
+            listOf(BrowserBookmark(title = cleanTitle, url = cleanUrl)) + existing
+        }
+        _bookmarks.value = updated
+        persistBookmarksToStorage(updated)
+        return true
+    }
+
+    @Synchronized
+    fun updateBookmark(bookmarkId: String, title: String, url: String): Boolean {
+        val cleanUrl = sanitizeBookmarkInputUrl(url) ?: return false
+        val targetNorm = normalizeBookmarkUrl(cleanUrl) ?: return false
+        val cleanTitle = title.trim().ifEmpty { deriveInitialTitle(cleanUrl, false) }
+        val existing = _bookmarks.value
+        if (existing.none { it.id == bookmarkId }) return false
+        // Merge duplicate URL if editing changed URL onto an already-bookmarked destination
+        val updated = existing
+            .filterNot { it.id != bookmarkId && normalizeBookmarkUrl(it.url) == targetNorm }
+            .map { item ->
+                if (item.id == bookmarkId) item.copy(title = cleanTitle, url = cleanUrl) else item
+            }
+        _bookmarks.value = updated
+        persistBookmarksToStorage(updated)
+        return true
+    }
+
+    @Synchronized
+    fun removeBookmark(url: String) {
+        val targetNorm = normalizeBookmarkUrl(url)
+        val updated = if (targetNorm != null) {
+            _bookmarks.value.filterNot { normalizeBookmarkUrl(it.url) == targetNorm }
+        } else {
+            _bookmarks.value.filterNot { it.url.equals(url.trim(), ignoreCase = true) }
+        }
+        _bookmarks.value = updated
+        persistBookmarksToStorage(updated)
+    }
+
+    @Synchronized
+    fun removeBookmarkById(bookmarkId: String) {
+        val updated = _bookmarks.value.filterNot { it.id == bookmarkId }
+        _bookmarks.value = updated
+        persistBookmarksToStorage(updated)
+    }
+
+    @Synchronized
+    fun clearBookmarks() {
+        _bookmarks.value = emptyList()
+        persistScope.launch {
+            prefs.edit().remove(KEY_BOOKMARKS_JSON).apply()
+        }
+    }
+
+    fun matchingBookmarks(query: String, limit: Int = 3): List<BrowserBookmark> {
+        val clean = query.trim().lowercase(Locale.ROOT)
+        val entries = _bookmarks.value
+        if (clean.isEmpty()) return entries.take(limit)
+        return entries
+            .filter {
+                it.title.lowercase(Locale.ROOT).contains(clean) || it.url.lowercase(Locale.ROOT).contains(clean)
+            }
+            .take(limit)
+    }
+
+    private fun sanitizeBookmarkInputUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (lower.startsWith("about:") || lower.startsWith("javascript:") || lower.startsWith("data:") || lower.startsWith("blob:")) {
+            return null
+        }
+        val candidate = if (lower.startsWith("http://") || lower.startsWith("https://")) {
+            trimmed
+        } else if (!trimmed.contains(' ') && trimmed.contains('.')) {
+            "https://$trimmed"
+        } else {
+            return null
+        }
+        val host = runCatching { Uri.parse(candidate).host }.getOrNull().orEmpty()
+        return candidate.takeIf { host.isNotBlank() }
+    }
+
+    private fun normalizeBookmarkUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) {
+            return null
+        }
+        return runCatching {
+            val uri = Uri.parse(trimmed)
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return@runCatching null
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return@runCatching null
+            val port = uri.port
+            val defaultPort = (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+            val portSuffix = if (port > 0 && !defaultPort) ":$port" else ""
+            val rawPath = uri.encodedPath.orEmpty()
+            val normPath = when {
+                rawPath.isEmpty() || rawPath == "/" -> ""
+                else -> rawPath
+            }
+            val query = uri.encodedQuery?.takeIf { it.isNotEmpty() }?.let { "?$it" }.orEmpty()
+            "$scheme://$host$portSuffix$normPath$query"
+        }.getOrNull() ?: trimmed.lowercase(Locale.ROOT).trimEnd('/')
+    }
+
+    fun hasAnyIncognitoTabs(): Boolean = _tabs.value.any { it.isIncognito }
+
+    private fun restoreTabsFromStorage() {
+        val rawJson = prefs.getString(KEY_TABS_JSON, null)
+        val savedActiveId = prefs.getString(KEY_ACTIVE_TAB_ID, null)
+        val restored = mutableListOf<BrowserTab>()
+
+        if (!rawJson.isNullOrBlank()) {
+            try {
+                val array = JSONArray(rawJson)
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    val url = obj.optString("url").ifBlank { BrowserTab.DEFAULT_HOME_URL }
+                    val title = obj.optString("title").ifBlank { deriveInitialTitle(url, false) }
+                    val desktopMode = obj.optBoolean("desktopMode", false)
+                    val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+
+                    restored.add(
+                        BrowserTab(
+                            id = id,
+                            url = url,
+                            title = title,
+                            favicon = null,
+                            isIncognito = false,
+                            desktopMode = desktopMode,
+                            canGoBack = false,
+                            canGoForward = false,
+                            createdAt = createdAt
+                        )
+                    )
+                }
+            } catch (_: Exception) {
+                restored.clear()
+            }
+        }
+
+        if (restored.isEmpty()) {
+            val defaultTab = BrowserTab(
+                id = UUID.randomUUID().toString(),
+                url = BrowserTab.DEFAULT_HOME_URL,
+                title = "New Tab"
+            )
+            restored.add(defaultTab)
+        }
+
+        _tabs.value = restored
+        _activeTab.value = restored.firstOrNull { it.id == savedActiveId } ?: restored.last()
+    }
+
+    private fun persistTabsToStorage() {
+        val nonIncognitoSnapshot = _tabs.value.filterNot { it.isIncognito }
+        val activeSnapshot = _activeTab.value
+        persistScope.launch {
+            try {
+                val jsonArray = JSONArray()
+                for (tab in nonIncognitoSnapshot) {
+                    val obj = JSONObject().apply {
+                        put("id", tab.id)
+                        put("url", tab.url)
+                        put("title", tab.title)
+                        put("desktopMode", tab.desktopMode)
+                        put("createdAt", tab.createdAt)
+                    }
+                    jsonArray.put(obj)
+                }
+
+                val activeIdToSave = if (!activeSnapshot.isIncognito) {
+                    activeSnapshot.id
+                } else {
+                    nonIncognitoSnapshot.lastOrNull()?.id.orEmpty()
+                }
+
+                prefs.edit()
+                    .putString(KEY_TABS_JSON, jsonArray.toString())
+                    .putString(KEY_ACTIVE_TAB_ID, activeIdToSave)
+                    .apply()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun restoreHistoryFromStorage() {
+        val raw = prefs.getString(KEY_HISTORY_JSON, null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<BrowserHistoryEntry>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                val title = obj.optString("title").ifBlank { "Visited Page" }
+                val url = obj.optString("url")
+                val visitedAt = obj.optLong("visitedAt", System.currentTimeMillis())
+                if (url.isNotBlank()) {
+                    list.add(BrowserHistoryEntry(id = id, title = title, url = url, visitedAt = visitedAt))
+                }
+            }
+            _history.value = list
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun persistHistoryToStorage(entries: List<BrowserHistoryEntry>) {
+        persistScope.launch {
+            try {
+                val arr = JSONArray()
+                for (item in entries) {
+                    val obj = JSONObject().apply {
+                        put("id", item.id)
+                        put("title", item.title)
+                        put("url", item.url)
+                        put("visitedAt", item.visitedAt)
+                    }
+                    arr.put(obj)
+                }
+                prefs.edit().putString(KEY_HISTORY_JSON, arr.toString()).apply()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun restoreBookmarksFromStorage() {
+        val raw = prefs.getString(KEY_BOOKMARKS_JSON, null) ?: return
+        try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<BrowserBookmark>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
+                val title = obj.optString("title").ifBlank { "Bookmark" }
+                val url = obj.optString("url")
+                val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                if (url.isNotBlank()) {
+                    list.add(BrowserBookmark(id = id, title = title, url = url, createdAt = createdAt))
+                }
+            }
+            _bookmarks.value = list
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun persistBookmarksToStorage(entries: List<BrowserBookmark>) {
+        persistScope.launch {
+            try {
+                val arr = JSONArray()
+                for (item in entries) {
+                    val obj = JSONObject().apply {
+                        put("id", item.id)
+                        put("title", item.title)
+                        put("url", item.url)
+                        put("createdAt", item.createdAt)
+                    }
+                    arr.put(obj)
+                }
+                prefs.edit().putString(KEY_BOOKMARKS_JSON, arr.toString()).apply()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun deriveInitialTitle(url: String, isIncognito: Boolean): String {
+        if (BrowserTab.isNewTabUrl(url)) return if (isIncognito) "Incognito Tab" else "New Tab"
+        if (isIncognito && url == BrowserTab.DEFAULT_HOME_URL) return "Incognito Tab"
+        return try {
+            val host = Uri.parse(url).host?.removePrefix("www.")
+            if (!host.isNullOrBlank()) host else if (isIncognito) "Incognito Tab" else "New Tab"
+        } catch (_: Exception) {
+            if (isIncognito) "Incognito Tab" else "New Tab"
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "getter_browser_tabs_prefs"
+        private const val KEY_TABS_JSON = "persisted_tabs_v1"
+        private const val KEY_ACTIVE_TAB_ID = "persisted_active_tab_id_v1"
+        private const val KEY_HISTORY_JSON = "persisted_history_v1"
+        private const val KEY_BOOKMARKS_JSON = "persisted_bookmarks_v1"
+        private const val MAX_HISTORY_ENTRIES = 150
+    }
+}

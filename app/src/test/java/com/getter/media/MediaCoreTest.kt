@@ -1,0 +1,319 @@
+package com.getter.media
+
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MediaCoreTest {
+
+    // ------------------------------------------------------------ HLS parsing
+
+    @Test
+    fun masterPlaylistGivesEveryQualityWithItsAudio() {
+        val text = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="audio/en.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="Deutsch",LANGUAGE="de",DEFAULT=NO,URI="audio/de.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,AVERAGE-BANDWIDTH=4500000,RESOLUTION=1920x1080,FRAME-RATE=29.970,CODECS="avc1.640028,mp4a.40.2",AUDIO="aud"
+            1080/index.m3u8?token=a,b
+            #EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720,CODECS="avc1.4d401f,mp4a.40.2",AUDIO="aud"
+            https://cdn.example.com/720/index.m3u8
+        """.trimIndent()
+        assertTrue(HlsParser.isPlaylist(text))
+        assertTrue(HlsParser.isMaster(text))
+        val m = HlsParser.parseMaster(text, "https://site.example/v/master.m3u8")
+        assertEquals(2, m.variants.size)
+        val hd = m.variants[0]
+        assertEquals(1080, hd.height)
+        assertEquals(1920, hd.width)
+        assertEquals(4_500_000L, hd.averageBandwidth)
+        assertEquals("avc1.640028,mp4a.40.2", hd.codecs)
+        assertEquals("https://site.example/v/1080/index.m3u8?token=a,b", hd.uri)
+        assertEquals("https://cdn.example.com/720/index.m3u8", m.variants[1].uri)
+        val audio = m.audioFor(hd)
+        assertNotNull(audio)
+        assertEquals("English", audio!!.name)
+        assertEquals("https://site.example/v/audio/en.m3u8", audio.uri)
+    }
+
+    @Test
+    fun mediaPlaylistKeysRangesMapsAndEnd() {
+        val text = """
+            #EXTM3U
+            #EXT-X-VERSION:7
+            #EXT-X-TARGETDURATION:6
+            #EXT-X-MEDIA-SEQUENCE:100
+            #EXT-X-PLAYLIST-TYPE:VOD
+            #EXT-X-MAP:URI="init.mp4",BYTERANGE="720@0"
+            #EXT-X-KEY:METHOD=AES-128,URI="key.bin",IV=0x0000000000000000000000000000ABCD
+            #EXTINF:6.0,
+            #EXT-X-BYTERANGE:1000@720
+            media.mp4
+            #EXTINF:6.0,
+            #EXT-X-BYTERANGE:2000
+            media.mp4
+            #EXT-X-KEY:METHOD=NONE
+            #EXT-X-DISCONTINUITY
+            #EXTINF:4.5,
+            ../other/seg3.m4s
+            #EXT-X-ENDLIST
+        """.trimIndent()
+        val p = HlsParser.parseMedia(text, "https://h.example/a/b/prog.m3u8")
+        assertEquals(3, p.segments.size)
+        assertTrue(p.isEnded)
+        assertFalse(p.isLive)
+        assertTrue(p.isFragmentedMp4)
+        assertFalse(p.hasDrm)
+        assertEquals(16.5, p.durationSec, 0.001)
+        val s0 = p.segments[0]
+        assertEquals(HlsByteRange(720, 1000), s0.byteRange)
+        assertEquals("bytes=720-1719", s0.byteRange!!.header)
+        assertEquals(100L, s0.sequence)
+        assertEquals("https://h.example/a/b/key.bin", s0.key!!.uri)
+        assertTrue(s0.key!!.isAes128)
+        assertEquals(0xCD.toByte(), s0.key!!.iv!![15])
+        assertEquals(HlsInit("https://h.example/a/b/init.mp4", HlsByteRange(0, 720)), s0.init)
+        // No offset: continues where the previous range of the same file ended
+        assertEquals(HlsByteRange(1720, 2000), p.segments[1].byteRange)
+        assertNull(p.segments[2].key)
+        assertEquals(1, p.segments[2].discontinuity)
+        assertEquals("https://h.example/a/other/seg3.m4s", p.segments[2].uri)
+    }
+
+    @Test
+    fun drmAndLiveAreRecognized() {
+        val drm = HlsParser.parseMedia(
+            "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST",
+            "https://x.example/p.m3u8"
+        )
+        assertTrue(drm.hasDrm)
+        val live = HlsParser.parseMedia("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\na.ts\n", "https://x.example/p.m3u8")
+        assertTrue(live.isLive)
+    }
+
+    @Test
+    fun sequenceIvIsBigEndian() {
+        val iv = HlsParser.sequenceIv(0x0102L)
+        val expected = ByteArray(16).also { it[14] = 1; it[15] = 2 }
+        assertArrayEquals(expected, iv)
+    }
+
+    // ------------------------------------------------------------ disguised segments
+
+    private fun tsPackets(count: Int): ByteArray {
+        val out = ByteArray(188 * count)
+        for (i in 0 until count) {
+            out[i * 188] = 0x47
+            out[i * 188 + 1] = 0x40
+            for (j in 4 until 188) out[i * 188 + j] = ((i + j) % 200 + 1).toByte()
+        }
+        return out
+    }
+
+    private val pngHeader: ByteArray = byteArrayOf(
+        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4.toByte(), 0x89.toByte(),
+        // A stray 0x47 inside the "image" that is not a TS packet
+        0x47, 0x11, 0x22, 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE.toByte(), 0x42, 0x60, 0x82.toByte()
+    )
+
+    @Test
+    fun pngDisguisedTsSegmentIsCutAtTheFirstPacket() {
+        val ts = tsPackets(10)
+        val data = pngHeader + ts
+        assertTrue(SegmentRepair.hasImageSignature(data, data.size))
+        assertEquals(pngHeader.size, SegmentRepair.mediaStartOffset(data))
+    }
+
+    @Test
+    fun cleanTsSegmentIsLeftAlone() {
+        assertEquals(0, SegmentRepair.mediaStartOffset(tsPackets(5)))
+    }
+
+    @Test
+    fun jpegDisguisedFmp4SegmentIsCutAtItsFirstBox() {
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 0x10, 0x4A, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1)
+        val moof = byteArrayOf(0, 0, 0, 24, 'm'.code.toByte(), 'o'.code.toByte(), 'o'.code.toByte(), 'f'.code.toByte()) + ByteArray(16)
+        val mdat = byteArrayOf(0, 0, 0, 16, 'm'.code.toByte(), 'd'.code.toByte(), 'a'.code.toByte(), 't'.code.toByte()) + ByteArray(8)
+        val data = jpeg + moof + mdat
+        assertEquals(jpeg.size, SegmentRepair.mediaStartOffset(data))
+    }
+
+    @Test
+    fun gifDisguisedAacAudioIsCutAtTheFirstFrame() {
+        val gif = "GIF89a".toByteArray() + byteArrayOf(1, 0, 1, 0, 0, 0, 0, 0x3B)
+        fun adtsFrame(len: Int): ByteArray {
+            val f = ByteArray(len)
+            f[0] = 0xFF.toByte(); f[1] = 0xF1.toByte(); f[2] = 0x50
+            f[3] = (0x80 or ((len shr 11) and 0x03)).toByte()
+            f[4] = ((len shr 3) and 0xFF).toByte()
+            f[5] = (((len and 0x07) shl 5) or 0x1F).toByte()
+            f[6] = 0xFC.toByte()
+            return f
+        }
+        val data = gif + adtsFrame(200) + adtsFrame(210) + adtsFrame(190)
+        assertEquals(gif.size, SegmentRepair.mediaStartOffset(data))
+    }
+
+    @Test
+    fun unrecognizedDataIsNotCut() {
+        val junk = ByteArray(5000) { (it * 31 % 251).toByte() }
+        assertEquals(0, SegmentRepair.mediaStartOffset(junk))
+    }
+
+    // ------------------------------------------------------------ sniffer
+
+    @Test
+    fun snifferClassifiesStreamsAndSkipsPieces() {
+        assertEquals(StreamKind.HLS, MediaSniffer.classify("https://a.example/x/master.m3u8?t=1", null))
+        assertEquals(StreamKind.HLS, MediaSniffer.classify("https://a.example/api/source?id=5", "application/vnd.apple.mpegurl"))
+        assertEquals(StreamKind.DASH, MediaSniffer.classify("https://a.example/v/manifest.mpd", null))
+        assertEquals(StreamKind.PROGRESSIVE, MediaSniffer.classify("https://a.example/v/movie.mp4?sig=abc", null))
+        assertNull(MediaSniffer.classify("https://a.example/v/seg-12-v1-a1.ts", null))
+        assertNull(MediaSniffer.classify("https://a.example/v/chunk_003.m4s", null))
+        assertNull(MediaSniffer.classify("https://a.example/v/fake001.png", null))
+        assertNull(MediaSniffer.classify("https://rr1.googlevideo.com/videoplayback?range=0-1000", null))
+        assertNull(MediaSniffer.classify("https://a.example/v/init.mp4", null))
+        assertEquals(MediaSniffer.dedupeKey("https://A.example/x.m3u8?t=1"), MediaSniffer.dedupeKey("https://a.example/x.m3u8?t=2"))
+    }
+
+    // ------------------------------------------------------------ yt-dlp formats
+
+    @Test
+    fun ytdlpFormatsBecomeDownloadChoices() {
+        val json = JSONObject(
+            """
+            {"title":"A video","webpage_url":"https://video.example/watch?v=1","duration":100,"extractor_key":"Example",
+             "thumbnail":"https://img.example/t.jpg",
+             "formats":[
+              {"format_id":"140","url":"https://cdn.example/a140","protocol":"https","ext":"m4a","vcodec":"none","acodec":"mp4a.40.2","abr":128,"tbr":128,"filesize":1600000},
+              {"format_id":"251","url":"https://cdn.example/a251","protocol":"https","ext":"webm","vcodec":"none","acodec":"opus","abr":140,"tbr":140,"filesize":1700000},
+              {"format_id":"137","url":"https://cdn.example/v137","protocol":"https","ext":"mp4","vcodec":"avc1.640028","acodec":"none","height":1080,"width":1920,"fps":30,"tbr":4000,"filesize":50000000},
+              {"format_id":"248","url":"https://cdn.example/v248","protocol":"https","ext":"webm","vcodec":"vp9","acodec":"none","height":1080,"width":1920,"fps":30,"tbr":3000},
+              {"format_id":"18","url":"https://cdn.example/v18","protocol":"https","ext":"mp4","vcodec":"avc1.42001E","acodec":"mp4a.40.2","height":360,"width":640,"fps":30,"tbr":600},
+              {"format_id":"hls-720","url":"https://cdn.example/720.m3u8","protocol":"m3u8_native","ext":"mp4","height":720,"tbr":2000},
+              {"format_id":"dash-480","url":"https://cdn.example/m.mpd","protocol":"http_dash_segments","ext":"mp4","vcodec":"avc1","acodec":"none","height":480,"tbr":900},
+              {"format_id":"sb0","url":"https://cdn.example/sb","protocol":"mhtml","ext":"mhtml","vcodec":"none","acodec":"none"}
+             ]}
+            """.trimIndent()
+        )
+        val items = MediaExtractor.parseYtdlpInfo(json, "https://video.example/watch?v=1")
+        assertEquals(1, items.size)
+        val item = items[0]
+        assertEquals("A video", item.title)
+        val byId = item.formats.associateBy { it.id }
+        // Video-only + best AAC audio: fetched by our engine and merged
+        val hd = byId.getValue("yt-137+140")
+        assertEquals(MediaDownloadMode.HTTP, hd.mode)
+        assertEquals("https://cdn.example/a140", hd.audioUrl)
+        assertEquals(51_600_000L, hd.sizeBytes)
+        // Already has audio: a plain download
+        assertNull(byId.getValue("yt-18").mode)
+        // HLS: our segment engine
+        assertEquals(MediaDownloadMode.HLS, byId.getValue("yt-hls-720").mode)
+        // DASH fragments: yt-dlp itself, from the page
+        val dash = item.formats.first { it.ytdlpSelector?.startsWith("dash-480") == true }
+        assertEquals(MediaDownloadMode.YTDLP, dash.mode)
+        assertEquals("https://video.example/watch?v=1", dash.url)
+        assertTrue(item.formats.none { it.id.contains("sb0") })
+        assertEquals(2, item.audioFormats.size)
+        // Recommended: one per quality, H.264 preferred at 1080p
+        val rec = MediaExtractor.recommended(item)
+        assertEquals("yt-137+140", rec.first { it.height == 1080 }.id)
+        assertEquals(1, rec.count { it.height == 1080 })
+    }
+
+    @Test
+    fun heightIsReadFromStreamUrls() {
+        assertEquals(720, MediaExtractor.heightFromUrl("https://x.example/hls/720p/index.m3u8"))
+        assertEquals(1080, MediaExtractor.heightFromUrl("https://x.example/video_1080.mp4"))
+        assertEquals(0, MediaExtractor.heightFromUrl("https://x.example/v/12345678.mp4"))
+    }
+
+    @Test
+    fun sourceRefRoundTrips() {
+        val ref = MediaSourceRef("https://p.example/v", "137+140", 1080, false, "https://cdn/x")
+        assertEquals(ref, MediaSourceRef.decode(ref.encode()))
+        assertEquals("https://old.example/page", MediaSourceRef.decode("https://old.example/page")!!.pageUrl)
+    }
+
+    @Test
+    fun videoPageLinksPreferFindVideo() {
+        assertTrue(MediaSniffer.isVideoPageUrl("https://www.youtube.com/watch?v=jNQXAC9IVRw"))
+        assertTrue(MediaSniffer.isVideoPageUrl("https://youtu.be/jNQXAC9IVRw"))
+        assertTrue(MediaSniffer.isVideoPageUrl("https://vimeo.com/76979871"))
+        assertTrue(MediaSniffer.isVideoPageUrl("https://cdn.example.com/live/master.m3u8?token=1"))
+        assertTrue(MediaSniffer.isVideoPageUrl("https://cdn.example.com/manifest.mpd"))
+        assertFalse(MediaSniffer.isVideoPageUrl("https://cdn.example.com/movie.mp4"))
+        assertFalse(MediaSniffer.isVideoPageUrl("https://example.com/setup.exe"))
+        assertFalse(MediaSniffer.isVideoPageUrl("https://notyoutube.com/watch"))
+        assertFalse(MediaSniffer.isVideoPageUrl("not a url"))
+    }
+
+    // ------------------------------------------------------------ audit fixes
+
+    @Test
+    fun ytdlpErrorsAreWordedOnceAndClassified() {
+        val raw = "WARNING: something\nERROR: [generic] abc: Video unavailable. This video is not available"
+        val once = MediaExtractor.friendlyYtdlpError(raw)
+        assertEquals("The video isn't available (removed, private or region-locked)", once)
+        // A second pass (the downloader re-wraps errors) must not add "Couldn't read this page:" in front
+        assertEquals(once, MediaExtractor.friendlyYtdlpError(once))
+        for (r in listOf("ERROR: Unsupported URL: https://x.example/", "", "ERROR: HTTP Error 429: Too Many Requests", "ERROR: Private video")) {
+            val f = MediaExtractor.friendlyYtdlpError(r)
+            assertEquals(f, MediaExtractor.friendlyYtdlpError(f))
+        }
+        assertTrue(MediaExtractor.isLastingYtdlpError(raw))
+        assertTrue(MediaExtractor.isLastingYtdlpError("ERROR: Unsupported URL: https://x.example/"))
+        assertFalse(MediaExtractor.isLastingYtdlpError("ERROR: Unable to download webpage: Connection reset by peer"))
+        assertFalse(MediaExtractor.isLastingYtdlpError("ERROR: unable to download video data: HTTP Error 503"))
+        assertEquals(
+            "The chosen quality isn't offered anymore. Search for the video again and pick another one",
+            MediaExtractor.friendlyYtdlpError("ERROR: [youtube] x: Requested format is not available")
+        )
+    }
+
+    @Test
+    fun sniffedStreamsFollowTheCurrentPage() {
+        val tab = "audit-tab"
+        MediaSniffer.clearTab(tab)
+        val ep1 = "https://anime.example/watch/show/ep-1"
+        val ep2 = "https://anime.example/watch/show/ep-2"
+        MediaSniffer.onPageStarted(tab, ep1)
+        MediaSniffer.onNetworkRequest(tab, "https://cdn.example/a/master.m3u8?token=old", emptyMap(), ep1, "Ep 1")
+        // The site switches episodes without loading a new page
+        MediaSniffer.onNetworkRequest(tab, "https://cdn.example/b/master.m3u8?token=1", emptyMap(), ep2, "Ep 2")
+        assertEquals(listOf("https://cdn.example/b/master.m3u8?token=1"), MediaSniffer.streamsFor(tab, ep2).map { it.url })
+        assertEquals(listOf("https://cdn.example/a/master.m3u8?token=old"), MediaSniffer.streamsFor(tab, ep1).map { it.url })
+        // A page with no streams of its own still gets everything the tab saw
+        assertEquals(2, MediaSniffer.streamsFor(tab, "https://anime.example/other").size)
+        // Seen again with a fresh token: the newest address is kept
+        MediaSniffer.onNetworkRequest(tab, "https://cdn.example/a/master.m3u8?token=new", emptyMap(), ep1, "Ep 1")
+        assertEquals("https://cdn.example/a/master.m3u8?token=new", MediaSniffer.streamsForPage(ep1).single().url)
+        MediaSniffer.clearTab(tab)
+    }
+
+    @Test
+    fun webmOpusAudioIsSavedAsRealOpusFile() {
+        val json = JSONObject(
+            """
+            {"title":"Song","duration":200,"webpage_url":"https://v.example/w/1","extractor_key":"Example","formats":[
+              {"format_id":"251","url":"https://v.example/a.webm","ext":"webm","vcodec":"none","acodec":"opus","abr":130,"protocol":"https"},
+              {"format_id":"250","url":"https://v.example/b.webm","ext":"webm","vcodec":"none","acodec":"vorbis","abr":70,"protocol":"https"}
+            ]}
+            """.trimIndent()
+        )
+        val formats = MediaExtractor.parseYtdlpInfo(json, "https://v.example/w/1").single().formats
+        val opus = formats.first { it.ytdlpSelector == "251" }
+        assertEquals("opus", opus.ext)
+        assertEquals(MediaDownloadMode.HTTP, opus.mode)
+        val vorbis = formats.first { it.ytdlpSelector == "250" }
+        assertEquals("webm", vorbis.ext)
+        assertNull(vorbis.mode)
+    }
+}

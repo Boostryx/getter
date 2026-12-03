@@ -1,0 +1,9 @@
+{
+  "versionCode": 2,
+  "versionName": "1.0.1",
+  "apkUrl": "https://your-host.com/releases/Getter-v1.0.1-universal.apk",
+  "apkSha256": "",
+  "changelog": "• Fixed release binary extraction for yt-dlp\n• Performance improvements & stability fixes",
+  "mandatory": false,
+  "releasePageUrl": "https://your-host.com/releases"
+}

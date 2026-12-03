@@ -1,0 +1,857 @@
+package com.getter.media
+
+import android.content.Context
+import android.util.Base64
+import android.util.Log
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import kotlin.coroutines.coroutineContext
+
+/** What the download engine provides to a media download while it runs. */
+interface MediaTransferHost {
+    val context: Context
+    val taskId: String
+    /** Bytes downloaded so far (drives progress and speed) */
+    val counter: AtomicLong
+    /** Count [bytes] against data limits and wait for the speed limiters (global, per-task, fair share). */
+    suspend fun onBytes(bytes: Int)
+    /** Count [bytes] against data limits only (yt-dlp limits its own speed). */
+    fun accountOnly(bytes: Long)
+    fun setTotalBytes(bytes: Long)
+    fun setStage(message: String?)
+    fun setConnections(count: Int)
+    /** Download finished, FFmpeg is putting the file together. */
+    fun onFinalizing(message: String)
+    fun currentLimitKbps(): Int
+    /** Waits (up to a while) when the device is offline. */
+    suspend fun awaitNetwork()
+}
+
+data class MediaJob(
+    val mode: String,
+    val url: String,
+    val audioUrl: String?,
+    val output: File,
+    val session: MediaHttp.Session,
+    val connections: Int,
+    val source: MediaSourceRef?
+)
+
+/**
+ * Runs media downloads. Work files live in a per-task folder, so pausing (or a crash) keeps every finished
+ * segment / range, and a resumed download only fetches what is missing.
+ */
+object MediaDownloader {
+    private const val RANGE_CHUNK = 4L * 1024 * 1024
+    private const val MAX_SEGMENT_ATTEMPTS = 8
+    private const val TAG = "GetterMedia"
+
+    /** Tasks whose card shows a "Reconnecting…" notice, cleared by the next piece that downloads fine */
+    private val retryNotices = ConcurrentHashMap.newKeySet<String>()
+
+    private fun noteRetry(host: MediaTransferHost, e: Exception, attempt: Int) {
+        val m = e.message.orEmpty()
+        val reason = when {
+            e is java.net.SocketTimeoutException -> "the video server isn't responding"
+            e is java.net.UnknownHostException -> "the video server's address can't be found"
+            e is java.net.ConnectException -> "the video server refused the connection"
+            m.contains("HTTP 429") || m.contains("HTTP 5") -> "the video server is busy"
+            m.contains("HTTP 404") || m.contains("HTTP 400") -> "a part of the video isn't on the server yet"
+            m.contains("HTTP 4") -> "the video server refused a request"
+            else -> "connection problem"
+        }
+        retryNotices.add(host.taskId)
+        host.setStage("Reconnecting: $reason (try ${attempt + 1} of $MAX_SEGMENT_ATTEMPTS)…")
+    }
+
+    private fun clearRetryNotice(host: MediaTransferHost) {
+        if (retryNotices.remove(host.taskId)) host.setStage(null)
+    }
+
+    fun workDir(context: Context, taskId: String): File {
+        val root = context.getExternalFilesDir("media_work") ?: File(context.filesDir, "media_work")
+        return File(root, taskId.replace(Regex("[^A-Za-z0-9_-]"), "_"))
+    }
+
+    fun cleanup(context: Context, taskId: String) {
+        runCatching { workDir(context, taskId).deleteRecursively() }
+    }
+
+    /**
+     * Deletes work folders no task owns any more (a task removed while the app was being killed, an older
+     * version's leftovers). Partial videos can be gigabytes, so they must not pile up unseen.
+     */
+    fun sweepOrphans(context: Context, keepTaskIds: Set<String>) {
+        runCatching {
+            val root = workDir(context, "probe").parentFile ?: return
+            val keep = keepTaskIds.map { workDir(context, it).name }.toSet()
+            val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+            root.listFiles()?.filter { it.isDirectory && it.name !in keep && it.lastModified() < cutoff }?.forEach {
+                Log.i(TAG, "Removing leftover work folder ${it.name}")
+                it.deleteRecursively()
+            }
+        }
+    }
+
+    suspend fun run(job: MediaJob, host: MediaTransferHost): File {
+        val work = workDir(host.context, host.taskId).apply { mkdirs() }
+        Log.i(TAG, "Task ${host.taskId}: ${job.mode} from ${MediaHttp.hostOf(job.url)}" +
+            (job.audioUrl?.let { " + audio from ${MediaHttp.hostOf(it)}" } ?: ""))
+        try {
+            return when (job.mode) {
+                MediaDownloadMode.HLS -> runHls(job, host, work)
+                MediaDownloadMode.HTTP -> runHttp(job, host, work)
+                MediaDownloadMode.YTDLP -> runYtdlp(job, host, work)
+                else -> throw IllegalArgumentException("Unknown media mode ${job.mode}")
+            }.also { cleanup(host.context, host.taskId) }
+        } finally {
+            retryNotices.remove(host.taskId)
+        }
+    }
+
+    // =================================================================== HLS
+
+    private data class Track(val name: String, val playlist: HlsMediaPlaylist) {
+        val dir: String get() = name
+        val isFmp4: Boolean get() = playlist.isFragmentedMp4
+    }
+
+    private suspend fun loadMedia(url: String, session: MediaHttp.Session, taskId: String): Pair<HlsMediaPlaylist, HlsMaster?> {
+        val (text, finalUrl) = withContext(Dispatchers.IO) { MediaHttp.fetchText(url, session, taskId) }
+        // A web page (or an error page) instead of the playlist: the address expired; look it up on the page again
+        if (!HlsParser.isPlaylist(text)) throw MediaLinkExpiredException(403, "The video link expired. Open the video's page again to refresh it")
+        if (!HlsParser.isMaster(text)) return HlsParser.parseMedia(text, finalUrl) to null
+        val master = HlsParser.parseMaster(text, finalUrl)
+        val best = master.variants.maxByOrNull { it.bandwidth } ?: throw MediaFailure("This stream doesn't list any video quality to download")
+        val (mt, mu) = withContext(Dispatchers.IO) { MediaHttp.fetchText(best.uri, session, taskId) }
+        if (!HlsParser.isPlaylist(mt)) throw MediaLinkExpiredException(403, "The video link expired. Open the video's page again to refresh it")
+        return HlsParser.parseMedia(mt, mu) to master.takeIf { it.audioFor(best) != null }?.let {
+            // Return the master so the caller can pick the variant's audio track
+            HlsMaster(listOf(best), master.renditions)
+        }
+    }
+
+    private suspend fun runHls(job: MediaJob, host: MediaTransferHost, work: File): File {
+        val assembled = File(work, "assembled.json")
+        // Pieces already joined by an earlier run (paused or stopped while saving): only the last step is left
+        val joined = runCatching {
+            val o = JSONObject(assembled.readText())
+            File(o.getString("v")) to o.optString("a").takeIf { it.isNotBlank() }?.let { File(it) }
+        }.getOrNull()?.takeIf { (v, a) -> v.length() > 0L && (a == null || a.length() > 0L) }
+        if (joined == null) assembled.delete()
+        val (videoOut, audioOut) = if (joined != null) {
+            joined
+        } else {
+            host.setStage("Reading video details…")
+            val (videoPl, master) = loadMedia(job.url, job.session, host.taskId)
+            val audioUrl = job.audioUrl ?: master?.let { m -> m.audioFor(m.variants.first())?.uri }
+            val audioPl = audioUrl?.let { loadMedia(it, job.session, host.taskId).first }
+            val tracks = listOfNotNull(Track("v", videoPl), audioPl?.let { Track("a", it) })
+            for (t in tracks) {
+                if (t.playlist.hasDrm) throw MediaFailure("This video is copy-protected and can't be downloaded")
+                if (t.playlist.segments.isEmpty()) throw MediaFailure("This stream has no video data to download")
+                if (t.playlist.isLive) {
+                    throw MediaFailure("This is a live broadcast; only finished (recorded) streams can be downloaded")
+                }
+            }
+            downloadSegments(job, host, work, tracks)
+            host.onFinalizing("Putting the video pieces together…")
+            val outs = tracks.map { assemble(work, it) }
+            assembled.writeText(JSONObject().apply {
+                put("v", outs[0].absolutePath)
+                outs.getOrNull(1)?.let { put("a", it.absolutePath) }
+            }.toString())
+            outs[0] to outs.getOrNull(1)
+        }
+        host.onFinalizing(if (audioOut != null) "Merging video and audio…" else "Saving video…")
+        return MediaMuxer.mux(host.context, videoOut, audioOut, job.output)
+    }
+
+    private fun segFile(work: File, track: Track, index: Int) = File(File(work, track.dir), "%06d.seg".format(Locale.ROOT, index))
+    private fun initFile(work: File, track: Track, n: Int) = File(File(work, track.dir), "init_%03d.mp4".format(Locale.ROOT, n))
+
+    private suspend fun downloadSegments(job: MediaJob, host: MediaTransferHost, work: File, tracks: List<Track>) = coroutineScope {
+        val keyCache = ConcurrentHashMap<String, ByteArray>()
+        val keyLock = Mutex()
+        val totalSegments = tracks.sumOf { it.playlist.segments.size }
+        var doneBytes = 0L
+        var doneCount = 0
+        val pending = ArrayList<Pair<Track, HlsSegment>>()
+        for (t in tracks) {
+            File(work, t.dir).mkdirs()
+            for (s in t.playlist.segments) {
+                val f = segFile(work, t, s.index)
+                if (f.exists()) { doneBytes += f.length(); doneCount++ } else pending += t to s
+            }
+            // Init sections (fMP4): small, fetched up front, once per distinct one
+            val inits = t.playlist.segments.mapNotNull { it.init }.distinct()
+            inits.forEachIndexed { n, init ->
+                val f = initFile(work, t, n)
+                if (!f.exists()) {
+                    val bytes = withContext(Dispatchers.IO) {
+                        retrying(host) { MediaHttp.fetchBytes(init.uri, job.session, init.byteRange?.header, host.taskId, 32 * 1024 * 1024) }
+                    }
+                    writeAtomically(f, bytes)
+                }
+            }
+        }
+        host.counter.set(doneBytes)
+        val bytesDone = AtomicLong(doneBytes)
+        val countDone = AtomicInteger(doneCount)
+        val skipped = AtomicInteger(0)
+        fun publishEstimate() {
+            val c = countDone.get()
+            if (c <= 0) return
+            val est = (bytesDone.get().toDouble() / c * totalSegments).toLong()
+            host.setTotalBytes(maxOf(est, host.counter.get()))
+        }
+        publishEstimate()
+        host.setStage(null)
+
+        val queue = Channel<Pair<Track, HlsSegment>>(Channel.UNLIMITED)
+        pending.forEach { queue.trySend(it) }
+        queue.close()
+        val workers = job.connections.coerceIn(1, 16).coerceAtMost(maxOf(1, pending.size))
+        host.setConnections(workers)
+        repeat(workers) {
+            launch(Dispatchers.IO) {
+                for ((track, seg) in queue) {
+                    val f = segFile(work, track, seg.index)
+                    val written = fetchSegment(job, host, track, seg, f, keyCache, keyLock)
+                    if (written < 0) {
+                        // Dead segment (404 after retries): skip it rather than lose the whole video
+                        if (skipped.incrementAndGet() > maxOf(2, totalSegments / 100)) {
+                            throw MediaFailure("Too many parts of this video are missing on the server, so it can't be completed")
+                        }
+                        writeAtomically(f, ByteArray(0))
+                    }
+                    bytesDone.addAndGet(maxOf(0L, written))
+                    countDone.incrementAndGet()
+                    publishEstimate()
+                }
+            }
+        }
+    }
+
+    /** Downloads, decrypts and repairs one segment. Returns bytes written, or -1 for a permanently missing segment. */
+    private suspend fun fetchSegment(
+        job: MediaJob,
+        host: MediaTransferHost,
+        track: Track,
+        seg: HlsSegment,
+        target: File,
+        keyCache: ConcurrentHashMap<String, ByteArray>,
+        keyLock: Mutex
+    ): Long {
+        val raw = File(target.parentFile, target.name + ".part")
+        var attempt = 0
+        var forbiddenSeen = 0
+        while (true) {
+            coroutineContext.ensureActive()
+            attempt++
+            var counted = 0L
+            var conn: HttpURLConnection? = null
+            try {
+                conn = MediaHttp.open(seg.uri, job.session, range = seg.byteRange?.header, taskId = host.taskId)
+                val code = conn.responseCode
+                if (code == 404 || code == 400) {
+                    if (attempt >= 3) return -1L
+                    throw IOException("HTTP $code for a segment")
+                }
+                if (code == 401 || code == 403 || code == 410) {
+                    forbiddenSeen++
+                    // One retry: some CDNs refuse a burst of parallel requests with 403
+                    if (forbiddenSeen >= 2) MediaHttp.checkResponse(conn, "a stream segment")
+                    throw IOException("HTTP $code for a segment")
+                }
+                if (code == 429 || code == 503) throw IOException("HTTP $code (server busy)")
+                MediaHttp.checkResponse(conn, "a stream segment")
+                FileOutputStream(raw).use { out ->
+                    conn.inputStream.use { input ->
+                        val buf = ByteArray(128 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            counted += n
+                            host.counter.addAndGet(n.toLong())
+                            host.onBytes(n)
+                        }
+                    }
+                }
+                val key = seg.key?.takeIf { it.isAes128 }
+                val written = finishSegment(job, host, raw, target, seg, key, keyCache, keyLock)
+                clearRetryNotice(host)
+                return written
+            } catch (e: CancellationException) {
+                host.counter.addAndGet(-counted)
+                raw.delete()
+                throw e
+            } catch (e: MediaLinkExpiredException) {
+                host.counter.addAndGet(-counted)
+                raw.delete()
+                throw e
+            } catch (e: MediaFailure) {
+                host.counter.addAndGet(-counted)
+                raw.delete()
+                throw e
+            } catch (e: Exception) {
+                host.counter.addAndGet(-counted)
+                raw.delete()
+                // Paused or cancelled: closing the connection caused this, not the network
+                coroutineContext.ensureActive()
+                Log.w(TAG, "Segment ${seg.index} from ${MediaHttp.hostOf(seg.uri)} failed (attempt $attempt): $e")
+                if (isStorageError(e)) throw e
+                if (attempt >= MAX_SEGMENT_ATTEMPTS) throw e
+                noteRetry(host, e, attempt)
+                host.awaitNetwork()
+                delay(minOf(15_000L, 500L * (1L shl minOf(attempt, 5))))
+            } finally {
+                MediaHttp.release(conn, host.taskId)
+            }
+        }
+    }
+
+    private suspend fun finishSegment(
+        job: MediaJob,
+        host: MediaTransferHost,
+        raw: File,
+        target: File,
+        seg: HlsSegment,
+        key: HlsKey?,
+        keyCache: ConcurrentHashMap<String, ByteArray>,
+        keyLock: Mutex
+    ): Long {
+        var data = raw
+        if (key != null) {
+            val cacheKey = key.uri.orEmpty()
+            // One fetch per key, shared by every worker (parallel workers would otherwise all ask for it at once)
+            val keyBytes = keyCache[cacheKey] ?: keyLock.withLock {
+                keyCache[cacheKey] ?: fetchKey(job, host, key).also { keyCache[cacheKey] = it }
+            }
+            val iv = key.iv ?: HlsParser.sequenceIv(seg.sequence)
+            val dec = File(raw.parentFile, raw.name + ".dec")
+            decryptFile(raw, dec, keyBytes, iv)
+            raw.delete()
+            data = dec
+        }
+        val offset = RandomAccessFile(data, "r").use { f ->
+            val headLen = minOf(f.length(), 2L * 1024 * 1024).toInt()
+            val head = ByteArray(headLen)
+            f.readFully(head)
+            SegmentRepair.mediaStartOffset(head, headLen)
+        }
+        val finalLen = if (offset > 0) {
+            // A disguised segment: drop the fake image header in front of the media
+            val cut = File(data.parentFile, data.name + ".cut")
+            RandomAccessFile(data, "r").use { input ->
+                input.seek(offset.toLong())
+                FileOutputStream(cut).use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+            data.delete()
+            data = cut
+            cut.length()
+        } else data.length()
+        if (!data.renameTo(target)) {
+            MediaMuxer.moveFile(data, target)
+        }
+        return finalLen
+    }
+
+    private suspend fun fetchKey(job: MediaJob, host: MediaTransferHost, key: HlsKey): ByteArray {
+        val uri = key.uri ?: throw MediaFailure("This video is locked and its key is missing, so it can't be downloaded")
+        val raw = if (uri.startsWith("data:", true)) {
+            Base64.decode(uri.substringAfter(","), Base64.DEFAULT)
+        } else {
+            withContext(Dispatchers.IO) { retrying(host) { MediaHttp.fetchBytes(uri, job.session, taskId = host.taskId, limit = 4096) } }
+        }
+        // A web page instead of the key: the session expired
+        return normalizeKey(raw) ?: throw MediaLinkExpiredException(403, "The video link expired. Open the video's page again to refresh it")
+    }
+
+    /** AES-128 keys are 16 bytes; some sites send them as hex or base64 text instead. */
+    fun normalizeKey(raw: ByteArray): ByteArray? {
+        if (raw.size == 16) return raw
+        val text = String(raw, Charsets.ISO_8859_1).trim()
+        if (text.length == 32 && text.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) {
+            return ByteArray(16) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        }
+        val b64 = runCatching { Base64.decode(text, Base64.DEFAULT) }.getOrNull()
+        if (b64 != null && b64.size == 16) return b64
+        return null
+    }
+
+    private fun decryptFile(src: File, dst: File, key: ByteArray, iv: ByteArray) {
+        fun run(transform: String) {
+            val cipher = Cipher.getInstance(transform)
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+            CipherInputStream(src.inputStream().buffered(256 * 1024), cipher).use { input ->
+                dst.outputStream().buffered(256 * 1024).use { out -> input.copyTo(out, 256 * 1024) }
+            }
+        }
+        try {
+            run("AES/CBC/PKCS5Padding")
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            // Some packagers pad wrongly; the media data is still fine without the padding check
+            run("AES/CBC/NoPadding")
+        }
+    }
+
+    /** Joins a track's segments (deleting each once copied, so disk use doesn't double). */
+    private fun assemble(work: File, track: Track): File {
+        val out = File(work, if (track.name == "v") "video.${if (track.isFmp4) "mp4" else "ts"}" else "audio.${if (track.isFmp4) "m4a" else "stream"}")
+        val inits = track.playlist.segments.mapNotNull { it.init }.distinct()
+        FileOutputStream(out).use { os ->
+            var lastInit: HlsInit? = null
+            for (seg in track.playlist.segments) {
+                if (seg.init != null && seg.init != lastInit) {
+                    val n = inits.indexOf(seg.init)
+                    initFile(work, track, n).inputStream().use { it.copyTo(os, 256 * 1024) }
+                    lastInit = seg.init
+                }
+                val f = segFile(work, track, seg.index)
+                if (f.exists()) {
+                    f.inputStream().use { it.copyTo(os, 512 * 1024) }
+                    f.delete()
+                }
+            }
+        }
+        if (out.length() == 0L) throw MediaFailure("The server sent no video data for this stream. Try another quality")
+        return out
+    }
+
+    // =================================================================== plain HTTP streams (video + audio)
+
+    private data class RangedFile(
+        val label: String,
+        val url: String,
+        val file: File,
+        val state: File,
+        var size: Long = -1L,
+        /** The server sends parts of the file (206): several connections, each on its own range */
+        var ranges: Boolean = false
+    ) {
+        /** Marks [file] as written front to back by one connection (so its length is how much we have) */
+        val sequentialMark: File get() = File(file.parentFile, file.name + ".seq")
+    }
+
+    private suspend fun runHttp(job: MediaJob, host: MediaTransferHost, work: File): File {
+        val parts = listOfNotNull(
+            RangedFile("video", job.url, File(work, "video.bin"), File(work, "video.chunks")),
+            job.audioUrl?.let { RangedFile("audio", it, File(work, "audio.bin"), File(work, "audio.chunks")) }
+        )
+        host.setStage("Connecting…")
+        downloadRanged(job, host, parts)
+        val outExt = job.output.extension.lowercase(Locale.ROOT)
+        host.onFinalizing(if (parts.size > 1) "Merging video and audio…" else "Saving…")
+        return if (parts.size > 1) {
+            MediaMuxer.mux(host.context, parts[0].file, parts[1].file, job.output)
+        } else if (outExt in setOf("mp3", "m4a", "opus", "ogg")) {
+            MediaMuxer.mux(host.context, null, parts[0].file, job.output)
+        } else {
+            MediaMuxer.mux(host.context, parts[0].file, null, job.output)
+        }
+    }
+
+    /** The size a previous run saved for [p], when the server can't be asked right now. */
+    private fun savedSize(p: RangedFile): Long =
+        runCatching { if (p.state.exists()) JSONObject(p.state.readText()).optLong("size", -1L) else -1L }.getOrDefault(-1L)
+
+    private suspend fun probePart(job: MediaJob, host: MediaTransferHost, p: RangedFile) {
+        var probe = MediaHttp.Probe(-1L, null, false, 0)
+        for (attempt in 1..3) {
+            coroutineContext.ensureActive()
+            probe = withContext(Dispatchers.IO) { MediaHttp.probe(p.url, job.session) }
+            // A definite answer (any HTTP response) needs no second try; a failed request does
+            if (probe.code != 0) break
+            host.awaitNetwork()
+            delay(1_000L * attempt)
+        }
+        if (probe.code == 401 || probe.code == 403 || probe.code == 410) {
+            throw MediaLinkExpiredException(probe.code, "The video link expired. Open the video's page again to refresh it")
+        }
+        val saved = savedSize(p)
+        when {
+            probe.ranges -> { p.size = probe.size; p.ranges = true }
+            probe.code == 0 && saved > 0 -> { p.size = saved; p.ranges = true } // offline right now: resume as before
+            else -> { p.size = probe.size; p.ranges = false }
+        }
+    }
+
+    private suspend fun downloadRanged(job: MediaJob, host: MediaTransferHost, parts: List<RangedFile>) = coroutineScope {
+        // Sizes first: one tiny request each
+        for (p in parts) probePart(job, host, p)
+        val chunksByPart = parts.associateWith { p -> if (p.ranges && p.size > 0) ((p.size + RANGE_CHUNK - 1) / RANGE_CHUNK).toInt() else 0 }
+        val done = parts.associateWith { p -> loadChunkState(p, chunksByPart.getValue(p)) }
+        val total = parts.sumOf { maxOf(0L, it.size) }
+        if (total > 0) host.setTotalBytes(total)
+        var already = 0L
+        for (p in parts) {
+            val n = chunksByPart.getValue(p)
+            for (i in 0 until n) if (done.getValue(p)[i]) already += chunkLength(p, i)
+            if (n == 0 && p.file.exists()) already += p.file.length()
+        }
+        host.counter.set(already)
+        host.setStage(null)
+
+        val queue = Channel<Pair<RangedFile, Int>>(Channel.UNLIMITED)
+        for (p in parts) {
+            val n = chunksByPart.getValue(p)
+            if (n == 0) queue.trySend(p to -1) // no ranges or unknown size: one sequential stream
+            for (i in 0 until n) if (!done.getValue(p)[i]) queue.trySend(p to i)
+        }
+        queue.close()
+        val jobs = parts.sumOf { p -> chunksByPart.getValue(p).let { n -> if (n == 0) 1 else done.getValue(p).count { !it } } }
+        val workers = job.connections.coerceIn(1, 16).coerceAtMost(maxOf(1, jobs))
+        host.setConnections(workers)
+        repeat(workers) {
+            launch(Dispatchers.IO) {
+                for ((part, index) in queue) {
+                    if (index < 0) {
+                        fetchWhole(job, host, part)
+                    } else {
+                        fetchChunk(job, host, part, index)
+                        synchronized(part) {
+                            done.getValue(part)[index] = true
+                            saveChunkState(part, done.getValue(part))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun chunkLength(p: RangedFile, i: Int): Long = minOf(RANGE_CHUNK, p.size - i * RANGE_CHUNK)
+
+    private fun loadChunkState(p: RangedFile, n: Int): BooleanArray {
+        val arr = BooleanArray(n)
+        if (n == 0) {
+            // One stream, front to back: data written by the parallel (ranged) way has gaps, so it can't be continued
+            if (!p.sequentialMark.exists()) {
+                p.file.delete()
+                p.state.delete()
+                p.sequentialMark.createNewFile()
+            }
+            return arr
+        }
+        p.sequentialMark.delete()
+        if (!p.state.exists() || !p.file.exists() || p.file.length() != p.size) {
+            p.state.delete()
+            RandomAccessFile(p.file, "rw").use { it.setLength(p.size) }
+            return arr
+        }
+        runCatching {
+            val o = JSONObject(p.state.readText())
+            if (o.optLong("size") != p.size) return arr
+            val list = o.optJSONArray("done") ?: JSONArray()
+            for (k in 0 until list.length()) list.optInt(k, -1).takeIf { it in 0 until n }?.let { arr[it] = true }
+        }
+        return arr
+    }
+
+    private fun saveChunkState(p: RangedFile, done: BooleanArray) {
+        val list = JSONArray()
+        done.forEachIndexed { i, d -> if (d) list.put(i) }
+        val tmp = File(p.state.parentFile, p.state.name + ".tmp")
+        tmp.writeText(JSONObject().put("size", p.size).put("done", list).toString())
+        if (!tmp.renameTo(p.state)) { p.state.delete(); tmp.renameTo(p.state) }
+    }
+
+    private suspend fun fetchChunk(job: MediaJob, host: MediaTransferHost, part: RangedFile, index: Int) {
+        val start = index * RANGE_CHUNK
+        val end = start + chunkLength(part, index) - 1
+        var attempt = 0
+        while (true) {
+            coroutineContext.ensureActive()
+            attempt++
+            var counted = 0L
+            var conn: HttpURLConnection? = null
+            try {
+                conn = MediaHttp.open(part.url, job.session, range = "bytes=$start-$end", taskId = host.taskId)
+                MediaHttp.checkResponse(conn, "the ${part.label} stream")
+                val partial = conn.responseCode == 206
+                RandomAccessFile(part.file, "rw").use { raf ->
+                    raf.seek(start)
+                    conn.inputStream.use { input ->
+                        val buf = ByteArray(128 * 1024)
+                        var skip = if (partial) 0L else start // server ignored the range: skip to ours
+                        var remaining = end - start + 1
+                        while (remaining > 0) {
+                            val n = input.read(buf, 0, minOf(buf.size.toLong(), remaining + skip).toInt())
+                            if (n < 0) break
+                            var off = 0
+                            var len = n
+                            if (skip > 0) {
+                                val s = minOf(skip, n.toLong()).toInt()
+                                skip -= s; off = s; len = n - s
+                                if (len == 0) continue
+                            }
+                            raf.write(buf, off, len)
+                            remaining -= len
+                            counted += len
+                            host.counter.addAndGet(len.toLong())
+                            host.onBytes(len)
+                        }
+                        if (remaining > 0) throw IOException("Connection closed early")
+                    }
+                }
+                clearRetryNotice(host)
+                return
+            } catch (e: CancellationException) {
+                host.counter.addAndGet(-counted)
+                throw e
+            } catch (e: MediaLinkExpiredException) {
+                host.counter.addAndGet(-counted)
+                throw e
+            } catch (e: Exception) {
+                host.counter.addAndGet(-counted)
+                // Paused or cancelled: closing the connection caused this, not the network
+                coroutineContext.ensureActive()
+                Log.w(TAG, "Chunk $index of ${part.label} from ${MediaHttp.hostOf(part.url)} failed (attempt $attempt): $e")
+                if (isStorageError(e) || attempt >= MAX_SEGMENT_ATTEMPTS) throw e
+                noteRetry(host, e, attempt)
+                host.awaitNetwork()
+                delay(minOf(15_000L, 500L * (1L shl minOf(attempt, 5))))
+            } finally {
+                MediaHttp.release(conn, host.taskId)
+            }
+        }
+    }
+
+    /** A stream whose size the server doesn't tell: one connection, resumed by range when possible. */
+    private suspend fun fetchWhole(job: MediaJob, host: MediaTransferHost, part: RangedFile) {
+        var attempt = 0
+        while (true) {
+            coroutineContext.ensureActive()
+            attempt++
+            val have = if (part.file.exists()) part.file.length() else 0L
+            if (part.size > 0 && have == part.size) return
+            var conn: HttpURLConnection? = null
+            try {
+                conn = MediaHttp.open(part.url, job.session, range = if (have > 0) "bytes=$have-" else null, taskId = host.taskId)
+                // Asked for the bytes after the end: everything is already here
+                if (have > 0 && conn.responseCode == 416) return
+                MediaHttp.checkResponse(conn, "the ${part.label} stream")
+                clearRetryNotice(host)
+                val append = have > 0 && conn.responseCode == 206
+                if (!append && have > 0) host.counter.addAndGet(-have)
+                FileOutputStream(part.file, append).use { out ->
+                    conn.inputStream.use { input ->
+                        val buf = ByteArray(128 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            host.counter.addAndGet(n.toLong())
+                            host.onBytes(n)
+                        }
+                    }
+                }
+                // A connection that closed early on a slow network: continue where it stopped
+                if (part.size > 0 && part.file.length() < part.size) throw IOException("Connection closed early")
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: MediaLinkExpiredException) {
+                throw e
+            } catch (e: Exception) {
+                // Paused or cancelled: closing the connection caused this, not the network
+                coroutineContext.ensureActive()
+                Log.w(TAG, "${part.label} stream from ${MediaHttp.hostOf(part.url)} failed (attempt $attempt): $e")
+                if (isStorageError(e)) throw e
+                // A slow connection that keeps dropping but still makes progress isn't a failing one
+                if (part.file.length() > have + 512 * 1024) attempt = 0
+                if (attempt >= MAX_SEGMENT_ATTEMPTS) throw e
+                noteRetry(host, e, attempt)
+                host.awaitNetwork()
+                delay(minOf(15_000L, 500L * (1L shl minOf(attempt, 5))))
+            } finally {
+                MediaHttp.release(conn, host.taskId)
+            }
+        }
+    }
+
+    // =================================================================== yt-dlp
+
+    private val progressRegex = Regex("""\[getter]\s+(\S+)\s+(\S+)\s+(\S+)""")
+
+    private suspend fun runYtdlp(job: MediaJob, host: MediaTransferHost, work: File): File = coroutineScope {
+        val ctx = host.context
+        host.setStage("Starting download…")
+        val outExt = job.output.extension.lowercase(Locale.ROOT)
+        val audioTarget = outExt in setOf("mp3", "m4a", "opus", "ogg", "flac", "wav")
+        val src = job.source
+        val fallback = when {
+            audioTarget || src?.audioOnly == true -> "ba/b"
+            (src?.height ?: 0) > 0 -> "bv*[height<=${src!!.height}]+ba/b[height<=${src.height}]/bv*+ba/b"
+            else -> "bv*+ba/b"
+        }
+        // The exact format picked, or the closest one when the site renamed its formats since then
+        val selector = src?.selector?.takeIf { it.isNotBlank() }?.let { "$it/$fallback" } ?: fallback
+        val request = YoutubeDLRequest(job.url)
+        request.addOption("-f", selector)
+        request.addOption("-o", File(work, "media.%(ext)s").absolutePath)
+        request.addOption("--no-playlist")
+        request.addOption("--newline")
+        request.addOption("--continue")
+        request.addOption("--no-mtime")
+        request.addOption("--no-cache-dir")
+        request.addOption("--concurrent-fragments", job.connections.coerceIn(1, 16))
+        request.addOption("--fragment-retries", 20)
+        request.addOption("--file-access-retries", 5)
+        request.addOption("--progress-template", "download:[getter] %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s")
+        if (!audioTarget) {
+            request.addOption("--merge-output-format", if (outExt == "mkv") "mkv" else "mp4")
+        }
+        if (audioTarget && outExt == "mp3") {
+            request.addOption("-x")
+            request.addOption("--audio-format", "mp3")
+            request.addOption("--audio-quality", "0")
+        }
+        job.session.userAgent?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
+        job.session.referer?.takeIf { it.isNotBlank() }?.let { request.addOption("--referer", it) }
+        job.session.headers.forEach { (k, v) -> request.addOption("--add-header", "$k:$v") }
+        val cookieFile = job.session.cookies?.takeIf { it.isNotBlank() }?.let { writeCookies(ctx, job.url, it, work) }
+        cookieFile?.let { request.addOption("--cookies", it.absolutePath) }
+        host.currentLimitKbps().takeIf { it > 0 }?.let { request.addOption("--limit-rate", "${it}K") }
+        MediaRuntime.applyNetworkOptions(request)
+
+        // Progress: yt-dlp reports per file (video, then audio): keep a running base
+        val base = AtomicLong(0L)
+        val lastDownloaded = AtomicLong(0L)
+        val lastTotal = AtomicLong(0L)
+        val unaccounted = AtomicLong(0L)
+        host.counter.set(0L)
+        val accountant = launch {
+            while (isActive) {
+                delay(500)
+                val n = unaccounted.getAndSet(0L)
+                if (n > 0) host.accountOnly(n)
+            }
+        }
+        val processId = "dl-" + host.taskId
+        try {
+            val response = try {
+                MediaRuntime.runYtdlp(ctx, request, processId) onLine@{ line ->
+                    val m = progressRegex.find(line) ?: return@onLine
+                    val downloaded = m.groupValues[1].toLongOrNull() ?: return@onLine
+                    val total = m.groupValues[2].toLongOrNull() ?: m.groupValues[3].toDoubleOrNull()?.toLong() ?: 0L
+                    val prev = lastDownloaded.get()
+                    if (downloaded + 1024 * 1024 < prev) {
+                        // Next file started
+                        base.addAndGet(maxOf(prev, lastTotal.get()))
+                    }
+                    val delta = if (downloaded >= prev) downloaded - prev else downloaded
+                    if (delta > 0) unaccounted.addAndGet(delta)
+                    lastDownloaded.set(downloaded)
+                    if (total > 0) lastTotal.set(total)
+                    val now = base.get() + downloaded
+                    host.counter.set(now)
+                    if (total > 0) host.setTotalBytes(maxOf(now, base.get() + total))
+                    host.setStage(null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw ytdlpFailure(e.message.orEmpty(), e)
+            }
+            if (response.exitCode != 0) throw ytdlpFailure(response.err, null)
+        } finally {
+            accountant.cancel()
+            unaccounted.getAndSet(0L).takeIf { it > 0 }?.let { host.accountOnly(it) }
+            cookieFile?.delete()
+        }
+        val produced = work.listFiles()?.filter {
+            it.isFile && it.name.startsWith("media.") && !it.name.endsWith(".part") &&
+                !it.name.endsWith(".ytdl") && !it.name.contains(".part-Frag") && !it.name.endsWith(".temp")
+        }?.maxByOrNull { it.length() } ?: throw MediaFailure("The download finished, but no file was saved. Try again or pick another quality")
+        host.onFinalizing("Saving…")
+        val producedExt = produced.extension.lowercase(Locale.ROOT)
+        // Never replaces a file that is already there (a new name instead)
+        val target = MediaMuxer.uniqueTarget(
+            if (producedExt == outExt) job.output else File(job.output.parentFile, job.output.nameWithoutExtension + "." + producedExt)
+        )
+        MediaMuxer.moveFile(produced, target)
+        target
+    }
+
+    /** yt-dlp's error as the right exception: refused link (refresh), lasting problem (fail), or network (retry). */
+    private fun ytdlpFailure(raw: String, cause: Throwable?): Exception {
+        if (raw.contains("HTTP Error 403", true) || raw.contains("HTTP Error 410", true) || raw.contains("HTTP Error 401", true)) {
+            return MediaLinkExpiredException(403, "The site refused the download link; it will be fetched again from the page")
+        }
+        val friendly = MediaExtractor.friendlyYtdlpError(raw)
+        return if (MediaExtractor.isLastingYtdlpError(raw)) MediaFailure(friendly) else IOException(friendly, cause)
+    }
+
+    private fun writeCookies(ctx: Context, url: String, cookies: String, work: File): File? {
+        return MediaCookies.writeNetscapeFile(File(work, "cookies.txt"), url, cookies)
+    }
+
+    // =================================================================== helpers
+
+    private suspend fun <T> retrying(host: MediaTransferHost, block: () -> T): T {
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                return block()
+            } catch (e: MediaLinkExpiredException) {
+                throw e
+            } catch (e: MediaFailure) {
+                throw e
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Request failed (attempt $attempt): $e")
+                if (attempt >= 5 || isStorageError(e)) throw e
+                host.awaitNetwork()
+                delay(600L * attempt)
+            }
+        }
+    }
+
+    private fun writeAtomically(f: File, bytes: ByteArray) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) throw IOException("Couldn't write ${f.name}") }
+    }
+
+    private fun isStorageError(e: Throwable): Boolean {
+        val m = e.message.orEmpty()
+        return m.contains("ENOSPC", true) || m.contains("No space left", true) || m.contains("EROFS", true) ||
+            m.contains("Read-only file system", true) || m.contains("EACCES", true)
+    }
+}

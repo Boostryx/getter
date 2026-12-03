@@ -1,0 +1,16 @@
+# Secrets & Release Keystores
+keystore.properties
+*.jks
+*.keystore
+local.properties
+
+# Build & IDE Artifacts
+.gradle/
+build/
+app/build/
+.idea/
+.kotlin/
+*.iml
+captures/
+*.apk
+*.aab
