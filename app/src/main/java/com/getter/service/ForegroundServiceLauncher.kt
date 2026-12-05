@@ -10,20 +10,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.getter.MainActivity
+import com.getter.core.tr
 
-/**
- * Single entry point for (re)starting [DownloadForegroundService] from code that may run while the
- * app is in the background (network reconnect, scheduler alarms, boot, torrent engine callbacks).
- *
- * Android 12+ refuses `startForegroundService()` from the background unless an exemption applies
- * (exact alarm, notification action, visible UI, ...), and Android 15 additionally forbids
- * `dataSync` foreground services from `BOOT_COMPLETED`. Previously those failures were swallowed
- * by `runCatching`, so auto-resume and scheduled downloads silently stalled.
- *
- * This launcher never hides the failure: it reports it to the caller (so unprotected work is not
- * started) and posts a visible "tap to continue" notification whose action is itself an exempt
- * way to start the service.
- */
 object ForegroundServiceLauncher {
 
     private const val TAG = "GetterFgsLauncher"
@@ -35,13 +23,6 @@ object ForegroundServiceLauncher {
     @Volatile
     private var lastAcceptedStartMs = 0L
 
-    /**
-     * Starts (or pokes) the service with [action].
-     *
-     * @return `true` when Android accepted the request, or the service is already running in the
-     * foreground and was simply notified. `false` when the platform blocked the start; in that case
-     * a visible notification asking the user to tap to continue has already been posted.
-     */
     fun start(
         context: Context,
         action: String = DownloadForegroundService.ACTION_SYNC_STATE,
@@ -52,7 +33,6 @@ object ForegroundServiceLauncher {
             this.action = action
         }
 
-        // Already protected: a plain startService() to a foreground service is always allowed.
         if (DownloadForegroundService.isForeground) {
             val ok = runCatching { appCtx.startService(intent) }.isSuccess
             if (ok) {
@@ -61,7 +41,6 @@ object ForegroundServiceLauncher {
             }
         }
 
-        // Coalesce bursts (queue pumps, 250 ms state ticks) while a start is still being delivered.
         val now = System.currentTimeMillis()
         if (action == DownloadForegroundService.ACTION_ENSURE_FOREGROUND &&
             now - lastAcceptedStartMs < RECENT_START_WINDOW_MS
@@ -75,8 +54,6 @@ object ForegroundServiceLauncher {
             clearActionNeededNotification(appCtx)
             true
         } catch (t: Throwable) {
-            // ForegroundServiceStartNotAllowedException (API 31+), SecurityException (FGS type rules on
-            // API 34/35 such as dataSync from BOOT_COMPLETED) or IllegalStateException (background limits).
             Log.w(TAG, "Foreground service start blocked for action=$action", t)
             if (postNoticeOnFailure) {
                 postActionNeededNotification(appCtx)
@@ -85,13 +62,9 @@ object ForegroundServiceLauncher {
         }
     }
 
-    /**
-     * Visible fallback: a notification whose "Continue" action starts the service from a user
-     * interaction, which Android always exempts from background-start restrictions.
-     */
     fun postActionNeededNotification(
         context: Context,
-        text: String = "Android paused background downloads. Tap to continue."
+        text: String = tr("Android paused background downloads. Tap to continue.")
     ) {
         val appCtx = context.applicationContext
         runCatching {
@@ -121,7 +94,7 @@ object ForegroundServiceLauncher {
 
             val notification = NotificationCompat.Builder(appCtx, DownloadForegroundService.CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_warning)
-                .setContentTitle("Downloads are waiting")
+                .setContentTitle(tr("Downloads are waiting"))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -130,7 +103,7 @@ object ForegroundServiceLauncher {
                 .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setContentIntent(openPending)
-                .addAction(android.R.drawable.ic_media_play, "Continue", continuePending)
+                .addAction(android.R.drawable.ic_media_play, tr("Continue"), continuePending)
                 .build()
             nm.notify(ACTION_NEEDED_NOTIFICATION_ID, notification)
         }

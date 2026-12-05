@@ -40,11 +40,6 @@ class TokenBucketLimiter(initialKbps: Int = 0) {
 
     private var nextFreeNanos: Long = System.nanoTime()
 
-    /**
-     * @param keepPacing when only retuning one limit to another (the fair-share allocator does this several
-     * times a second), keep the current pacing instead of forgiving queued debt: a reset on every retune would
-     * let each retune start with a free burst and the limit would leak.
-     */
     fun setRateKbps(kbps: Int, keepPacing: Boolean = false) {
         val newRate = if (kbps > 0) kbps.toLong() * 1024L else 0L
         synchronized(lock) {
@@ -60,8 +55,6 @@ class TokenBucketLimiter(initialKbps: Int = 0) {
     fun getRateKbps(): Int = (rateBytesPerSec / 1024L).toInt()
 
     private fun tryReserveWaitNanos(bytes: Int): Triple<Boolean, Long, Long> {
-        // Returns (reserved, delayMs, capturedEpoch). If queued > maxLeadNanos ahead,
-        // callers sleep briefly and retry rather than discarding token debt.
         synchronized(lock) {
             val r = rateBytesPerSec
             if (r <= 0L || bytes <= 0) {
@@ -219,7 +212,6 @@ object DnsOverHttpsResolver {
                     return resolved.toTypedArray()
                 }
 
-                // Use stale cached IP if transient DoH error occurred before falling back to system DNS
                 if (staleEntry != null && staleEntry.addresses.isNotEmpty()) {
                     return staleEntry.addresses.toTypedArray()
                 }
@@ -231,14 +223,13 @@ object DnsOverHttpsResolver {
         return InetAddress.getAllByName(host)
     }
 
-    /** Looks [host] up through [provider]'s DNS-over-HTTPS service, whatever DNS the app is set to use. */
     fun resolveVia(host: String, provider: DnsProvider): List<InetAddress> =
         runCatching { queryDohAddresses(host, provider) }.getOrDefault(emptyList())
 
     private fun queryDohAddresses(host: String, provider: DnsProvider): List<InetAddress> {
-        val primary = queryDohRecord(host, provider, qType = 1) // A (IPv4)
+        val primary = queryDohRecord(host, provider, qType = 1)
         if (primary.isNotEmpty()) return primary
-        return queryDohRecord(host, provider, qType = 28) // AAAA (IPv6 fallback)
+        return queryDohRecord(host, provider, qType = 28)
     }
 
     private fun queryDohRecord(host: String, provider: DnsProvider, qType: Int): List<InetAddress> {
@@ -286,7 +277,6 @@ object DnsOverHttpsResolver {
 
     private fun buildDnsQueryPacket(host: String, qType: Int): ByteArray {
         val out = ByteArrayOutputStream()
-        // Header: ID=0x1234, Flags=0x0100 (RD=1), QDCOUNT=1, AN=0, NS=0, AR=0
         out.write(0x12)
         out.write(0x34)
         out.write(0x01)
@@ -306,8 +296,7 @@ object DnsOverHttpsResolver {
             out.write(bytes.size)
             out.write(bytes)
         }
-        out.write(0x00) // Root terminator
-        // QTYPE = A (1) or AAAA (28), QCLASS = IN (1)
+        out.write(0x00)
         out.write((qType ushr 8) and 0xFF)
         out.write(qType and 0xFF)
         out.write(0x00)
@@ -325,7 +314,6 @@ object DnsOverHttpsResolver {
         if (anCount <= 0) return emptyList()
 
         var offset = 12
-        // Skip Questions
         repeat(qdCount) {
             offset = skipDnsName(packet, offset)
             if (offset < 0 || offset + 4 > packet.size) return emptyList()
@@ -364,22 +352,10 @@ object DnsOverHttpsResolver {
     }
 }
 
-/**
- * Gets around DNS that blocks a host. Some ISPs answer for banned services (TikTok's CDN in India, for
- * example, which sites use to host video segments disguised as images) with the address of a block server
- * that never answers, so every connection hangs until it times out. For such a host the real address comes
- * from DNS-over-HTTPS and the request goes straight to it; TLS still uses the real host name (SNI and the
- * certificate check) and the Host header is unchanged, so the server sees a normal request.
- *
- * A host is rescued when the device's DNS answers with a known block address or a private/loopback one, or
- * when connecting to it fails and DNS-over-HTTPS knows different addresses. Only direct connections (no
- * proxy) are rescued; a proxy resolves names itself.
- */
 object DnsRescue {
     private const val RESCUE_TTL_MS = 30L * 60_000L
     private const val CHECK_TTL_MS = 10L * 60_000L
 
-    /** Addresses ISPs use for "this site is blocked" (they accept no HTTPS connections). */
     private val knownBlockAddresses = setOf("49.44.79.236")
 
     private data class Rescue(
@@ -390,7 +366,6 @@ object DnsRescue {
     )
 
     private val rescued = ConcurrentHashMap<String, Rescue>()
-    /** host -> time until which its system DNS answer counts as fine */
     private val checkedOk = ConcurrentHashMap<String, Long>()
     private val connectionUrls = java.util.WeakHashMap<HttpURLConnection, String>()
 
@@ -406,7 +381,6 @@ object DnsRescue {
         a.hostAddress in knownBlockAddresses || a.isLoopbackAddress || a.isAnyLocalAddress ||
             a.isSiteLocalAddress || a.isLinkLocalAddress
 
-    /** The address to use instead of the device's DNS answer for [host], or null to connect normally. */
     fun addressFor(host: String): InetAddress? {
         if (host.isBlank() || isIpLiteral(host) || isLocalName(host)) return null
         val key = host.lowercase(Locale.ROOT)
@@ -419,14 +393,9 @@ object DnsRescue {
             checkedOk[key] = now + CHECK_TTL_MS
             return null
         }
-        // Blocked (block page) or unresolvable: ask DNS-over-HTTPS
         return rescue(host, system.orEmpty())
     }
 
-    /**
-     * Called after connecting to [host] failed. Returns true when DNS-over-HTTPS knows other addresses for
-     * it, so the caller should try again (the next connection to [host] then uses them).
-     */
     fun rescueAfterConnectFailure(host: String, error: Throwable): Boolean {
         if (host.isBlank() || isIpLiteral(host) || isLocalName(host)) return false
         val connectFailure = error is java.net.UnknownHostException ||
@@ -451,7 +420,6 @@ object DnsRescue {
         for (provider in providers) {
             val found = DnsOverHttpsResolver.resolveVia(host, provider).filterNot(::isBlockAnswer)
             if (found.isEmpty()) continue
-            // The same addresses the device already has: DNS isn't the problem
             if (systemAnswer.isNotEmpty() && found.all { it in systemAnswer }) return null
             val address = found.firstOrNull { it is java.net.Inet4Address } ?: found.first()
             val base = HttpsURLConnection.getDefaultSSLSocketFactory()
@@ -469,10 +437,6 @@ object DnsRescue {
         return null
     }
 
-    /**
-     * Opens [url] at [address] instead of wherever DNS points its host. The caller sets up the rest of the
-     * request as usual.
-     */
     fun openDirect(url: URL, address: InetAddress): HttpURLConnection {
         val host = url.host
         val rescue = rescued[host.lowercase(Locale.ROOT)]
@@ -489,13 +453,8 @@ object DnsRescue {
         return conn
     }
 
-    /** The URL [conn] was opened for (its own URL holds the IP address when it was rescued). */
     fun originalUrl(conn: HttpURLConnection): String? = synchronized(connectionUrls) { connectionUrls[conn] }
 
-    /**
-     * TLS to a host reached by IP: the real host name goes in SNI, and the handshake runs right away so later
-     * calls that would set the IP as the SNI name have no effect.
-     */
     private class SniSocketFactory(
         private val realHost: String,
         private val delegate: SSLSocketFactory
@@ -599,8 +558,6 @@ private class DohSSLSocketFactory(
 object NetworkConnectionFactory {
 
     init {
-        // Expand Android's default 5-connection HTTP keep-alive pool so multi-threaded
-        // segment downloads and parallel HLS workers reuse warm TCP/TLS sockets.
         runCatching {
             System.setProperty("http.keepAlive", "true")
             System.setProperty("http.maxConnections", "32")
@@ -649,7 +606,6 @@ object NetworkConnectionFactory {
         }
     }
 
-    /** Where [connection] ended up, with the real host name (also for connections [DnsRescue] opened by IP). */
     fun finalUrlOf(connection: HttpURLConnection): String? =
         DnsRescue.originalUrl(connection) ?: connection.url?.toString()
 
@@ -660,7 +616,6 @@ object NetworkConnectionFactory {
         if (seconds != null && seconds >= 0L) {
             return (seconds * 1000L).coerceIn(500L, 30_000L)
         }
-        // RFC 9110 also allows an HTTP-date ("Wed, 21 Oct 2026 07:28:00 GMT")
         val atMs = runCatching {
             java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).parse(raw)?.time
         }.getOrNull()
@@ -670,19 +625,14 @@ object NetworkConnectionFactory {
         return defaultMs
     }
 
-    /** How [openFollowingRedirects] may use the per-link cache of where a redirect chain ends. */
     enum class RedirectCache {
-        /** Always walk the redirect chain (default). */
         OFF,
-        /** Walk the chain and remember where it ended (probes). */
         REFRESH,
-        /** Start at the remembered end of the chain when it is fresh; fall back to the full chain if it fails. */
         USE
     }
 
     private data class ResolvedTarget(val url: String, val resolvedAtMs: Long)
 
-    // Signed CDN targets (S3/GitHub/Drive/mirrors) typically live 5+ minutes; stay well inside that.
     private const val RESOLVED_TARGET_TTL_MS = 4L * 60_000L
     private const val RESOLVED_TARGET_MAX_ENTRIES = 256
     private val resolvedTargets = ConcurrentHashMap<String, ResolvedTarget>()
@@ -754,8 +704,6 @@ object NetworkConnectionFactory {
             conn.sslSocketFactory = dohSocketFactory
         }
 
-        // Never attach Proxy-Authorization directly on HTTPS connections (it could leak on direct tunnels);
-        // Authenticator handles HTTP 407 proxy challenges securely. Only pre-attach for plain HTTP proxy hops.
         if (conn !is HttpsURLConnection &&
             proxy != Proxy.NO_PROXY &&
             UserPreferencesManager.proxyType.value == ProxyType.HTTP
@@ -783,16 +731,6 @@ object NetworkConnectionFactory {
         return rootA == rootB && rootA !in setOf("co.uk", "com.au", "co.jp", "org.uk", "com.br")
     }
 
-    /**
-     * Opens [rawUrl] and follows up to [maxRedirects] redirects by hand. The returned connection has its
-     * response code available.
-     *
-     * With [RedirectCache.USE], requests for the same link (every part, slice and reconnect of a download)
-     * start at the remembered end of the redirect chain instead of re-walking it each time, which saves one or
-     * more round trips plus TLS handshakes per request. A remembered target that no longer answers 2xx (expired
-     * signature, mirror gone) is forgotten and the full chain from [rawUrl] is walked again, so callers see
-     * exactly the same results as without the cache.
-     */
     fun openFollowingRedirects(
         rawUrl: String,
         method: String,
@@ -866,7 +804,6 @@ object NetworkConnectionFactory {
         while (true) {
             val parsedCurrent = runCatching { URL(currentUrl) }.getOrNull()
             val currentHost = parsedCurrent?.host.orEmpty()
-            // Credentials never follow a redirect to another site, nor an HTTPS -> plain HTTP downgrade
             val downgradedToHttp = originIsHttps && parsedCurrent?.protocol.equals("http", ignoreCase = true)
             val keepCookies = !downgradedToHttp &&
                 (initialHost.isEmpty() || currentHost.isEmpty() || isSameRegistrableDomain(initialHost, currentHost))
@@ -911,7 +848,6 @@ object NetworkConnectionFactory {
                 conn.responseCode
             } catch (t: Throwable) {
                 runCatching { conn.disconnect() }
-                // DNS pointed at a server that doesn't answer (an ISP block): retry this hop at the real address
                 if (currentHost.isNotEmpty() && rescueTriedFor != currentHost &&
                     buildConfiguredProxy() == Proxy.NO_PROXY && DnsRescue.originalUrl(conn) == null
                 ) {

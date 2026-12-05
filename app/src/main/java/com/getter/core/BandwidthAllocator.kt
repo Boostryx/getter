@@ -3,14 +3,12 @@ package com.getter.core
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Per-download priority. The weight is the relative bandwidth share while several downloads run at
- * once: High gets twice a Normal download's share, Low gets half. Stored as [code] in the database.
- */
-enum class TransferPriority(val code: Int, val label: String, val weight: Int) {
+enum class TransferPriority(val code: Int, private val labelSource: String, val weight: Int) {
     LOW(0, "Low", 1),
     NORMAL(1, "Normal", 2),
     HIGH(2, "High", 4);
+
+    val label: String get() = tr(labelSource)
 
     companion object {
         fun fromCode(code: Int?): TransferPriority = when (code) {
@@ -21,36 +19,41 @@ enum class TransferPriority(val code: Int, val label: String, val weight: Int) {
     }
 }
 
-/**
- * Weighted fair-share bandwidth allocator, shared by the direct-download engine and the torrent engine.
- *
- * Every tick the engine reports each active transfer's measured speed, its weight and its own speed cap.
- * The allocator returns a share (bytes/s) per transfer, which the engine enforces as a per-transfer limit.
- *
- * Capacity (what is being shared):
- *  - With a global speed limit in force, exactly that limit.
- *  - Otherwise the link speed, which is unknown and changes. It is estimated from the combined measured
- *    speed: while a share is holding a transfer back and raising the shares still adds speed, the estimate
- *    grows 25% per tick (full speed within a few seconds); once raising them no longer adds speed the link
- *    is full, and the estimate settles just above what it delivers, probing upward again every few ticks in
- *    case the link got faster. While no share holds anyone back, it follows the measured speed with headroom.
- *
- * Sharing (weighted max-min fairness, "water-filling"): a transfer that cannot use its share (slow server,
- * its own speed cap, still ramping up) keeps only what it needs plus room to grow, and the rest goes to the
- * others in proportion to their weights, so nothing is left idle that another transfer could use. Every
- * share is at least [MIN_SHARE_BPS], so no transfer is ever starved or stalled.
- *
- * With fewer than two active transfers there is nothing to share: [allocate] returns an empty map and the
- * engine removes all fair-share limits (only the user's own caps apply).
- */
-class FairShareAllocator {
+class FairShareAllocator(private val tuning: Tuning = Tuning.DIRECT) {
+
+    data class Tuning(
+        val underuseRatio: Double,
+        val underuseExitRatio: Double,
+        val underuseGrowth: Double,
+        val underuseShrink: Double,
+        val graceTicks: Int,
+        val distributeLeftover: Boolean
+    ) {
+        companion object {
+            val DIRECT = Tuning(
+                underuseRatio = 0.75,
+                underuseExitRatio = 0.75,
+                underuseGrowth = 1.5,
+                underuseShrink = 0.85,
+                graceTicks = 4,
+                distributeLeftover = false
+            )
+
+            val GROUPS = Tuning(
+                underuseRatio = 0.6,
+                underuseExitRatio = 0.9,
+                underuseGrowth = 1.3,
+                underuseShrink = 0.85,
+                graceTicks = 6,
+                distributeLeftover = true
+            )
+        }
+    }
 
     data class Input(
         val id: String,
         val weight: Int,
-        /** Speed measured since the previous tick, bytes/s */
         val measuredBps: Long,
-        /** The transfer's own speed cap in bytes/s (0 = none) */
         val ownCapBps: Long
     )
 
@@ -58,10 +61,9 @@ class FairShareAllocator {
     private var lastAggregateBps = 0.0
     private var ticksSinceProbe = 0
     private val lastShareById = HashMap<String, Long>()
-    /** Ticks each transfer has been sharing; new ones get a short grace period to connect and ramp up */
     private val ageTicksById = HashMap<String, Int>()
+    private val underusingIds = HashSet<String>()
 
-    /** Forget all history (no transfers running). */
     @Synchronized
     fun reset() {
         capacityEstimateBps = 0.0
@@ -69,12 +71,9 @@ class FairShareAllocator {
         ticksSinceProbe = 0
         lastShareById.clear()
         ageTicksById.clear()
+        underusingIds.clear()
     }
 
-    /**
-     * @param hardCapacityBps the global speed limit in force for this engine (0 = none)
-     * @return share per transfer id in bytes/s; empty when fewer than two transfers are active
-     */
     @Synchronized
     fun allocate(inputs: List<Input>, hardCapacityBps: Long): Map<String, Long> {
         if (inputs.size < 2) {
@@ -84,18 +83,16 @@ class FairShareAllocator {
         val activeIds = inputs.mapTo(HashSet()) { it.id }
         lastShareById.keys.retainAll(activeIds)
         ageTicksById.keys.retainAll(activeIds)
+        underusingIds.retainAll(activeIds)
         for (id in activeIds) ageTicksById[id] = (ageTicksById[id] ?: 0) + 1
 
         val aggregate = inputs.sumOf { it.measuredBps.coerceAtLeast(0L) }.toDouble()
-        // Nothing measured yet (all still connecting) and no global limit: the link speed is unknown, so
-        // don't limit anyone rather than start everyone from a tiny guess.
         if (hardCapacityBps <= 0L && capacityEstimateBps <= 0.0 && aggregate <= 0.0) {
             lastShareById.clear()
             return emptyMap()
         }
         val floorCapacity = MIN_SHARE_BPS.toDouble() * inputs.size
 
-        // Is a share currently holding some transfer back (it uses nearly all of it, and its own cap is higher)?
         val shareIsBinding = inputs.any { input ->
             val previous = lastShareById[input.id] ?: return@any false
             val ownCapHigher = input.ownCapBps <= 0L || input.ownCapBps > previous
@@ -127,28 +124,23 @@ class FairShareAllocator {
         }
         lastAggregateBps = aggregate
 
-        // Demand: what each transfer can use right now
         val demand = HashMap<String, Double>(inputs.size)
         for (input in inputs) {
             val ownCap = if (input.ownCapBps > 0L) input.ownCapBps.toDouble() else Double.POSITIVE_INFINITY
             val previousShare = lastShareById[input.id]
             val measured = input.measuredBps.coerceAtLeast(0L).toDouble()
-            // Using clearly less than its share. That is either a slow server, or the download being crowded out
-            // by others with more connections (which looks the same from here). So its share shrinks gradually
-            // (15% per tick) instead of dropping to its current speed: a crowded-out download keeps enough share
-            // for the others' limits to take hold and free up room for it, while a really slow server still
-            // hands its unused share to the others within a few seconds. It can always grow 1.5x per tick.
-            val pastGrace = (ageTicksById[input.id] ?: 0) > GRACE_TICKS
-            val underUsing = pastGrace && previousShare != null && measured < previousShare * UNDERUSE_RATIO
+            val pastGrace = (ageTicksById[input.id] ?: 0) > tuning.graceTicks
+            val threshold = if (input.id in underusingIds) tuning.underuseExitRatio else tuning.underuseRatio
+            val underUsing = pastGrace && previousShare != null && measured < previousShare * threshold
+            if (underUsing) underusingIds.add(input.id) else underusingIds.remove(input.id)
             val need = if (underUsing) {
-                maxOf(measured * UNDERUSE_GROWTH, previousShare!! * UNDERUSE_SHRINK, MIN_DEMAND_BPS.toDouble())
+                maxOf(measured * tuning.underuseGrowth, previousShare!! * tuning.underuseShrink, MIN_DEMAND_BPS.toDouble())
             } else {
                 Double.POSITIVE_INFINITY
             }
             demand[input.id] = min(ownCap, need)
         }
 
-        // Weighted water-filling
         val shares = HashMap<String, Long>(inputs.size)
         var remaining = capacity
         val open = inputs.toMutableList()
@@ -171,6 +163,15 @@ class FairShareAllocator {
             }
             open.removeAll(satisfied.toSet())
         }
+        if (tuning.distributeLeftover && open.isEmpty() && remaining > 1.0) {
+            val totalWeight = inputs.sumOf { it.weight.coerceAtLeast(1) }.toDouble()
+            for (input in inputs) {
+                val ownCap = if (input.ownCapBps > 0L) input.ownCapBps.toDouble() else Double.POSITIVE_INFINITY
+                val current = (shares[input.id] ?: 0L).toDouble()
+                val extra = remaining * input.weight.coerceAtLeast(1) / totalWeight
+                shares[input.id] = min(ownCap, current + extra).toLong().coerceAtLeast(current.toLong())
+            }
+        }
 
         val result = HashMap<String, Long>(shares.size)
         for ((id, share) in shares) {
@@ -185,26 +186,368 @@ class FairShareAllocator {
         const val MIN_SHARE_BPS = 16L * 1024L
         private const val MIN_DEMAND_BPS = 64L * 1024L
         private const val BINDING_RATIO = 0.85
-        private const val UNDERUSE_RATIO = 0.75
-        private const val UNDERUSE_GROWTH = 1.5
-        private const val UNDERUSE_SHRINK = 0.85
         private const val GROWTH_STEP = 1.25
         private const val PROBE_STEP = 1.2
         private const val SETTLE_HEADROOM = 1.05
         private const val STILL_GROWING_RATIO = 1.03
         private const val PROBE_EVERY_TICKS = 6
-        private const val GRACE_TICKS = 4
-        // While no share holds anyone back, the measured total is what the link (or the servers) deliver:
-        // follow it down quickly so a slower network is picked up within a few seconds
         private const val CAPACITY_DECAY_PER_TICK = 0.8
 
-        /** Rounds a share up to whole KB/s. */
         fun toKbps(bps: Long): Int = ((bps + 1023L) / 1024L).toInt().coerceAtLeast(1)
 
-        /** True when [newKbps] differs enough from [oldKbps] to be worth re-applying (avoids limiter churn). */
         fun isMeaningfulChange(oldKbps: Int, newKbps: Int): Boolean {
             if (oldKbps <= 0 || newKbps <= 0) return oldKbps != newKbps
             return kotlin.math.abs(newKbps - oldKbps) * 100 >= oldKbps * 4
         }
+    }
+}
+
+/**
+ * Splits one shared link between transfers that compete for it: all direct downloads against all
+ * torrents, or several torrents against each other. Call [tick] about once a second with each
+ * member's measured rate; it returns a download cap per member id, or an empty map when nothing
+ * needs limiting.
+ *
+ * Every member starts in fair mode and is held to its weighted share of the link while it ramps up.
+ * Torrents ramp slowly (peers unchoke them and request queues grow over tens of seconds), so a member
+ * keeps that reservation for as long as it is still speeding up or filling its share. Only once it
+ * has stalled below its share is it treated as limited elsewhere (a slow server, a thin swarm): it
+ * then keeps what it uses plus headroom and the rest goes to the others.
+ *
+ * Without a hard cap the link speed is not known. The estimate never drops below what is actually
+ * flowing plus a little headroom, drifts down while a fair member cannot fill its share next to
+ * members that fill theirs, grows while everyone has settled and someone is held back, and snaps
+ * back to the real flow when growing it squeezes a settled member.
+ */
+class ShareBalancer(private val tuning: Tuning = Tuning()) {
+
+    data class Tuning(
+        val smoothing: Double = 0.4,
+        val levelWindow: Int = 4,
+        val minRampTicks: Int = 12,
+        val plateauTicks: Int = 8,
+        val growthRatio: Double = 1.08,
+        val usingShareRatio: Double = 0.75,
+        val bindingRatio: Double = 0.9,
+        val satisfiedHeadroom: Double = 1.3,
+        val plateauDecay: Double = 0.99,
+        val squeezeRatio: Double = 0.85,
+        val squeezeTicks: Int = 2,
+        val reRampHoldoffTicks: Int = 30,
+        val maxReRampShift: Int = 4,
+        val starvedShareRatio: Double = 0.1,
+        val flowHeadroom: Double = 1.0,
+        val growthStep: Double = 0.03,
+        val maxGrowthStep: Double = 0.12,
+        val unsettledDecay: Double = 0.985,
+        val idleDecay: Double = 0.97,
+        val soloDecay: Double = 0.995,
+        val minGrowthHoldTicks: Int = 10,
+        val maxGrowthHoldTicks: Int = 80
+    )
+
+    private class State(var smooth: Double) {
+        val recent = ArrayDeque<Double>()
+        var level = smooth
+        var previousLevel = smooth
+        var noise = 0.0
+        var raw1 = smooth
+        var raw2 = -1.0
+        var fair = true
+        var age = 0
+        var peak = smooth
+        var trough = smooth
+        var sincePeak = 0
+        var plateau = 0.0
+        var prePlateau = 0.0
+        var squeeze = 0
+        var fillTicks = 0
+        var reRamps = 0
+        var capBps = 0L
+
+        fun enterFair() {
+            fair = true
+            age = 0
+            peak = level
+            trough = level
+            sincePeak = 0
+            squeeze = 0
+            fillTicks = 0
+        }
+    }
+
+    private val states = HashMap<String, State>()
+    private var estimateBps = 0.0
+    private var slowTotal = -1.0
+    private var wasHardCapped = false
+    private var growthHold = 0
+    private var growthHoldTicks = tuning.minGrowthHoldTicks
+    private var calmTicks = 0
+    private var growthStepNow = tuning.growthStep
+
+    @Synchronized
+    fun reset() {
+        states.clear()
+        estimateBps = 0.0
+        slowTotal = -1.0
+        wasHardCapped = false
+        growthHold = 0
+        growthHoldTicks = tuning.minGrowthHoldTicks
+        calmTicks = 0
+        growthStepNow = tuning.growthStep
+    }
+
+    @Synchronized
+    fun tick(members: List<FairShareAllocator.Input>, hardCapBps: Long): Map<String, Long> {
+        val live = members.filter { it.weight > 0 }
+        states.keys.retainAll(live.mapTo(HashSet()) { it.id })
+        for (m in live) {
+            val measured = m.measuredBps.coerceAtLeast(0L).toDouble()
+            val st = states.getOrPut(m.id) { State(measured) }
+            st.smooth += tuning.smoothing * (measured - st.smooth)
+            st.recent.addLast(st.smooth)
+            while (st.recent.size > tuning.levelWindow) st.recent.removeFirst()
+            // Decisions use the last few seconds so one noisy reading does not flip them.
+            st.previousLevel = st.level
+            st.level = st.recent.average()
+            // Jitter from the second difference of raw readings, so a steady ramp or decline does
+            // not count as noise.
+            if (st.raw2 >= 0.0 && st.level > 0.0) {
+                val jitter = kotlin.math.abs(measured - 2.0 * st.raw1 + st.raw2) / (4.0 * st.level)
+                st.noise += NOISE_ALPHA * (jitter.coerceAtMost(1.0) - st.noise)
+            }
+            st.raw2 = st.raw1
+            st.raw1 = measured
+        }
+        val total = live.sumOf { states.getValue(it.id).level }
+        slowTotal = if (slowTotal < 0.0) total else slowTotal + SLOW_TOTAL_ALPHA * (total - slowTotal)
+        val hardCapped = hardCapBps > 0L
+        if (hardCapped != wasHardCapped) {
+            wasHardCapped = hardCapped
+            estimateBps = 0.0
+        }
+
+        if (live.size < 2) {
+            // Alone on the link: nothing to split, but remember how fast the link is for when
+            // someone joins, and make sure the next contention starts from a fair split.
+            if (!hardCapped) estimateBps = max(total, estimateBps * tuning.soloDecay)
+            for (st in states.values) {
+                st.enterFair()
+                st.reRamps = 0
+                st.capBps = 0L
+            }
+            growthHold = 0
+            growthHoldTicks = tuning.minGrowthHoldTicks
+            return emptyMap()
+        }
+
+        val capacityNow = if (hardCapped) hardCapBps.toDouble() else max(estimateBps, total)
+        val totalWeight = live.sumOf { it.weight }.toDouble()
+        var squeezedLoss = 0.0
+        for (m in live) {
+            squeezedLoss += updateMode(m, live, hardCapped, capacityNow * m.weight / totalWeight)
+        }
+        if (!hardCapped) updateEstimate(live, total, squeezedLoss)
+
+        val capacity = if (hardCapped) hardCapBps.toDouble() else estimateBps
+        val caps = waterFill(live, capacity)
+        for ((id, cap) in caps) states.getValue(id).capBps = cap
+        return caps
+    }
+
+    private fun limitedByOwnCap(m: FairShareAllocator.Input, st: State): Boolean =
+        m.ownCapBps > 0L && st.capBps > 0L && m.ownCapBps <= st.capBps * 1.02
+
+    private fun binding(m: FairShareAllocator.Input): Boolean {
+        val st = states.getValue(m.id)
+        return st.capBps > 0L && !limitedByOwnCap(m, st) && st.level >= st.capBps * tuning.bindingRatio
+    }
+
+    private fun unsettled(m: FairShareAllocator.Input): Boolean {
+        val st = states.getValue(m.id)
+        return st.fair && st.capBps > 0L && !limitedByOwnCap(m, st) && st.level < st.capBps * tuning.usingShareRatio
+    }
+
+    /** Returns how much a settled member lost to the others this tick, or 0 when it was not squeezed. */
+    private fun updateMode(
+        m: FairShareAllocator.Input,
+        live: List<FairShareAllocator.Input>,
+        hardCapped: Boolean,
+        fairShareBps: Double
+    ): Double {
+        val st = states.getValue(m.id)
+        st.age++
+        val othersBinding = live.any { it.id != m.id && binding(it) }
+        if (st.fair) {
+            st.peak = max(st.peak, st.level)
+            // Growth is judged from the lowest rate since it last grew, so recovering from a dip counts.
+            // Members whose readings swing need a bigger rise before it counts.
+            if (st.level > st.trough * (tuning.growthRatio + 2.0 * st.noise) + GROWTH_FLOOR_BPS) {
+                st.trough = st.level
+                st.sincePeak = 0
+            } else {
+                st.trough = min(st.trough, st.level)
+                // Only count time in which others were held by their caps (and the estimate was coming
+                // down): if it still did not grow then, it is not this link that limits it.
+                if (othersBinding) st.sincePeak++
+            }
+            if (!unsettled(m)) {
+                st.trough = st.level
+                st.sincePeak = 0
+                return 0.0
+            }
+            if (st.age < tuning.minRampTicks || st.sincePeak < tuning.plateauTicks) return 0.0
+            // Stalled below its share. That only shows it is limited elsewhere (a slow server, a thin
+            // swarm) while someone else is held back by our caps; when nobody is, the link itself is
+            // the limit and the estimate is just too high, so stay fair while it comes down.
+            if (!othersBinding) return 0.0
+
+            st.fair = false
+            st.age = 0
+            val productive = st.peak > st.prePlateau * 1.1 + MIN_ACTIVE_BPS
+            st.reRamps = if (productive) 0 else st.reRamps + 1
+            st.plateau = st.level
+            st.squeeze = 0
+            return 0.0
+        }
+
+        if (binding(m)) {
+            // It fills even the room it was given beyond its plateau: it was not limited elsewhere
+            // after all (or no longer is). Give it its full share again.
+            if (++st.fillTicks >= FILL_TICKS_TO_REFAIR) {
+                st.prePlateau = 0.0
+                st.enterFair()
+                return 0.0
+            }
+        } else {
+            st.fillTicks = 0
+        }
+        if (st.level >= st.plateau) {
+            // Follow increases quickly but not every noisy peak, so the plateau stays near typical use.
+            st.plateau += PLATEAU_RISE * (st.level - st.plateau)
+            st.squeeze = 0
+            return 0.0
+        }
+        // Uses the faster smoothed rate: a squeeze has to be caught before growing goes much further.
+        // A member whose readings swing (a direct download) needs a deeper drop before it counts.
+        val squeezeRatio = (tuning.squeezeRatio - 2.0 * st.noise).coerceAtLeast(0.5)
+        val squeezed = othersBinding && !hardCapped && growthHold == 0 && st.plateau >= MIN_ACTIVE_BPS &&
+            st.smooth < st.plateau * squeezeRatio
+        st.squeeze = if (squeezed) st.squeeze + 1 else 0
+        if (st.squeeze >= tuning.squeezeTicks) {
+            st.squeeze = 0
+            return st.plateau - st.smooth
+        }
+        val holdoff = tuning.reRampHoldoffTicks shl st.reRamps.coerceAtMost(tuning.maxReRampShift)
+        if (othersBinding && st.age >= holdoff && st.plateau < fairShareBps * tuning.starvedShareRatio) {
+            // Far below its share while others fill theirs: check again whether it could use more,
+            // less often each time that turns out to be pointless.
+            st.prePlateau = st.plateau
+            st.enterFair()
+            return 0.0
+        }
+        st.plateau = max(st.level, st.plateau * tuning.plateauDecay)
+        return 0.0
+    }
+
+    private fun updateEstimate(live: List<FairShareAllocator.Input>, total: Double, squeezedLoss: Double) {
+        val floor = max(MIN_LINK_BPS, slowTotal * tuning.flowHeadroom)
+        if (estimateBps <= 0.0) estimateBps = max(floor, total)
+        if (growthHold > 0) growthHold--
+        if (squeezedLoss > 0.0) {
+            // Growing took bandwidth a settled member was using: the link is full. Give back what it
+            // lost and hold off growing again, longer each time this repeats. While held, its plateau
+            // keeps decaying, so a drop that was its own is accepted rather than fought.
+            estimateBps = max(MIN_LINK_BPS, max(slowTotal * MAX_SQUEEZE_CUT, min(estimateBps, slowTotal) - squeezedLoss))
+            growthHold = growthHoldTicks
+            growthHoldTicks = (growthHoldTicks * 2).coerceAtMost(tuning.maxGrowthHoldTicks)
+            growthStepNow = tuning.growthStep
+            calmTicks = 0
+            return
+        }
+        if (++calmTicks >= tuning.maxGrowthHoldTicks * 2) {
+            calmTicks = 0
+            growthHoldTicks = tuning.minGrowthHoldTicks
+        }
+        val anyBinding = live.any { binding(it) }
+        // A fair member between "unsettled" and "binding" is close to its share: grow only while it
+        // is still speeding up, otherwise hold still so growing does not squeeze it.
+        val fairAllFilling = live.all { m ->
+            val st = states.getValue(m.id)
+            !st.fair || binding(m) || limitedByOwnCap(m, st) || st.level > st.previousLevel * RISING_RATIO
+        }
+        val allBinding = live.all { binding(it) }
+        val grow = anyBinding && !live.any { unsettled(it) } && fairAllFilling && (growthHold == 0 || allBinding)
+        // When every member fills its cap nobody can be squeezed, so grow faster: a link far faster than
+        // the estimate (transfers that all started together) is found in seconds rather than minutes.
+        growthStepNow = when {
+            !grow -> tuning.growthStep
+            allBinding -> tuning.maxGrowthStep
+            else -> tuning.growthStep
+        }
+        estimateBps = when {
+            !anyBinding -> estimateBps * tuning.idleDecay
+            live.any { unsettled(it) } -> estimateBps * tuning.unsettledDecay
+            grow -> estimateBps * (1.0 + growthStepNow)
+            else -> estimateBps
+        }
+        estimateBps = max(estimateBps, floor)
+    }
+
+    private fun waterFill(live: List<FairShareAllocator.Input>, capacity: Double): Map<String, Long> {
+        val demand = HashMap<String, Double>(live.size)
+        for (m in live) {
+            val st = states.getValue(m.id)
+            val want = if (st.fair) {
+                Double.POSITIVE_INFINITY
+            } else {
+                max(st.plateau * tuning.satisfiedHeadroom, st.plateau + MIN_HEADROOM_BPS)
+            }
+            val ownCap = if (m.ownCapBps > 0L) m.ownCapBps.toDouble() else Double.POSITIVE_INFINITY
+            demand[m.id] = min(want, ownCap)
+        }
+        val shares = HashMap<String, Double>(live.size)
+        var remaining = capacity
+        val open = live.toMutableList()
+        while (open.isNotEmpty()) {
+            val totalWeight = open.sumOf { it.weight }.toDouble()
+            val satisfied = open.filter { demand.getValue(it.id) <= remaining * it.weight / totalWeight }
+            if (satisfied.isEmpty()) {
+                for (m in open) shares[m.id] = remaining * m.weight / totalWeight
+                remaining = 0.0
+                break
+            }
+            for (m in satisfied) {
+                val d = demand.getValue(m.id)
+                shares[m.id] = d
+                remaining = (remaining - d).coerceAtLeast(0.0)
+            }
+            open.removeAll(satisfied.toSet())
+        }
+        if (remaining > 1.0) {
+            // Everyone is limited elsewhere: hand out the spare room so nobody is capped below what
+            // they could grow into.
+            val totalWeight = live.sumOf { it.weight }.toDouble()
+            for (m in live) {
+                val ownCap = if (m.ownCapBps > 0L) m.ownCapBps.toDouble() else Double.POSITIVE_INFINITY
+                shares[m.id] = min(ownCap, shares.getValue(m.id) + remaining * m.weight / totalWeight)
+            }
+        }
+        return live.associate { m ->
+            m.id to shares.getValue(m.id).toLong().coerceAtLeast(FairShareAllocator.MIN_SHARE_BPS)
+        }
+    }
+
+    companion object {
+        private const val MIN_LINK_BPS = 256.0 * 1024.0
+        private const val MIN_ACTIVE_BPS = 64.0 * 1024.0
+        private const val MIN_HEADROOM_BPS = 96.0 * 1024.0
+        private const val GROWTH_FLOOR_BPS = 16.0 * 1024.0
+        private const val SLOW_TOTAL_ALPHA = 0.1
+        private const val PLATEAU_RISE = 0.5
+        private const val RISING_RATIO = 1.02
+        private const val NOISE_ALPHA = 0.2
+        private const val FILL_TICKS_TO_REFAIR = 3
+        private const val MAX_SQUEEZE_CUT = 0.8
     }
 }

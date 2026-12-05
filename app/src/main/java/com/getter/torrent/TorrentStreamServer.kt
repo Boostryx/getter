@@ -38,12 +38,6 @@ data class TorrentStreamSession(
     val lastPiece: Int
 )
 
-/**
- * Lightweight, loopback-only (127.0.0.1) HTTP/1.1 streaming bridge for sequential torrent playback.
- * Serves HTTP Range requests (206 Partial Content / 200 OK / HEAD) with immediate response headers
- * and cooperates with [TorrentEngineManager] to prioritize upcoming pieces and wait smoothly when
- * a player (such as VLC) probes EOF headers or seeks into not-yet-downloaded video regions.
- */
 object TorrentStreamServer {
 
     private const val TAG = "OPTorrentStream"
@@ -351,8 +345,6 @@ object TorrentStreamServer {
                 )
                 activeConnections[client] = activeConn
                 try {
-                    // Only prune genuinely stalled older seek waiters when many connections pile up;
-                    // VLC legitimately opens 2-3 concurrent connections (header + EOF moov/cues probe).
                     val sameStreamConns = activeConnections.values.filter { it.token == session.token }
                     if (sameStreamConns.size >= MAX_CONCURRENT_PER_STREAM_BEFORE_PRUNE) {
                         sameStreamConns.forEach { existing ->
@@ -384,9 +376,6 @@ object TorrentStreamServer {
                             fileFirstPiece = session.firstPiece,
                             urgentWait = true
                         )
-                        // Briefly wait (below VLC's HTTP header timeout) before writing 200/206 headers so
-                        // short seek fetches immediately follow headers with payload bytes instead of triggering
-                        // libVLC's empty-body read timeout.
                         waitForPiecesAndDiskBytes(
                             client = client,
                             session = session,
@@ -399,8 +388,6 @@ object TorrentStreamServer {
                         )
                     }
 
-                    // Send HTTP response headers immediately so VLC's HTTP header timeout never fires
-                    // while waiting for pieces (e.g. during EOF moov/Cues probes or seeks).
                     val responseHeaders = buildString {
                         if (isPartial) {
                             append("HTTP/1.1 206 Partial Content\r\n")
@@ -433,9 +420,7 @@ object TorrentStreamServer {
                     }
                 }
             } catch (_: SocketException) {
-                // Expected when video players abort a connection to seek to a new offset
             } catch (_: java.io.IOException) {
-                // Expected when client closes stream early
             } catch (t: Throwable) {
                 Log.w(TAG, "Streaming bridge client handler error", t)
             }
@@ -461,8 +446,6 @@ object TorrentStreamServer {
             while (currentPos <= endOffset && running.get() && !client.isClosed) {
                 val remaining = (endOffset - currentPos + 1L)
                 val pieceIdx = computePieceIndex(session, currentPos)
-                // Clamp each read to the current piece boundary so available bytes flush to VLC
-                // immediately without stalling on the next piece.
                 val pieceEndInTorrent = (pieceIdx.toLong() + 1L) * session.pieceLength.toLong() - 1L
                 val pieceEndFileOffset = (pieceEndInTorrent - session.fileOffsetInTorrent)
                     .coerceIn(currentPos, endOffset)
@@ -470,8 +453,6 @@ object TorrentStreamServer {
                 val toRead = minOf(buffer.size.toLong(), remaining, bytesInThisPiece).toInt()
 
                 if (pieceIdx != lastPrioritizedPiece) {
-                    // Only prioritize ahead when upcoming pieces are not yet downloaded so reading
-                    // already-cached pieces at the front doesn't flood JNI or clobber EOF probe deadlines.
                     val lookaheadPiece = minOf(session.lastPiece, pieceIdx + 2)
                     if (!TorrentEngineManager.isPieceReady(session.infoHash, pieceIdx) ||
                         !TorrentEngineManager.isPieceReady(session.infoHash, lookaheadPiece)
@@ -513,7 +494,6 @@ object TorrentStreamServer {
                     }
                     consecutiveEofReads++
                     if (consecutiveEofReads >= 25) return
-                    // Reopen descriptor in case Android FUSE cached a stale file size
                     runCatching { raf?.close() }
                     raf = null
                     Thread.sleep(PIECE_POLL_MS)
@@ -546,7 +526,6 @@ object TorrentStreamServer {
         var markedWaiting = false
         try {
             while (running.get() && !client.isClosed && System.currentTimeMillis() < deadline) {
-                // Check if session was unregistered (torrent deleted)
                 if (!sessionsByToken.containsKey(session.token)) return false
 
                 val piecesReady = isPieceRangeReady(session.infoHash, startPiece, endPiece)
@@ -555,7 +534,6 @@ object TorrentStreamServer {
                     return true
                 }
 
-                // Abort immediately if missing pieces cannot be fetched because the torrent is paused or errored
                 if (!TorrentEngineManager.isTorrentActiveForStreaming(session.infoHash)) {
                     return false
                 }
@@ -566,7 +544,6 @@ object TorrentStreamServer {
                     markedWaiting = true
                 }
 
-                // Re-affirm urgent 0ms piece deadline at most every 1.5s to avoid hammering native JNI
                 if (nowMs - lastReaffirmMs >= 1_500L) {
                     lastReaffirmMs = nowMs
                     Log.d(
@@ -632,7 +609,6 @@ object TorrentStreamServer {
         val endStr = rangeSpec.substring(dash + 1).trim()
 
         return if (startStr.isEmpty()) {
-            // Suffix range: bytes=-500
             val suffixLen = endStr.toLongOrNull() ?: return null
             if (suffixLen <= 0L) return null
             val start = (totalLength - suffixLen).coerceAtLeast(0L)

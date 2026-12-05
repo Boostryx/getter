@@ -48,7 +48,6 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
     }
 
     private val defaultBlockedHosts: Set<String> = hashSetOf(
-        // Core Ad & Tracking Networks
         "doubleclick.net",
         "googlesyndication.com",
         "googleadservices.com",
@@ -73,7 +72,6 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
         "google-analytics.com",
         "googletagmanager.com",
         "hotjar.com",
-        // uBlock Origin Popunder, Clickjack & Sketchy Ad Networks
         "popads.net",
         "popcash.net",
         "propellerads.com",
@@ -284,13 +282,10 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
 
         var blocked = false
 
-        // 1. Always check exact ad/tracker domain blocklists BEFORE any media extension bypass
         if (reqHost.isNotEmpty() && matchesBlockedDomain(reqHost)) {
             blocked = true
         }
 
-        // 2. Third-party ad subdomains (requires >= 2 dots so bare domains like "ad.nl" aren't false-matched)
-        //    and cross-origin sketchy ad keywords (exempting verified first-party same-site hosts)
         if (!blocked && !sameSite && reqHost.isNotEmpty()) {
             if (reqHost.count { it == '.' } >= 2 && blockedSubdomainPrefixes.any { reqHost.startsWith(it) }) {
                 blocked = true
@@ -299,7 +294,6 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
             }
         }
 
-        // 3. Path/query heuristics apply only to non-first-party requests whose path is NOT a direct media stream
         if (!blocked && !sameSite) {
             val pathPart = normalized.substringBefore('?').substringBefore('#')
             val isDirectMediaStream = mediaBypassSuffixes.any { pathPart.endsWith(it) }

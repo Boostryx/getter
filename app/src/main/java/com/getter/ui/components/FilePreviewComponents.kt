@@ -83,6 +83,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import com.getter.core.tr
 
 private val IMAGE_EXTENSIONS = setOf(
     "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif"
@@ -270,8 +271,6 @@ object MediaPreviewLoader {
             !localFilePath.endsWith(".vpart", ignoreCase = true) &&
             !localFilePath.endsWith(".apart", ignoreCase = true)
 
-        // Separate typed cache keys so a remote fallback thumbnail is never stored under a local file key,
-        // and include file size + lastModified so overwritten/renamed/re-downloaded videos never reuse stale frames.
         val localFile = if (safeLocalReady && !localFilePath.isNullOrBlank()) {
             File(localFilePath).takeIf { it.exists() && it.isFile && it.length() > 0L }
         } else null
@@ -286,7 +285,6 @@ object MediaPreviewLoader {
 
         if (localKey == null && remoteKey == null) return null
 
-        // Fast memory hits first (prefer verified local file frame, else remote thumbnail)
         if (localKey != null) {
             getCached(localKey)?.let { return it }
         } else if (remoteKey != null) {
@@ -302,7 +300,6 @@ object MediaPreviewLoader {
         return decodeSemaphore.withPermit {
             if (!currentCoroutineContext().isActive) return@withPermit null
 
-            // Re-check local cache under permit
             if (localKey != null) {
                 getCached(localKey)?.let { return@withPermit it }
             }
@@ -722,7 +719,7 @@ fun SaveLocationSelectorRow(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isCustomLocation) "Save to (Custom folder)" else "Save to",
+                        text = if (isCustomLocation) tr("Save to (Custom folder)") else tr("Save to"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -756,7 +753,7 @@ fun SaveLocationSelectorRow(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Choose Folder",
+                        text = tr("Choose Folder"),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -769,7 +766,7 @@ fun SaveLocationSelectorRow(
                         modifier = Modifier.heightIn(min = 36.dp)
                     ) {
                         Text(
-                            text = "Use Default",
+                            text = tr("Use Default"),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,

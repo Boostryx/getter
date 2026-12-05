@@ -34,8 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.getter.core.TransferPriority
+import com.getter.core.tr
 
-/** Small "High" / "Low" chip for a download or torrent card. Shows nothing for Normal. */
 @Composable
 fun PriorityBadge(priority: TransferPriority, modifier: Modifier = Modifier) {
     if (priority == TransferPriority.NORMAL) return
@@ -77,7 +77,6 @@ fun PriorityBadge(priority: TransferPriority, modifier: Modifier = Modifier) {
     }
 }
 
-/** Low / Normal / High selector for the details sheets. */
 @Composable
 fun PrioritySelector(
     current: TransferPriority,
@@ -87,11 +86,11 @@ fun PrioritySelector(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth()) {
         Column {
             Text(
-                text = "Priority",
+                text = tr("Priority"),
                 style = MaterialTheme.typography.titleSmall
             )
             Text(
-                text = "More or less speed when several run at once",
+                text = tr("More or less speed when several run at once"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -112,7 +111,6 @@ fun PrioritySelector(
     }
 }
 
-/** Picks a priority for several selected items at once. [current] is pre-selected when they all share it. */
 @Composable
 fun PriorityPickerDialog(
     itemCount: Int,
@@ -122,13 +120,13 @@ fun PriorityPickerDialog(
 ) {
     var choice by remember { mutableStateOf(current ?: TransferPriority.NORMAL) }
     val options = listOf(
-        TransferPriority.HIGH to "Gets more speed",
-        TransferPriority.NORMAL to "Shares speed equally",
-        TransferPriority.LOW to "Gets less speed"
+        TransferPriority.HIGH to tr("Gets more speed"),
+        TransferPriority.NORMAL to tr("Shares speed equally"),
+        TransferPriority.LOW to tr("Gets less speed")
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (itemCount == 1) "Priority" else "Priority for $itemCount items") },
+        title = { Text(if (itemCount == 1) tr("Priority") else tr("Priority for {0} items", itemCount)) },
         text = {
             Column(modifier = Modifier.selectableGroup()) {
                 options.forEach { (option, hint) ->
@@ -153,10 +151,10 @@ fun PriorityPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onPick(choice) }) { Text("Set", maxLines = 1, softWrap = false) }
+            TextButton(onClick = { onPick(choice) }) { Text(tr("Set"), maxLines = 1, softWrap = false) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", maxLines = 1, softWrap = false) }
+            TextButton(onClick = onDismiss) { Text(tr("Cancel"), maxLines = 1, softWrap = false) }
         }
     )
 }

@@ -50,10 +50,6 @@ sealed interface AppUpdateState {
     data class Error(val message: String, val lastRelease: AppUpdateRelease? = null) : AppUpdateState
 }
 
-/**
- * Lightweight, zero-bloat in-app updater supporting custom static version.json manifests
- * as well as standard GitHub Releases JSON endpoints.
- */
 object AppUpdateManager {
 
     private const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
@@ -90,7 +86,7 @@ object AppUpdateManager {
             if (manifestUrl.isBlank()) {
                 if (manual) {
                     _state.value = AppUpdateState.Error(
-                        "Update feed URL is not configured for this build yet."
+                        tr("Update feed URL is not configured for this build yet.")
                     )
                 }
                 return
@@ -131,7 +127,7 @@ object AppUpdateManager {
                 onFailure = { error ->
                     if (manual) {
                         _state.value = AppUpdateState.Error(
-                            error.message?.ifBlank { "Unable to check for updates" } ?: "Unable to check for updates"
+                            error.message?.ifBlank { tr("Unable to check for updates") } ?: tr("Unable to check for updates")
                         )
                     } else {
                         _state.value = AppUpdateState.Idle
@@ -145,7 +141,7 @@ object AppUpdateManager {
         updateMutex.withLock {
             if (_state.value is AppUpdateState.Downloading) return
             if (release.apkUrl.isBlank()) {
-                _state.value = AppUpdateState.Error("No APK download link provided for v${release.versionName}.", release)
+                _state.value = AppUpdateState.Error(tr("No APK download link provided for v{0}.", release.versionName), release)
                 return
             }
 
@@ -172,8 +168,8 @@ object AppUpdateManager {
                 onFailure = { err ->
                     withContext(Dispatchers.IO) { runCatching { destFile.delete() } }
                     _state.value = AppUpdateState.Error(
-                        message = err.message?.ifBlank { "Failed to download update APK" }
-                            ?: "Failed to download update APK",
+                        message = err.message?.ifBlank { tr("Failed to download update APK") }
+                            ?: tr("Failed to download update APK"),
                         lastRelease = release
                     )
                 }
@@ -183,14 +179,14 @@ object AppUpdateManager {
 
     fun launchApkInstaller(context: Context, apkFile: File): Boolean {
         if (!apkFile.exists() || apkFile.length() <= 0L) {
-            Toast.makeText(context, "Downloaded update APK is missing", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Downloaded update APK is missing"), Toast.LENGTH_SHORT).show()
             return false
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(
                 context,
-                "Allow 'Install unknown apps' for Getter, then tap Install APK again",
+                tr("Allow 'Install unknown apps' for Getter, then tap Install APK again"),
                 Toast.LENGTH_LONG
             ).show()
             val settingsIntent = Intent(
@@ -217,7 +213,7 @@ object AppUpdateManager {
             context.startActivity(installIntent)
             true
         }.getOrElse {
-            Toast.makeText(context, "Unable to launch package installer", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Unable to launch package installer"), Toast.LENGTH_SHORT).show()
             false
         }
     }
@@ -317,8 +313,6 @@ object AppUpdateManager {
             )
         }
 
-        // Verify APK signing certificate matches the installed app certificate so tampered or
-        // differently signed updates are rejected even when checksum metadata is unavailable.
         val installedCert = AppIntegrityGuard.getCurrentSigningSha256(context)
         if (!installedCert.isNullOrBlank()) {
             val archiveCerts = AppIntegrityGuard.readArchiveCertSha256List(context, apkFile.absolutePath)
@@ -385,7 +379,6 @@ object AppUpdateManager {
 
     private fun parseManifestJson(rawJson: String): AppUpdateRelease? {
         val json = JSONObject(rawJson.trim())
-        // 1. Custom version.json format
         if (json.has("versionCode") || json.has("apkUrl")) {
             val versionName = json.optString("versionName", "").trim().ifBlank { "0.0.0" }
             val versionCode = json.optInt("versionCode", 0)
@@ -402,7 +395,6 @@ object AppUpdateManager {
             )
         }
 
-        // 2. GitHub Releases API (/releases/latest) fallback
         if (json.has("tag_name") && json.has("assets")) {
             val tagName = json.optString("tag_name", "").trim().removePrefix("v").removePrefix("V")
             val body = json.optString("body", "").trim()

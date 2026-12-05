@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import com.getter.core.FileScanReport
 import com.getter.core.FindingSeverity
 import com.getter.core.SafetyVerdict
+import com.getter.core.tr
+import com.getter.core.trDynamic
 
 private val SafeGreenColor = Color(0xFF16A34A)
 private val CautionAmberColor = Color(0xFFD97706)
@@ -67,25 +69,25 @@ fun FileSafetyBadge(
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer,
             Icons.Filled.Security,
-            "Scanning…"
+            tr("Scanning…")
         )
         SafetyVerdict.SAFE -> Quad(
             SafeGreenColor.copy(alpha = 0.14f),
             SafeGreenColor,
             Icons.Filled.VerifiedUser,
-            "Safe"
+            tr("Safe")
         )
         SafetyVerdict.CAUTION -> Quad(
             CautionAmberColor.copy(alpha = 0.16f),
             CautionAmberColor,
             Icons.Filled.GppMaybe,
-            "Caution"
+            tr("Caution")
         )
         SafetyVerdict.DANGEROUS -> Quad(
             DangerRedColor.copy(alpha = 0.16f),
             DangerRedColor,
             Icons.Filled.GppBad,
-            "Harmful"
+            tr("Harmful")
         )
     }
 
@@ -176,18 +178,18 @@ fun FileSafetyDetailsCard(
                     Column {
                         Text(
                             text = when (report?.verdict) {
-                                SafetyVerdict.SAFE -> "Safety Scan: Safe"
-                                SafetyVerdict.CAUTION -> "Safety Scan: Caution"
-                                SafetyVerdict.DANGEROUS -> "Safety Scan: Potentially Harmful"
-                                SafetyVerdict.SCANNING -> "Scanning Offline…"
-                                null -> "Native Safety Scanner"
+                                SafetyVerdict.SAFE -> tr("Safety Scan: Safe")
+                                SafetyVerdict.CAUTION -> tr("Safety Scan: Caution")
+                                SafetyVerdict.DANGEROUS -> tr("Safety Scan: Potentially Harmful")
+                                SafetyVerdict.SCANNING -> tr("Scanning Offline…")
+                                null -> tr("Native Safety Scanner")
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = report?.summary ?: "Not scanned yet. Tap Scan Now to check offline.",
+                            text = report?.summary?.let { trDynamic(it) } ?: tr("Not scanned yet. Tap Scan Now to check offline."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -207,7 +209,7 @@ fun FileSafetyDetailsCard(
                         onClick = onViewReport
                     ) {
                         Text(
-                            text = "View Report",
+                            text = tr("View Report"),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -221,7 +223,7 @@ fun FileSafetyDetailsCard(
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (report == null) "Scan Now" else "Re-scan",
+                        text = if (report == null) tr("Scan Now") else tr("Re-scan"),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -263,10 +265,10 @@ fun FileSafetyReportDialog(
         title = {
             Text(
                 text = when (report.verdict) {
-                    SafetyVerdict.SAFE -> "File Appears Safe"
-                    SafetyVerdict.CAUTION -> "Caution Recommended"
-                    SafetyVerdict.DANGEROUS -> "Potentially Harmful File"
-                    SafetyVerdict.SCANNING -> "Scanning Offline…"
+                    SafetyVerdict.SAFE -> tr("File Appears Safe")
+                    SafetyVerdict.CAUTION -> tr("Caution Recommended")
+                    SafetyVerdict.DANGEROUS -> tr("Potentially Harmful File")
+                    SafetyVerdict.SCANNING -> tr("Scanning Offline…")
                 },
                 fontWeight = FontWeight.Bold
             )
@@ -294,14 +296,14 @@ fun FileSafetyReportDialog(
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
-                            text = report.summary,
+                            text = trDynamic(report.summary),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Offline Native Scan • ${report.scannedFilesCount} file(s) • ${report.scanDurationMs} ms",
+                            text = tr("Offline Native Scan • {0} file(s) • {1} ms", report.scannedFilesCount, report.scanDurationMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -337,7 +339,7 @@ fun FileSafetyReportDialog(
                                         color = fColor
                                     )
                                     Text(
-                                        text = finding.title,
+                                        text = trDynamic(finding.title),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -345,7 +347,7 @@ fun FileSafetyReportDialog(
                                 }
                                 if (!finding.fileName.isNullOrBlank()) {
                                     Text(
-                                        text = "File: ${finding.fileName}",
+                                        text = tr("File: {0}", finding.fileName),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -353,7 +355,7 @@ fun FileSafetyReportDialog(
                                     )
                                 }
                                 Text(
-                                    text = finding.detail,
+                                    text = trDynamic(finding.detail),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -365,7 +367,7 @@ fun FileSafetyReportDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(tr("Close"))
             }
         },
         dismissButton = {
@@ -373,7 +375,7 @@ fun FileSafetyReportDialog(
                 onClick = onRescan,
                 enabled = report.verdict != SafetyVerdict.SCANNING
             ) {
-                Text("Re-scan")
+                Text(tr("Re-scan"))
             }
         }
     )
@@ -402,7 +404,7 @@ fun HarmfulFileOpenWarningDialog(
         },
         title = {
             Text(
-                text = "Harmful File Warning",
+                text = tr("Harmful File Warning"),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -414,11 +416,11 @@ fun HarmfulFileOpenWarningDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "\"${report.targetName}\" was flagged as potentially harmful by the native safety scanner.",
+                    text = tr("\"{0}\" was flagged as potentially harmful by the native safety scanner.", report.targetName),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
-                    text = report.summary,
+                    text = trDynamic(report.summary),
                     style = MaterialTheme.typography.bodySmall,
                     color = DangerRedColor,
                     fontWeight = FontWeight.Medium
@@ -427,7 +429,7 @@ fun HarmfulFileOpenWarningDialog(
                     onClick = onViewReport,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("View Full Scan Report")
+                    Text(tr("View Full Scan Report"))
                 }
             }
         },
@@ -436,12 +438,12 @@ fun HarmfulFileOpenWarningDialog(
                 onClick = onOpenAnyway,
                 colors = ButtonDefaults.textButtonColors(contentColor = DangerRedColor)
             ) {
-                Text("Open Anyway")
+                Text(tr("Open Anyway"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(tr("Cancel"))
             }
         }
     )
@@ -473,7 +475,7 @@ fun FileSafetySettingsCard(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = "Security & File Scanner",
+                    text = tr("Security & File Scanner"),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -487,11 +489,11 @@ fun FileSafetySettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Offline File Safety Check",
+                        text = tr("Offline File Safety Check"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "Automatically scans finished downloads and torrents on your device for disguised extensions, risky installers, and unsafe archives",
+                        text = tr("Automatically scans finished downloads and torrents on your device for disguised extensions, risky installers, and unsafe archives"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -518,7 +520,7 @@ fun FileSafetySettingsCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "100% private & offline • Runs automatically",
+                        text = tr("100% private & offline • Runs automatically"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
@@ -528,7 +530,7 @@ fun FileSafetySettingsCard(
                             onClick = onClearHistory
                         ) {
                             Text(
-                                text = "Clear ($cachedReportsCount)",
+                                text = tr("Clear ({0})", cachedReportsCount),
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }

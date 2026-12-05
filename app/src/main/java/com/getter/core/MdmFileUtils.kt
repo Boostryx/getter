@@ -4,7 +4,7 @@ import java.net.URLDecoder
 import java.util.Locale
 
 enum class DownloadCategory(
-    val displayName: String,
+    private val displayNameSource: String,
     val filterChipLabel: String,
     val folderName: String
 ) {
@@ -14,6 +14,8 @@ enum class DownloadCategory(
     PROGRAMS("Programs", "Programs", "Programs"),
     DOCUMENTS("Documents", "Documents", "Documents"),
     GENERAL("General", "General", "General");
+
+    val displayName: String get() = tr(displayNameSource)
 
     companion object {
         fun fromName(raw: String?): DownloadCategory {
@@ -140,7 +142,6 @@ object MdmFileUtils {
     fun parseContentDispositionFileName(header: String?): String? {
         if (header.isNullOrBlank()) return null
 
-        // RFC 5987 filename*=UTF-8'en'encoded_name.ext or filename*=UTF-8''encoded_name.ext
         val utf8Regex = Regex("""\bfilename\*\s*=\s*(?:UTF-8'[^']*'|utf-8'[^']*')?([^;]+)""", RegexOption.IGNORE_CASE)
         utf8Regex.find(header)?.groupValues?.getOrNull(1)?.let { encoded ->
             val decoded = runCatching { URLDecoder.decode(encoded.trim().trim('"', '\''), "UTF-8") }
@@ -151,7 +152,6 @@ object MdmFileUtils {
             if (!decoded.isNullOrBlank()) return decoded
         }
 
-        // Standard filename="name.ext" or filename=name.ext
         val quotedRegex = Regex("""\bfilename\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
         quotedRegex.find(header)?.groupValues?.getOrNull(1)?.let { raw ->
             val cleaned = raw.substringAfterLast('/').substringAfterLast('\\').trim()

@@ -214,6 +214,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import com.getter.core.tr
+import com.getter.core.trDynamic
 
 private const val MAX_LIVE_WEBVIEWS = 5
 
@@ -337,7 +339,7 @@ fun BrowserScreen(
     var showTabSwitcher by remember { mutableStateOf(false) }
     var showShieldModal by remember { mutableStateOf(false) }
     var showHistoryModal by remember { mutableStateOf(false) }
-    var libraryInitialTab by remember { mutableIntStateOf(0) } // 0 = History, 1 = Bookmarks
+    var libraryInitialTab by remember { mutableIntStateOf(0) }
     var showSearchEngineDialog by remember { mutableStateOf(false) }
     var showBookmarkEditorDialog by remember { mutableStateOf(false) }
     var editingBookmarkId by remember { mutableStateOf<String?>(null) }
@@ -439,13 +441,13 @@ fun BrowserScreen(
         val wv = webViewPool[targetTabId]
         val currentUrl = liveTab?.url.orEmpty()
         if (wv == null || currentUrl.isBlank() || currentUrl.startsWith("about:", ignoreCase = true)) {
-            Toast.makeText(context, "Please load a web page first to grab links", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Please load a web page first to grab links"), Toast.LENGTH_SHORT).show()
             return
         }
 
         if (isGrabbing) return
         isGrabbing = true
-        Toast.makeText(context, "Scanning page for links…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr("Scanning page for links…"), Toast.LENGTH_SHORT).show()
 
         val script = """
             (function() {
@@ -573,7 +575,7 @@ fun BrowserScreen(
 
                     scope.launch(Dispatchers.Main) {
                         if (parsedItems.isEmpty()) {
-                            Toast.makeText(context, "No downloadable links found on this page", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("No downloadable links found on this page"), Toast.LENGTH_SHORT).show()
                         } else {
                             grabbedLinks = parsedItems
                         }
@@ -582,7 +584,7 @@ fun BrowserScreen(
             }
         } catch (e: Exception) {
             isGrabbing = false
-            Toast.makeText(context, "Error grabbing links: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Error grabbing links: {0}", e.message), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -732,9 +734,6 @@ fun BrowserScreen(
                 layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
                 loadsImagesAutomatically = true
                 blockNetworkImage = false
-                // ALWAYS_ALLOW let anyone on the network inject scripts into HTTPS pages through http
-                // sub-resources. Compatibility mode keeps passive content (images, media) working but
-                // blocks active mixed content (scripts, iframes, XHR).
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 mediaPlaybackRequiresUserGesture = false
                 useWideViewPort = true
@@ -832,10 +831,6 @@ fun BrowserScreen(
                         adBlockEngine.incrementBlockedPopups()
                     }
 
-                    // This bridge is injected into *every* frame (including third-party ad iframes), so a
-                    // page can call it at will. Whatever it can trigger is therefore gated natively: only
-                    // the visible tab, only http(s), and rate-limited so a hostile frame cannot spam the
-                    // download sheet. (mdm_shim.js additionally requires a live user gesture.)
                     private var lastCaptureAtMs = 0L
                     private var lastCaptureUrl = ""
 
@@ -863,7 +858,6 @@ fun BrowserScreen(
                                     val linkUrl = json.optString("url")
                                     val linkName = json.optString("name")
                                     if (linkUrl.isNotBlank() && !acceptLinkCapture(linkUrl)) {
-                                        // Not taken: the page's own click handling continues untouched
                                         return """{"taken": false}"""
                                     }
                                     if (linkUrl.isNotBlank()) {
@@ -887,8 +881,6 @@ fun BrowserScreen(
                         return """{"ok": true, "on": true}"""
                     }
 
-                    // From media_sniffer.js (every frame): a stream or video the page's player loaded. Only
-                    // recorded for the "Download video" list; a page can't trigger anything else with it.
                     @JavascriptInterface
                     fun onMediaFound(rawJson: String?) {
                         if (rawJson.isNullOrBlank() || !MediaPreferences.snifferEnabled.value) return
@@ -897,8 +889,6 @@ fun BrowserScreen(
                         MediaSniffer.onScriptReport(tab.id, rawJson, pageUrl, liveTab.title)
                     }
 
-                    // NOTE: the unused `onMdmLinkCaptured` entry point was removed. No bundled script called
-                    // it, but every web page (and ad iframe) could, to pop up the download sheet at will.
                 },
                 "OPDHost"
             )
@@ -968,7 +958,6 @@ fun BrowserScreen(
                     val shieldActiveForPage = UserPreferencesManager.browserShieldEnabled.value &&
                         !isHostWhitelisted(pageHost, UserPreferencesManager.browserWhitelistedHosts.value)
 
-                    // Check AdBlock & popup redirects BEFORE direct-download detection so ad apks/videos are blocked
                     if (shieldActiveForPage) {
                         val targetHost = parseHostName(targetUrl)
                         val isUntrustedChildTab = childTabFromUntrustedParent[tab.id] == true
@@ -1062,7 +1051,6 @@ fun BrowserScreen(
                         }
                     }
 
-                    // Media the page loads (with the headers its player sent) for "Download video"
                     if (MediaPreferences.snifferEnabled.value && pageOriginUrl.isNotBlank()) {
                         MediaSniffer.onNetworkRequest(
                             tabId = tab.id,
@@ -1234,7 +1222,7 @@ fun BrowserScreen(
                         val code = error?.errorCode ?: 0
                         if (code != ERROR_UNSUPPORTED_SCHEME && code != ERROR_REDIRECT_LOOP) {
                             val desc = error?.description?.toString()?.takeIf { it.isNotBlank() }
-                                ?: "Unable to connect to page"
+                                ?: tr("Unable to connect to page")
                             if (!desc.contains("ERR_ABORTED", ignoreCase = true)) {
                                 tabErrors[tab.id] = mapFriendlyWebError(desc, UserPreferencesManager.nerdModeEnabled.value)
                             }
@@ -1259,7 +1247,7 @@ fun BrowserScreen(
                         pageLoading = false
                     }
                     webViewRecreateNonce++
-                    Toast.makeText(context, "Tab recovered after renderer reset", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Tab recovered after renderer reset"), Toast.LENGTH_SHORT).show()
                     return true
                 }
             }
@@ -1352,7 +1340,7 @@ fun BrowserScreen(
                     }
                     jsDialogState = BrowserJsDialogState(
                         kind = BrowserJsDialogKind.ALERT,
-                        title = parseHostName(url.orEmpty()).ifBlank { "Page Alert" },
+                        title = parseHostName(url.orEmpty()).ifBlank { tr("Page Alert") },
                         message = message.orEmpty(),
                         jsResult = result
                     )
@@ -1371,7 +1359,7 @@ fun BrowserScreen(
                     }
                     jsDialogState = BrowserJsDialogState(
                         kind = BrowserJsDialogKind.CONFIRM,
-                        title = parseHostName(url.orEmpty()).ifBlank { "Confirm" },
+                        title = parseHostName(url.orEmpty()).ifBlank { tr("Confirm") },
                         message = message.orEmpty(),
                         jsResult = result
                     )
@@ -1391,7 +1379,7 @@ fun BrowserScreen(
                     }
                     jsDialogState = BrowserJsDialogState(
                         kind = BrowserJsDialogKind.PROMPT,
-                        title = parseHostName(url.orEmpty()).ifBlank { "Input Required" },
+                        title = parseHostName(url.orEmpty()).ifBlank { tr("Input Required") },
                         message = message.orEmpty(),
                         defaultValue = defaultValue.orEmpty(),
                         jsPromptResult = result
@@ -1437,7 +1425,6 @@ fun BrowserScreen(
                         return false
                     }
 
-                    // Shield OFF or Site Allowlisted -> Complete bypass: allow standard popups natively
                     if (!isShieldActiveForPage) {
                         val canBypassOpen = hasHttpCandidate || transport != null
                         if (canBypassOpen) {
@@ -1480,7 +1467,6 @@ fun BrowserScreen(
                         return false
                     }
 
-                    // Allow legitimate <button>-triggered window.open only with a real user gesture & strict child guards
                     if (!hasHttpCandidate) {
                         if (transport != null && (isParentTrusted || !blockScriptsNow || (isUserGesture && hitType == WebView.HitTestResult.UNKNOWN_TYPE))) {
                             val childTab = tabManager.openTab(
@@ -1511,7 +1497,6 @@ fun BrowserScreen(
                     val targetSafeOrSameSite = adBlockEngine.isSameSiteDomain(parentHost, targetHost) ||
                         UserPreferencesManager.isHostTrustedForPopups(targetHost)
 
-                    // Block non-anchor cross-site script popups on untrusted hosts
                     if (!isParentTrusted && blockScriptsNow && !isDomAnchorTap && !targetSafeOrSameSite) {
                         adBlockEngine.incrementBlockedPopups()
                         return false
@@ -1578,7 +1563,6 @@ fun BrowserScreen(
                     val liveTab = tabManager.tabs.value.firstOrNull { it.id == tab.id }
                     val resolvedMime = mimeType?.ifBlank { guessMimeFromUrl(url) } ?: guessMimeFromUrl(url)
                     val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
-                    // Incognito tabs must read cookies from their own profile, never the normal one
                     val cookieStr = tabCookieManager.getCookie(url).orEmpty()
                     val ua = userAgent?.ifBlank { settings.userAgentString } ?: settings.userAgentString
                     val currentViewUrl = this@apply.url.orEmpty()
@@ -1632,7 +1616,7 @@ fun BrowserScreen(
             tabManager.updateTab(activeTab.id) {
                 it.copy(
                     url = BrowserTab.NEW_TAB_URL,
-                    title = if (it.isIncognito) "Incognito Tab" else "New Tab",
+                    title = if (it.isIncognito) tr("Incognito Tab") else tr("New Tab"),
                     favicon = null
                 )
             }
@@ -1745,7 +1729,6 @@ fun BrowserScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Refresh Expired Link Instruction Banner
         if (refreshTargetTask != null) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -1771,14 +1754,14 @@ fun BrowserScreen(
                         )
                         Column {
                             Text(
-                                text = "Refreshing: ${refreshTargetTask.title}",
+                                text = tr("Refreshing: {0}", refreshTargetTask.title),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Tap the download button on this page to resume (${refreshTargetTask.progressPercent}%)",
+                                text = tr("Tap the download button on this page to resume ({0}%)", refreshTargetTask.progressPercent),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                             )
@@ -1790,7 +1773,7 @@ fun BrowserScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Cancel Refresh",
+                            contentDescription = tr("Cancel Refresh"),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1807,7 +1790,7 @@ fun BrowserScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Menu",
+                        contentDescription = tr("Menu"),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1817,7 +1800,7 @@ fun BrowserScreen(
                 ) {
                     if (!BrowserTab.isNewTabUrl(activeTab.url) && activeTab.url.startsWith("http", true)) {
                         DropdownMenuItem(
-                            text = { Text("Download Video") },
+                            text = { Text(tr("Download Video")) },
                             leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -1826,7 +1809,7 @@ fun BrowserScreen(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("New Tab") },
+                        text = { Text(tr("New Tab")) },
                         leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1834,7 +1817,7 @@ fun BrowserScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("New Incognito Tab") },
+                        text = { Text(tr("New Incognito Tab")) },
                         leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1844,7 +1827,7 @@ fun BrowserScreen(
                     val isCurrentBookmarked = tabManager.isBookmarked(activeTab.url)
                     DropdownMenuItem(
                         text = {
-                            Text(if (isCurrentBookmarked) "Remove Bookmark" else "Bookmark Page")
+                            Text(if (isCurrentBookmarked) tr("Remove Bookmark") else tr("Bookmark Page"))
                         },
                         leadingIcon = {
                             Icon(
@@ -1857,15 +1840,15 @@ fun BrowserScreen(
                             val result = tabManager.toggleBookmarkResult(activeTab.title, activeTab.url)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val msg = when (result) {
-                                BookmarkToggleResult.ADDED -> "Saved to Bookmarks"
-                                BookmarkToggleResult.REMOVED -> "Bookmark removed"
-                                BookmarkToggleResult.INVALID_URL -> "Open a web page to bookmark it"
+                                BookmarkToggleResult.ADDED -> tr("Saved to Bookmarks")
+                                BookmarkToggleResult.REMOVED -> tr("Bookmark removed")
+                                BookmarkToggleResult.INVALID_URL -> tr("Open a web page to bookmark it")
                             }
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, trDynamic(msg), Toast.LENGTH_SHORT).show()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Bookmarks") },
+                        text = { Text(tr("Bookmarks")) },
                         leadingIcon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1874,7 +1857,7 @@ fun BrowserScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("History") },
+                        text = { Text(tr("History")) },
                         leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1883,7 +1866,7 @@ fun BrowserScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Find in Page") },
+                        text = { Text(tr("Find in Page")) },
                         leadingIcon = { Icon(Icons.Default.FindInPage, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1898,7 +1881,7 @@ fun BrowserScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Desktop Site")
+                                Text(tr("Desktop Site"))
                                 Checkbox(
                                     checked = activeTab.desktopMode,
                                     onCheckedChange = null
@@ -1926,7 +1909,7 @@ fun BrowserScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("Dark Web Pages")
+                                    Text(tr("Dark Web Pages"))
                                     Checkbox(
                                         checked = forceDarkWeb,
                                         onCheckedChange = null
@@ -1941,7 +1924,7 @@ fun BrowserScreen(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("Search Engine: ${searchEngine.displayName}") },
+                        text = { Text(tr("Search Engine: {0}", searchEngine.displayName)) },
                         leadingIcon = { Icon(Icons.Default.TravelExplore, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1949,7 +1932,7 @@ fun BrowserScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Grab Page Links") },
+                        text = { Text(tr("Grab Page Links")) },
                         leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1957,7 +1940,7 @@ fun BrowserScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Share Page URL") },
+                        text = { Text(tr("Share Page URL")) },
                         leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -1970,7 +1953,7 @@ fun BrowserScreen(
                     )
                     if (tabs.any { it.isIncognito }) {
                         DropdownMenuItem(
-                            text = { Text("Close Incognito Tabs") },
+                            text = { Text(tr("Close Incognito Tabs")) },
                             leadingIcon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
                             onClick = {
                                 menuExpanded = false
@@ -1987,7 +1970,7 @@ fun BrowserScreen(
                     }
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("Clear Browsing Data") },
+                        text = { Text(tr("Clear Browsing Data")) },
                         leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -2001,14 +1984,13 @@ fun BrowserScreen(
                             clearIncognitoWebStorage()
                             tabManager.clearHistory()
                             adBlockEngine.resetStats()
-                            Toast.makeText(context, "Browsing data cleared", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Browsing data cleared"), Toast.LENGTH_SHORT).show()
                         }
                     )
                 }
             }
         }
 
-        // Top Clean Mobile Omnibox Header (merges nav actions cleanly in landscape)
         Surface(
             color = if (activeTab.isIncognito) {
                 MaterialTheme.colorScheme.surfaceVariant
@@ -2034,7 +2016,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = tr("Back"),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -2045,7 +2027,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Forward",
+                                contentDescription = tr("Forward"),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -2055,13 +2037,12 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Home,
-                                contentDescription = "Home",
+                                contentDescription = tr("Home"),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
                     }
 
-                    // Shield Status Badge
                     IconButton(
                         onClick = { showShieldModal = true },
                         modifier = Modifier.size(if (isLandscape) 34.dp else 36.dp)
@@ -2081,7 +2062,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Security,
-                                contentDescription = "Adblock Shield",
+                                contentDescription = tr("Adblock Shield"),
                                 tint = if (shieldEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -2094,7 +2075,6 @@ fun BrowserScreen(
                         activeTab.url.startsWith("http", ignoreCase = true) &&
                         (isLandscape || configuration.screenWidthDp >= 380)
 
-                    // Wide Pill Omnibox with Swipe-to-Switch-Tab Gesture
                     val swipeThresholdPx = with(LocalDensity.current) { 52.dp.toPx() }
                     Surface(
                         shape = RoundedCornerShape(22.dp),
@@ -2202,7 +2182,7 @@ fun BrowserScreen(
                                 )
                                 if (displayedValue.text.isEmpty()) {
                                     Text(
-                                        text = "Search or enter URL",
+                                        text = tr("Search or enter URL"),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2217,17 +2197,17 @@ fun BrowserScreen(
                                         val res = tabManager.toggleBookmarkResult(activeTab.title, activeTab.url)
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val msg = when (res) {
-                                            BookmarkToggleResult.ADDED -> "Saved to Bookmarks"
-                                            BookmarkToggleResult.REMOVED -> "Bookmark removed"
-                                            BookmarkToggleResult.INVALID_URL -> "Open a web page to bookmark it"
+                                            BookmarkToggleResult.ADDED -> tr("Saved to Bookmarks")
+                                            BookmarkToggleResult.REMOVED -> tr("Bookmark removed")
+                                            BookmarkToggleResult.INVALID_URL -> tr("Open a web page to bookmark it")
                                         }
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, trDynamic(msg), Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isCurrentTabBookmarked) Icons.Default.Star else Icons.Default.StarBorder,
-                                        contentDescription = if (isCurrentTabBookmarked) "Remove Bookmark" else "Bookmark Page",
+                                        contentDescription = if (isCurrentTabBookmarked) tr("Remove Bookmark") else tr("Bookmark Page"),
                                         tint = if (isCurrentTabBookmarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(17.dp)
                                     )
@@ -2241,7 +2221,7 @@ fun BrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
-                                        contentDescription = "Clear",
+                                        contentDescription = tr("Clear"),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -2261,7 +2241,7 @@ fun BrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (pageLoading) Icons.Default.Close else Icons.Default.Refresh,
-                                        contentDescription = if (pageLoading) "Stop" else "Reload",
+                                        contentDescription = if (pageLoading) tr("Stop") else tr("Reload"),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -2270,20 +2250,18 @@ fun BrowserScreen(
                         }
                     }
 
-                    // Grabber Button
                     IconButton(
                         onClick = { triggerPageGrabber() },
                         modifier = Modifier.size(if (isLandscape) 34.dp else 32.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.TravelExplore,
-                            contentDescription = "Grab Links",
+                            contentDescription = tr("Grab Links"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
 
-                    // Tab Counter Button
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -2318,7 +2296,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Bookmark,
-                                contentDescription = "Bookmarks",
+                                contentDescription = tr("Bookmarks"),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -2328,7 +2306,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
-                                contentDescription = "New Tab",
+                                contentDescription = tr("New Tab"),
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -2336,7 +2314,6 @@ fun BrowserScreen(
                     }
                 }
 
-                // Inline Find-in-Page Bar
                 AnimatedVisibility(visible = showFindBar) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -2382,7 +2359,7 @@ fun BrowserScreen(
                             )
                             if (findQuery.isEmpty()) {
                                 Text(
-                                    text = "Find on page...",
+                                    text = tr("Find on page..."),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2401,14 +2378,14 @@ fun BrowserScreen(
                             enabled = findMatchTotal > 0,
                             modifier = Modifier.size(30.dp)
                         ) {
-                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Previous", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = tr("Previous"), modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = { webViewPool[activeTab.id]?.findNext(true) },
                             enabled = findMatchTotal > 0,
                             modifier = Modifier.size(30.dp)
                         ) {
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Next", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = tr("Next"), modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = {
@@ -2420,12 +2397,11 @@ fun BrowserScreen(
                             },
                             modifier = Modifier.size(30.dp)
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close Find", modifier = Modifier.size(17.dp))
+                            Icon(Icons.Default.Close, contentDescription = tr("Close Find"), modifier = Modifier.size(17.dp))
                         }
                     }
                 }
 
-                // Omnibox Suggestions: Bookmarks + History Matches + Search Engine Action
                 val candidateQuery = addressInput.trim()
                 val bookmarkMatches = remember(omniboxFocused, candidateQuery, bookmarkEntries) {
                     if (!omniboxFocused) emptyList()
@@ -2496,7 +2472,7 @@ fun BrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.NorthWest,
-                                        contentDescription = "Fill URL",
+                                        contentDescription = tr("Fill URL"),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -2545,7 +2521,7 @@ fun BrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.NorthWest,
-                                        contentDescription = "Fill URL",
+                                        contentDescription = tr("Fill URL"),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -2570,7 +2546,7 @@ fun BrowserScreen(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Search ${searchEngine.displayName} for \"$candidateQuery\"",
+                                    text = tr("Search {0} for \"{1}\"", searchEngine.displayName, candidateQuery),
                                     style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -2598,7 +2574,6 @@ fun BrowserScreen(
             }
         }
 
-        // Main Content Area: WebView, Start Page, Error State, Fullscreen Video, OR Tab Switcher Grid
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -2638,7 +2613,6 @@ fun BrowserScreen(
                 }
             )
 
-            // Native Start Page with Bookmarks Grid & Recent History
             if (BrowserTab.isNewTabUrl(activeTab.url) &&
                 activeTabError.isNullOrBlank() &&
                 !showTabSwitcher &&
@@ -2660,7 +2634,7 @@ fun BrowserScreen(
                     },
                     onQuickAddPreset = { title, url ->
                         tabManager.addBookmark(title, url)
-                        Toast.makeText(context, "Saved $title to Bookmarks", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Saved {0} to Bookmarks", title), Toast.LENGTH_SHORT).show()
                     },
                     onEditBookmark = { bm ->
                         editingBookmarkId = bm.id
@@ -2671,10 +2645,10 @@ fun BrowserScreen(
                     },
                     onDeleteBookmark = { bm ->
                         tabManager.removeBookmarkById(bm.id)
-                        Toast.makeText(context, "Bookmark removed", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Bookmark removed"), Toast.LENGTH_SHORT).show()
                     },
                     onCopyUrl = { url ->
-                        SystemFileIntegration.copyToClipboard(context, "Bookmark link", url)
+                        SystemFileIntegration.copyToClipboard(context, tr("Bookmark link"), url)
                     },
                     onViewAllBookmarks = {
                         libraryInitialTab = 1
@@ -2687,7 +2661,6 @@ fun BrowserScreen(
                 )
             }
 
-            // Native Error / Offline Recovery View
             if (!activeTabError.isNullOrBlank() && !showTabSwitcher) {
                 Surface(
                     color = MaterialTheme.colorScheme.background,
@@ -2708,7 +2681,7 @@ fun BrowserScreen(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = parseHostName(activeTab.url).ifBlank { "Page unavailable" },
+                            text = parseHostName(activeTab.url).ifBlank { tr("Page unavailable") },
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                             textAlign = TextAlign.Center
@@ -2729,7 +2702,7 @@ fun BrowserScreen(
                                         webViewPool[activeTab.id]?.goBack()
                                     }
                                 ) {
-                                    Text("Go Back", maxLines = 1, softWrap = false)
+                                    Text(tr("Go Back"), maxLines = 1, softWrap = false)
                                 }
                             }
                             Button(
@@ -2740,14 +2713,13 @@ fun BrowserScreen(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Retry", maxLines = 1, softWrap = false)
+                                Text(tr("Retry"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
                 }
             }
 
-            // "Download video" when the page plays media
             val mediaTabs by MediaSniffer.tabs.collectAsStateWithLifecycle()
             val snifferOn by MediaPreferences.snifferEnabled.collectAsStateWithLifecycle()
             val activeMedia = mediaTabs[activeTab.id]
@@ -2768,7 +2740,6 @@ fun BrowserScreen(
                     .padding(16.dp)
             )
 
-            // Fullscreen HTML5 Video Overlay
             customFullscreenView?.let { fsView ->
                 Box(
                     modifier = Modifier
@@ -2800,7 +2771,7 @@ fun BrowserScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Exit Fullscreen",
+                            contentDescription = tr("Exit Fullscreen"),
                             tint = Color.White
                         )
                     }
@@ -2855,7 +2826,6 @@ fun BrowserScreen(
             }
         }
 
-        // Compact Ergonomic Mobile Browser Toolbar (hidden in landscape where actions merge into top bar)
         if (!isLandscape && !showTabSwitcher && customFullscreenView == null) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -2878,7 +2848,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = tr("Back"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2890,7 +2860,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Forward",
+                                contentDescription = tr("Forward"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2901,7 +2871,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Home,
-                                contentDescription = "Home",
+                                contentDescription = tr("Home"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2915,7 +2885,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Bookmark,
-                                contentDescription = "Bookmarks",
+                                contentDescription = tr("Bookmarks"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2926,7 +2896,7 @@ fun BrowserScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
-                                contentDescription = "New Tab",
+                                contentDescription = tr("New Tab"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2938,7 +2908,6 @@ fun BrowserScreen(
         }
     }
 
-    // Shield Settings Sheet
     if (showMediaSheet) {
         val mediaPageUrl = activeTab.url
         val mediaWebView = webViewPool[activeTab.id]
@@ -2954,12 +2923,11 @@ fun BrowserScreen(
             onDismiss = { showMediaSheet = false },
             onQueued = { title ->
                 showMediaSheet = false
-                Toast.makeText(context, "Downloading \u201C$title\u201D", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
             }
         )
     }
 
-    // Forget media of closed tabs
     LaunchedEffect(tabs) {
         MediaSniffer.retainTabs(tabs.map { it.id }.toSet())
     }
@@ -2978,11 +2946,11 @@ fun BrowserScreen(
         var isUpdatingFilters by remember { mutableStateOf(false) }
         val formattedFilterUpdatedAt = remember(adblockFiltersUpdatedAtMs) {
             if (adblockFiltersUpdatedAtMs <= 0L) {
-                "Built-in rules active"
+                tr("Built-in rules active")
             } else {
                 runCatching {
-                    "Updated ${SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(adblockFiltersUpdatedAtMs))}"
-                }.getOrDefault("Updated")
+                    tr("Updated {0}", SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(adblockFiltersUpdatedAtMs)))
+                }.getOrDefault(tr("Updated"))
             }
         }
 
@@ -3015,14 +2983,14 @@ fun BrowserScreen(
                         )
                         Column {
                             Text(
-                                text = "Ad & Popup Shield",
+                                text = tr("Ad & Popup Shield"),
                                 style = MaterialTheme.typography.titleLarge
                             )
                             Text(
                                 text = when {
-                                    !shieldEnabled -> "Shield paused — all ad & trap blocking OFF"
-                                    isHostWhitelisted -> "Paused for $currentHost"
-                                    else -> "Protection active"
+                                    !shieldEnabled -> tr("Shield paused — all ad & trap blocking OFF")
+                                    isHostWhitelisted -> tr("Paused for {0}", currentHost)
+                                    else -> tr("Protection active")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3061,7 +3029,7 @@ fun BrowserScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Text("Trackers Blocked", style = MaterialTheme.typography.labelMedium)
+                            Text(tr("Trackers Blocked"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     Card(
@@ -3074,7 +3042,7 @@ fun BrowserScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.tertiary
                             )
-                            Text("Popups Blocked", style = MaterialTheme.typography.labelMedium)
+                            Text(tr("Popups Blocked"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -3091,7 +3059,7 @@ fun BrowserScreen(
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Reset Counters", maxLines = 1, softWrap = false)
+                            Text(tr("Reset Counters"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -3107,14 +3075,14 @@ fun BrowserScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Block Transparent Traps & Popups",
+                            text = tr("Block Transparent Traps & Popups"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
                             text = if (shieldEnabled && !isHostWhitelisted) {
-                                "Blocks invisible overlays & script popups while keeping visible buttons working"
+                                tr("Blocks invisible overlays & script popups while keeping visible buttons working")
                             } else {
-                                "Disabled automatically while Shield is OFF or site is allowed"
+                                tr("Disabled automatically while Shield is OFF or site is allowed")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3145,16 +3113,16 @@ fun BrowserScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Trust popups on $currentHost",
+                                text = tr("Trust popups on {0}", currentHost),
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = if (isAutoTrustedCloud) {
-                                    "Auto-trusted cloud host • Multi-step download popups allowed"
+                                    tr("Auto-trusted cloud host • Multi-step download popups allowed")
                                 } else {
-                                    "Allow script & download popups while keeping ad blocking active"
+                                    tr("Allow script & download popups while keeping ad blocking active")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3183,13 +3151,13 @@ fun BrowserScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Allow ads on $currentHost",
+                                text = tr("Allow ads on {0}", currentHost),
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Completely disables ad, popup & transparent link blocking on this site",
+                                text = tr("Completely disables ad, popup & transparent link blocking on this site"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3232,12 +3200,12 @@ fun BrowserScreen(
                                 .padding(end = 10.dp)
                         ) {
                             Text(
-                                text = "Ad & Tracker Filter Lists",
+                                text = tr("Ad & Tracker Filter Lists"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
                                 text = if (adblockDynamicDomainCount > 0) {
-                                    "$adblockDynamicDomainCount domains · $formattedFilterUpdatedAt"
+                                    tr("{0} domains · {1}", adblockDynamicDomainCount, formattedFilterUpdatedAt)
                                 } else {
                                     formattedFilterUpdatedAt
                                 },
@@ -3256,13 +3224,13 @@ fun BrowserScreen(
                                             adBlockEngine.invalidateCaches()
                                             Toast.makeText(
                                                 context,
-                                                "Updated $count ad & tracker domains",
+                                                tr("Updated {0} ad & tracker domains", count),
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }.onFailure { err ->
                                             Toast.makeText(
                                                 context,
-                                                "Filter update failed: ${err.message ?: "Network error"}",
+                                                tr("Filter update failed: {0}", err.message ?: "Network error"),
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }
@@ -3281,7 +3249,7 @@ fun BrowserScreen(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isUpdatingFilters) "Updating…" else "Update Filters",
+                                text = if (isUpdatingFilters) tr("Updating…") else tr("Update Filters"),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -3315,14 +3283,14 @@ fun BrowserScreen(
                         )
                         Column {
                             Text(
-                                text = "Trusted Cloud & Custom Hosts",
+                                text = tr("Trusted Cloud & Custom Hosts"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
                                 text = if (trustedPopupHosts.isEmpty()) {
-                                    "Cloud hosts auto-trusted (Drive, MEGA, MediaFire, GitHub...)"
+                                    tr("Cloud hosts auto-trusted (Drive, MEGA, MediaFire, GitHub...)")
                                 } else {
-                                    "${trustedPopupHosts.size} custom site(s) + built-in cloud hosts"
+                                    tr("{0} custom site(s) + built-in cloud hosts", trustedPopupHosts.size)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3353,7 +3321,7 @@ fun BrowserScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Auto-trusted: Google Drive, Docs, Dropbox, MediaFire, MEGA, OneDrive, GitHub, SourceForge, Pixeldrain, Gofile, TeraBox, Archive.org",
+                                text = tr("Auto-trusted: Google Drive, Docs, Dropbox, MediaFire, MEGA, OneDrive, GitHub, SourceForge, Pixeldrain, Gofile, TeraBox, Archive.org"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -3362,7 +3330,7 @@ fun BrowserScreen(
 
                         if (trustedPopupHosts.isEmpty()) {
                             Text(
-                                text = "No custom trusted sites added yet. Use the \"Trust popups\" switch above while visiting any site.",
+                                text = tr("No custom trusted sites added yet. Use the \"Trust popups\" switch above while visiting any site."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 4.dp)
@@ -3401,7 +3369,7 @@ fun BrowserScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Close,
-                                                contentDescription = "Remove trusted host",
+                                                contentDescription = tr("Remove trusted host"),
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -3417,7 +3385,6 @@ fun BrowserScreen(
         }
     }
 
-    // Long-Press Link / Media Quick Action Sheet
     longPressLinkUrl?.let { linkUrl ->
         val linkSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -3432,7 +3399,7 @@ fun BrowserScreen(
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = parseHostName(linkUrl).ifBlank { "Link Actions" },
+                    text = parseHostName(linkUrl).ifBlank { tr("Link Actions") },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -3459,7 +3426,7 @@ fun BrowserScreen(
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Download with Getter", maxLines = 1, softWrap = false)
+                    Text(tr("Download with Getter"), maxLines = 1, softWrap = false)
                 }
 
                 Row(
@@ -3482,7 +3449,7 @@ fun BrowserScreen(
                     ) {
                         Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("New Tab", maxLines = 1, softWrap = false)
+                        Text(tr("New Tab"), maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = {
@@ -3500,7 +3467,7 @@ fun BrowserScreen(
                     ) {
                         Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Incognito", maxLines = 1, softWrap = false)
+                        Text(tr("Incognito"), maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -3511,14 +3478,14 @@ fun BrowserScreen(
                     OutlinedButton(
                         onClick = {
                             longPressLinkUrl = null
-                            SystemFileIntegration.copyToClipboard(context, "Link", linkUrl)
+                            SystemFileIntegration.copyToClipboard(context, tr("Link"), linkUrl)
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copy Link", maxLines = 1, softWrap = false)
+                        Text(tr("Copy Link"), maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = {
@@ -3530,7 +3497,7 @@ fun BrowserScreen(
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Share", maxLines = 1, softWrap = false)
+                        Text(tr("Share"), maxLines = 1, softWrap = false)
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -3538,7 +3505,6 @@ fun BrowserScreen(
         }
     }
 
-    // Bookmarks & History Modal Sheet
     if (showHistoryModal) {
         val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var selectedLibraryTab by remember(libraryInitialTab) { mutableIntStateOf(libraryInitialTab) }
@@ -3575,7 +3541,7 @@ fun BrowserScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (selectedLibraryTab == 1) "Bookmarks" else "History",
+                        text = if (selectedLibraryTab == 1) tr("Bookmarks") else tr("History"),
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f)
                     )
@@ -3583,7 +3549,7 @@ fun BrowserScreen(
                         FilledTonalButton(onClick = { tabManager.clearHistory() }) {
                             Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Clear", maxLines = 1, softWrap = false)
+                            Text(tr("Clear"), maxLines = 1, softWrap = false)
                         }
                     } else if (selectedLibraryTab == 1) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3598,7 +3564,7 @@ fun BrowserScreen(
                             ) {
                                 Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(5.dp))
-                                Text("Add", maxLines = 1, softWrap = false)
+                                Text(tr("Add"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -3608,12 +3574,12 @@ fun BrowserScreen(
                     Tab(
                         selected = selectedLibraryTab == 0,
                         onClick = { selectedLibraryTab = 0 },
-                        text = { Text("History (${historyEntries.size})", maxLines = 1, softWrap = false) }
+                        text = { Text(tr("History ({0})", historyEntries.size), maxLines = 1, softWrap = false) }
                     )
                     Tab(
                         selected = selectedLibraryTab == 1,
                         onClick = { selectedLibraryTab = 1 },
-                        text = { Text("Bookmarks (${bookmarkEntries.size})", maxLines = 1, softWrap = false) }
+                        text = { Text(tr("Bookmarks ({0})", bookmarkEntries.size), maxLines = 1, softWrap = false) }
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -3621,7 +3587,7 @@ fun BrowserScreen(
                     value = libraryQuery,
                     onValueChange = { libraryQuery = it },
                     placeholder = {
-                        Text(if (selectedLibraryTab == 1) "Search bookmarks…" else "Search history…")
+                        Text(if (selectedLibraryTab == 1) tr("Search bookmarks…") else tr("Search history…"))
                     },
                     leadingIcon = {
                         Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -3629,7 +3595,7 @@ fun BrowserScreen(
                     trailingIcon = {
                         if (libraryQuery.isNotEmpty()) {
                             IconButton(onClick = { libraryQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Clear, contentDescription = tr("Clear search"), modifier = Modifier.size(18.dp))
                             }
                         }
                     },
@@ -3648,7 +3614,7 @@ fun BrowserScreen(
                                 .padding(vertical = 36.dp)
                         ) {
                             Text(
-                                text = if (historyEntries.isEmpty()) "No browsing history yet" else "No matching pages found",
+                                text = if (historyEntries.isEmpty()) tr("No browsing history yet") else tr("No matching pages found"),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3706,7 +3672,7 @@ fun BrowserScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Delete,
-                                                contentDescription = "Remove",
+                                                contentDescription = tr("Remove"),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -3727,9 +3693,9 @@ fun BrowserScreen(
                         ) {
                             Text(
                                 text = if (bookmarkEntries.isEmpty()) {
-                                    "No bookmarks yet. Tap Add or Menu → Bookmark Page to save favorite sites."
+                                    tr("No bookmarks yet. Tap Add or Menu → Bookmark Page to save favorite sites.")
                                 } else {
-                                    "No bookmarks match \"$libraryQuery\""
+                                    tr("No bookmarks match \"{0}\"", libraryQuery)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3747,7 +3713,7 @@ fun BrowserScreen(
                                 ) {
                                     Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Add First Bookmark", maxLines = 1, softWrap = false)
+                                    Text(tr("Add First Bookmark"), maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -3808,7 +3774,7 @@ fun BrowserScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Edit,
-                                                contentDescription = "Edit Bookmark",
+                                                contentDescription = tr("Edit Bookmark"),
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -3820,7 +3786,7 @@ fun BrowserScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.MoreVert,
-                                                    contentDescription = "Bookmark Options",
+                                                    contentDescription = tr("Bookmark Options"),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(17.dp)
                                                 )
@@ -3830,7 +3796,7 @@ fun BrowserScreen(
                                                 onDismissRequest = { itemMenuOpen = false }
                                             ) {
                                                 DropdownMenuItem(
-                                                    text = { Text("Open in New Tab") },
+                                                    text = { Text(tr("Open in New Tab")) },
                                                     leadingIcon = { Icon(Icons.Default.OpenInNew, contentDescription = null) },
                                                     onClick = {
                                                         itemMenuOpen = false
@@ -3839,15 +3805,15 @@ fun BrowserScreen(
                                                     }
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Copy URL") },
+                                                    text = { Text(tr("Copy URL")) },
                                                     leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
                                                     onClick = {
                                                         itemMenuOpen = false
-                                                        SystemFileIntegration.copyToClipboard(context, "Bookmark link", bm.url)
+                                                        SystemFileIntegration.copyToClipboard(context, tr("Bookmark link"), bm.url)
                                                     }
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Share") },
+                                                    text = { Text(tr("Share")) },
                                                     leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                                     onClick = {
                                                         itemMenuOpen = false
@@ -3855,7 +3821,7 @@ fun BrowserScreen(
                                                     }
                                                 )
                                                 DropdownMenuItem(
-                                                    text = { Text("Remove") },
+                                                    text = { Text(tr("Remove")) },
                                                     leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                                     onClick = {
                                                         itemMenuOpen = false
@@ -3874,12 +3840,11 @@ fun BrowserScreen(
         }
     }
 
-    // Add / Edit Bookmark Dialog
     if (showBookmarkEditorDialog) {
         val isEditing = editingBookmarkId != null
         AlertDialog(
             onDismissRequest = { showBookmarkEditorDialog = false },
-            title = { Text(if (isEditing) "Edit Bookmark" else "Add Bookmark") },
+            title = { Text(if (isEditing) tr("Edit Bookmark") else tr("Add Bookmark")) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -3888,8 +3853,8 @@ fun BrowserScreen(
                     OutlinedTextField(
                         value = bookmarkTitleDraft,
                         onValueChange = { bookmarkTitleDraft = it },
-                        label = { Text("Name") },
-                        placeholder = { Text("e.g. Favorite Site") },
+                        label = { Text(tr("Name")) },
+                        placeholder = { Text(tr("e.g. Favorite Site")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -3899,7 +3864,7 @@ fun BrowserScreen(
                             bookmarkUrlDraft = it
                             bookmarkDraftError = null
                         },
-                        label = { Text("Web Address (URL)") },
+                        label = { Text(tr("Web Address (URL)")) },
                         placeholder = { Text("https://example.com") },
                         isError = bookmarkDraftError != null,
                         supportingText = bookmarkDraftError?.let { err -> { Text(err) } },
@@ -3921,30 +3886,29 @@ fun BrowserScreen(
                             showBookmarkEditorDialog = false
                             Toast.makeText(
                                 context,
-                                if (isEditing) "Bookmark updated" else "Saved to Bookmarks",
+                                if (isEditing) tr("Bookmark updated") else tr("Saved to Bookmarks"),
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else {
-                            bookmarkDraftError = "Enter a valid website address (e.g. https://example.com)"
+                            bookmarkDraftError = tr("Enter a valid website address (e.g. https://example.com)")
                         }
                     }
                 ) {
-                    Text(if (isEditing) "Save" else "Add", maxLines = 1, softWrap = false)
+                    Text(if (isEditing) tr("Save") else tr("Add"), maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBookmarkEditorDialog = false }) {
-                    Text("Cancel", maxLines = 1, softWrap = false)
+                    Text(tr("Cancel"), maxLines = 1, softWrap = false)
                 }
             }
         )
     }
 
-    // Search Engine Selector Dialog
     if (showSearchEngineDialog) {
         AlertDialog(
             onDismissRequest = { showSearchEngineDialog = false },
-            title = { Text("Search Engine") },
+            title = { Text(tr("Search Engine")) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -3959,7 +3923,7 @@ fun BrowserScreen(
                                 .clickable {
                                     UserPreferencesManager.setBrowserSearchEngine(engine)
                                     showSearchEngineDialog = false
-                                    Toast.makeText(context, "Search set to ${engine.displayName}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Search set to {0}", engine.displayName), Toast.LENGTH_SHORT).show()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 10.dp)
                         ) {
@@ -3975,13 +3939,12 @@ fun BrowserScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showSearchEngineDialog = false }) {
-                    Text("Close")
+                    Text(tr("Close"))
                 }
             }
         )
     }
 
-    // Native JavaScript Alert / Confirm / Prompt Dialog
     jsDialogState?.let { dialog ->
         var promptInput by remember(dialog) { mutableStateOf(dialog.defaultValue) }
         AlertDialog(
@@ -4019,7 +3982,7 @@ fun BrowserScreen(
                         jsDialogState = null
                     }
                 ) {
-                    Text("OK")
+                    Text(tr("OK"))
                 }
             },
             dismissButton = {
@@ -4031,7 +3994,7 @@ fun BrowserScreen(
                             jsDialogState = null
                         }
                     ) {
-                        Text("Cancel")
+                        Text(tr("Cancel"))
                     }
                 }
             }
@@ -4076,11 +4039,11 @@ private fun TabSwitcherOverlay(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Tabs (${tabs.size})",
+                    text = tr("Tabs ({0})", tabs.size),
                     style = MaterialTheme.typography.titleLarge
                 )
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close")
+                    Icon(Icons.Default.Close, contentDescription = tr("Close"))
                 }
             }
 
@@ -4150,7 +4113,7 @@ private fun TabSwitcherOverlay(
                                         )
                                     }
                                     Text(
-                                        text = tab.title.ifBlank { "New Tab" },
+                                        text = tab.title.ifBlank { tr("New Tab") },
                                         style = MaterialTheme.typography.titleSmall,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -4162,7 +4125,7 @@ private fun TabSwitcherOverlay(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Close Tab",
+                                        contentDescription = tr("Close Tab"),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4180,7 +4143,7 @@ private fun TabSwitcherOverlay(
                                 Column {
                                     Text(
                                         text = if (BrowserTab.isNewTabUrl(tab.url)) {
-                                            if (tab.isIncognito) "Private Start Page" else "Start Page"
+                                            if (tab.isIncognito) tr("Private Start Page") else tr("Start Page")
                                         } else {
                                             parseHostName(tab.url).ifBlank { tab.url }
                                         },
@@ -4190,7 +4153,7 @@ private fun TabSwitcherOverlay(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (BrowserTab.isNewTabUrl(tab.url)) "Bookmarks & quick links" else tab.url,
+                                        text = if (BrowserTab.isNewTabUrl(tab.url)) tr("Bookmarks & quick links") else tab.url,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -4214,9 +4177,9 @@ private fun TabSwitcherOverlay(
                                 ) {
                                     Text(
                                         text = when {
-                                            tab.isIncognito -> "Incognito"
-                                            tab.desktopMode -> "Desktop"
-                                            else -> "Mobile"
+                                            tab.isIncognito -> tr("Incognito")
+                                            tab.desktopMode -> tr("Desktop")
+                                            else -> tr("Mobile")
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -4225,7 +4188,7 @@ private fun TabSwitcherOverlay(
 
                                 if (isSelected) {
                                     Text(
-                                        text = "ACTIVE",
+                                        text = tr("ACTIVE"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -4249,21 +4212,21 @@ private fun TabSwitcherOverlay(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("New Tab", maxLines = 1, softWrap = false)
+                    Text(tr("New Tab"), maxLines = 1, softWrap = false)
                 }
 
                 FilledTonalButton(
                     onClick = { onNewTab(true) },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Icon(Icons.Default.VisibilityOff, contentDescription = "Incognito", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.VisibilityOff, contentDescription = tr("Incognito"), modifier = Modifier.size(18.dp))
                 }
 
                 OutlinedButton(
                     onClick = onCloseAll,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Text("Close All", maxLines = 1, softWrap = false)
+                    Text(tr("Close All"), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -4331,12 +4294,12 @@ private fun BrowserStartPage(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Private Incognito Tab",
+                                text = tr("Private Incognito Tab"),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Pages you visit here won't be saved to your history or shared cookies.",
+                                text = tr("Pages you visit here won't be saved to your history or shared cookies."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -4345,7 +4308,6 @@ private fun BrowserStartPage(
                 }
             }
 
-            // Bookmarks Header + Add Button
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -4363,7 +4325,7 @@ private fun BrowserStartPage(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Bookmarks",
+                        text = tr("Bookmarks"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -4371,7 +4333,7 @@ private fun BrowserStartPage(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (bookmarks.isNotEmpty()) {
                         TextButton(onClick = onViewAllBookmarks) {
-                            Text("Manage", maxLines = 1, softWrap = false)
+                            Text(tr("Manage"), maxLines = 1, softWrap = false)
                         }
                     }
                     FilledTonalButton(
@@ -4380,7 +4342,7 @@ private fun BrowserStartPage(
                     ) {
                         Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("Add", maxLines = 1, softWrap = false)
+                        Text(tr("Add"), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -4397,12 +4359,12 @@ private fun BrowserStartPage(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            text = "Save your favorite websites for 1-tap access anytime.",
+                            text = tr("Save your favorite websites for 1-tap access anytime."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Quick Start",
+                            text = tr("Quick Start"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -4420,7 +4382,7 @@ private fun BrowserStartPage(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(
                                         imageVector = Icons.Default.BookmarkBorder,
-                                        contentDescription = "Save $siteName",
+                                        contentDescription = tr("Save {0}", siteName),
                                         modifier = Modifier
                                             .size(16.dp)
                                             .clickable { onQuickAddPreset(siteName, siteUrl) }
@@ -4484,7 +4446,7 @@ private fun BrowserStartPage(
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.MoreVert,
-                                                        contentDescription = "Bookmark Menu",
+                                                        contentDescription = tr("Bookmark Menu"),
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.size(16.dp)
                                                     )
@@ -4494,7 +4456,7 @@ private fun BrowserStartPage(
                                                     onDismissRequest = { itemMenu = false }
                                                 ) {
                                                     DropdownMenuItem(
-                                                        text = { Text("Open in New Tab") },
+                                                        text = { Text(tr("Open in New Tab")) },
                                                         leadingIcon = { Icon(Icons.Default.OpenInNew, contentDescription = null) },
                                                         onClick = {
                                                             itemMenu = false
@@ -4502,7 +4464,7 @@ private fun BrowserStartPage(
                                                         }
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Edit") },
+                                                        text = { Text(tr("Edit")) },
                                                         leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                                         onClick = {
                                                             itemMenu = false
@@ -4510,7 +4472,7 @@ private fun BrowserStartPage(
                                                         }
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Copy URL") },
+                                                        text = { Text(tr("Copy URL")) },
                                                         leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
                                                         onClick = {
                                                             itemMenu = false
@@ -4518,7 +4480,7 @@ private fun BrowserStartPage(
                                                         }
                                                     )
                                                     DropdownMenuItem(
-                                                        text = { Text("Remove") },
+                                                        text = { Text(tr("Remove")) },
                                                         leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                                         onClick = {
                                                             itemMenu = false
@@ -4570,13 +4532,13 @@ private fun BrowserStartPage(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Recent Pages",
+                            text = tr("Recent Pages"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     TextButton(onClick = onViewAllHistory) {
-                        Text("History", maxLines = 1, softWrap = false)
+                        Text(tr("History"), maxLines = 1, softWrap = false)
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -4627,24 +4589,24 @@ private fun mapFriendlyWebError(rawDesc: String, nerdMode: Boolean): String {
     val clean = rawDesc.trim()
     val plain = when {
         clean.contains("ERR_NAME_NOT_RESOLVED", ignoreCase = true) ->
-            "Website address could not be found. Check the spelling or your internet connection."
+            tr("Website address could not be found. Check the spelling or your internet connection.")
         clean.contains("ERR_INTERNET_DISCONNECTED", ignoreCase = true) ->
-            "You're offline. Reconnect to Wi-Fi or mobile data and try again."
+            tr("You're offline. Reconnect to Wi-Fi or mobile data and try again.")
         clean.contains("ERR_TIMED_OUT", ignoreCase = true) ||
             clean.contains("ERR_CONNECTION_TIMED_OUT", ignoreCase = true) ->
-            "Connection timed out. The website took too long to respond."
+            tr("Connection timed out. The website took too long to respond.")
         clean.contains("ERR_CONNECTION_REFUSED", ignoreCase = true) ->
-            "The website refused the connection."
+            tr("The website refused the connection.")
         clean.contains("ERR_CONNECTION_RESET", ignoreCase = true) ||
             clean.contains("ERR_NETWORK_CHANGED", ignoreCase = true) ||
             clean.contains("ERR_ADDRESS_UNREACHABLE", ignoreCase = true) ->
-            "Network connection was interrupted or the server is unreachable."
+            tr("Network connection was interrupted or the server is unreachable.")
         clean.contains("ERR_SSL", ignoreCase = true) ||
             clean.contains("CERT_", ignoreCase = true) ->
-            "Could not establish a secure connection to this website."
+            tr("Could not establish a secure connection to this website.")
         clean.contains("ERR_TOO_MANY_REDIRECTS", ignoreCase = true) ->
-            "This page redirected too many times."
-        else -> "Could not load this web page. Check your connection and try again."
+            tr("This page redirected too many times.")
+        else -> tr("Could not load this web page. Check your connection and try again.")
     }
     return if (nerdMode && clean.isNotBlank() && !clean.equals(plain, ignoreCase = true)) {
         "$plain ($clean)"
@@ -4699,12 +4661,6 @@ private fun parseHostName(url: String): String {
     }
 }
 
-/**
- * The cookie store that belongs to a tab. Incognito tabs live in their own WebView profile (when the
- * device's WebView supports multi-profile) and must read/write cookies there, never from the default
- * profile that [CookieManager.getInstance] returns. Download capture previously always used the default
- * one, so downloads from signed-in private pages failed or reused the user's normal identity.
- */
 private fun cookieManagerForTab(isIncognito: Boolean, webView: WebView?): CookieManager {
     if (isIncognito && webView != null && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
         runCatching { WebViewCompat.getProfile(webView).cookieManager }.getOrNull()?.let { return it }
@@ -4712,12 +4668,6 @@ private fun cookieManagerForTab(isIncognito: Boolean, webView: WebView?): Cookie
     return CookieManager.getInstance()
 }
 
-/**
- * Best-effort cookie hygiene for devices whose WebView has no multi-profile support, where incognito
- * tabs unavoidably share the normal cookie jar. Remembers hosts that had *no* cookies when first visited
- * privately, and expires whatever cookies they hold once the private session ends. Hosts that already
- * had cookies are left alone so the user's normal sign-ins are never wiped.
- */
 private object IncognitoCookieFallback {
     private val freshHosts = LinkedHashSet<String>()
 

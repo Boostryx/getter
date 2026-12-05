@@ -4,9 +4,10 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import com.getter.core.tr
 
 enum class AppThemeStyle(
-    val displayName: String,
+    private val displayNameSource: String,
     val isDark: Boolean,
     val previewPrimary: Color,
     val previewBackground: Color
@@ -26,6 +27,8 @@ enum class AppThemeStyle(
     ROYAL_AMETHYST("Amethyst", true, Color(0xFFB388FF), Color(0xFF0B0714)),
     CUSTOM("Custom", true, Color(0xFFAB47BC), Color(0xFF090C10));
 
+    val displayName: String get() = tr(displayNameSource)
+
     companion object {
         fun fromName(raw: String?): AppThemeStyle {
             return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: OBSIDIAN_OLED
@@ -34,7 +37,7 @@ enum class AppThemeStyle(
 }
 
 enum class AppFontFamily(
-    val displayName: String
+    private val displayNameSource: String
 ) {
     MODERN_SANS("Sans"),
     ROUNDED_CLEAN("System"),
@@ -47,6 +50,8 @@ enum class AppFontFamily(
     SPACE_GROTESK("Space Grotesk"),
     JETBRAINS_MONO("JetBrains"),
     ORBITRON("Orbitron");
+
+    val displayName: String get() = tr(displayNameSource)
 
     companion object {
         fun fromName(raw: String?): AppFontFamily {

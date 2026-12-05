@@ -11,8 +11,6 @@ import org.junit.Test
 
 class MediaCoreTest {
 
-    // ------------------------------------------------------------ HLS parsing
-
     @Test
     fun masterPlaylistGivesEveryQualityWithItsAudio() {
         val text = """
@@ -78,7 +76,6 @@ class MediaCoreTest {
         assertTrue(s0.key!!.isAes128)
         assertEquals(0xCD.toByte(), s0.key!!.iv!![15])
         assertEquals(HlsInit("https://h.example/a/b/init.mp4", HlsByteRange(0, 720)), s0.init)
-        // No offset: continues where the previous range of the same file ended
         assertEquals(HlsByteRange(1720, 2000), p.segments[1].byteRange)
         assertNull(p.segments[2].key)
         assertEquals(1, p.segments[2].discontinuity)
@@ -103,8 +100,6 @@ class MediaCoreTest {
         assertArrayEquals(expected, iv)
     }
 
-    // ------------------------------------------------------------ disguised segments
-
     private fun tsPackets(count: Int): ByteArray {
         val out = ByteArray(188 * count)
         for (i in 0 until count) {
@@ -118,7 +113,6 @@ class MediaCoreTest {
     private val pngHeader: ByteArray = byteArrayOf(
         0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52,
         0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4.toByte(), 0x89.toByte(),
-        // A stray 0x47 inside the "image" that is not a TS packet
         0x47, 0x11, 0x22, 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE.toByte(), 0x42, 0x60, 0x82.toByte()
     )
 
@@ -166,8 +160,6 @@ class MediaCoreTest {
         assertEquals(0, SegmentRepair.mediaStartOffset(junk))
     }
 
-    // ------------------------------------------------------------ sniffer
-
     @Test
     fun snifferClassifiesStreamsAndSkipsPieces() {
         assertEquals(StreamKind.HLS, MediaSniffer.classify("https://a.example/x/master.m3u8?t=1", null))
@@ -181,8 +173,6 @@ class MediaCoreTest {
         assertNull(MediaSniffer.classify("https://a.example/v/init.mp4", null))
         assertEquals(MediaSniffer.dedupeKey("https://A.example/x.m3u8?t=1"), MediaSniffer.dedupeKey("https://a.example/x.m3u8?t=2"))
     }
-
-    // ------------------------------------------------------------ yt-dlp formats
 
     @Test
     fun ytdlpFormatsBecomeDownloadChoices() {
@@ -207,22 +197,17 @@ class MediaCoreTest {
         val item = items[0]
         assertEquals("A video", item.title)
         val byId = item.formats.associateBy { it.id }
-        // Video-only + best AAC audio: fetched by our engine and merged
         val hd = byId.getValue("yt-137+140")
         assertEquals(MediaDownloadMode.HTTP, hd.mode)
         assertEquals("https://cdn.example/a140", hd.audioUrl)
         assertEquals(51_600_000L, hd.sizeBytes)
-        // Already has audio: a plain download
         assertNull(byId.getValue("yt-18").mode)
-        // HLS: our segment engine
         assertEquals(MediaDownloadMode.HLS, byId.getValue("yt-hls-720").mode)
-        // DASH fragments: yt-dlp itself, from the page
         val dash = item.formats.first { it.ytdlpSelector?.startsWith("dash-480") == true }
         assertEquals(MediaDownloadMode.YTDLP, dash.mode)
         assertEquals("https://video.example/watch?v=1", dash.url)
         assertTrue(item.formats.none { it.id.contains("sb0") })
         assertEquals(2, item.audioFormats.size)
-        // Recommended: one per quality, H.264 preferred at 1080p
         val rec = MediaExtractor.recommended(item)
         assertEquals("yt-137+140", rec.first { it.height == 1080 }.id)
         assertEquals(1, rec.count { it.height == 1080 })
@@ -255,14 +240,11 @@ class MediaCoreTest {
         assertFalse(MediaSniffer.isVideoPageUrl("not a url"))
     }
 
-    // ------------------------------------------------------------ audit fixes
-
     @Test
     fun ytdlpErrorsAreWordedOnceAndClassified() {
         val raw = "WARNING: something\nERROR: [generic] abc: Video unavailable. This video is not available"
         val once = MediaExtractor.friendlyYtdlpError(raw)
         assertEquals("The video isn't available (removed, private or region-locked)", once)
-        // A second pass (the downloader re-wraps errors) must not add "Couldn't read this page:" in front
         assertEquals(once, MediaExtractor.friendlyYtdlpError(once))
         for (r in listOf("ERROR: Unsupported URL: https://x.example/", "", "ERROR: HTTP Error 429: Too Many Requests", "ERROR: Private video")) {
             val f = MediaExtractor.friendlyYtdlpError(r)
@@ -286,13 +268,10 @@ class MediaCoreTest {
         val ep2 = "https://anime.example/watch/show/ep-2"
         MediaSniffer.onPageStarted(tab, ep1)
         MediaSniffer.onNetworkRequest(tab, "https://cdn.example/a/master.m3u8?token=old", emptyMap(), ep1, "Ep 1")
-        // The site switches episodes without loading a new page
         MediaSniffer.onNetworkRequest(tab, "https://cdn.example/b/master.m3u8?token=1", emptyMap(), ep2, "Ep 2")
         assertEquals(listOf("https://cdn.example/b/master.m3u8?token=1"), MediaSniffer.streamsFor(tab, ep2).map { it.url })
         assertEquals(listOf("https://cdn.example/a/master.m3u8?token=old"), MediaSniffer.streamsFor(tab, ep1).map { it.url })
-        // A page with no streams of its own still gets everything the tab saw
         assertEquals(2, MediaSniffer.streamsFor(tab, "https://anime.example/other").size)
-        // Seen again with a fresh token: the newest address is kept
         MediaSniffer.onNetworkRequest(tab, "https://cdn.example/a/master.m3u8?token=new", emptyMap(), ep1, "Ep 1")
         assertEquals("https://cdn.example/a/master.m3u8?token=new", MediaSniffer.streamsForPage(ep1).single().url)
         MediaSniffer.clearTab(tab)

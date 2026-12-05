@@ -74,9 +74,9 @@ object DownloadScheduler {
             val startStr = formatMinuteOfDay(startMin)
             val endStr = formatMinuteOfDay(endMin)
             return if (isWithinScheduleWindow(startMin, endMin)) {
-                "Night schedule active · pauses at $endStr"
+                tr("Night schedule active · pauses at {0}", endStr)
             } else {
-                "Night schedule: starts at $startStr · pauses at $endStr"
+                tr("Night schedule: starts at {0} · pauses at {1}", startStr, endStr)
             }
         }
         if (UserPreferencesManager.freeNightDataEnabled.value) {
@@ -84,14 +84,14 @@ object DownloadScheduler {
             val endMin = UserPreferencesManager.freeNightEndMinute.value
             val endStr = formatMinuteOfDay(endMin)
             if (isWithinScheduleWindow(startMin, endMin)) {
-                return "Free Night Data active · until $endStr"
+                return tr("Free Night Data active · until {0}", endStr)
             }
         }
         return null
     }
 
     fun formatScheduledEpoch(epochMs: Long): String {
-        if (epochMs <= 0L) return "Unscheduled"
+        if (epochMs <= 0L) return tr("Unscheduled")
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply { timeInMillis = epochMs }
         val hour24 = target.get(Calendar.HOUR_OF_DAY)
@@ -112,10 +112,10 @@ object DownloadScheduler {
             tomorrow.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
 
         return when {
-            isToday -> "Today at $timeStr"
-            isTomorrow -> "Tomorrow at $timeStr"
+            isToday -> tr("Today at {0}", timeStr)
+            isTomorrow -> tr("Tomorrow at {0}", timeStr)
             else -> {
-                val monthName = target.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.US) ?: "Date"
+                val monthName = target.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.US) ?: tr("Date")
                 val day = target.get(Calendar.DAY_OF_MONTH)
                 "$monthName $day at $timeStr"
             }

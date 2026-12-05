@@ -92,8 +92,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import com.getter.core.tr
+import com.getter.core.trDynamic
 
-/** Floating button over a web page that has playable media. */
 @Composable
 fun MediaDetectedButton(
     visible: Boolean,
@@ -122,7 +123,7 @@ fun MediaDetectedButton(
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                 Text(
-                    text = if (count > 1) "Download video ($count)" else "Download video",
+                    text = if (count > 1) tr("Download video ({0})", count) else tr("Download video"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -148,15 +149,10 @@ private fun sizeLabel(f: MediaFormat): String? {
     return if (f.sizeIsEstimate) "≈ $s" else s
 }
 
-/**
- * Finds the videos on [pageUrl] (with what the browser saw it load) and lets the user pick a quality.
- * Queues the download itself and reports through [onQueued].
- */
 @Composable
 fun MediaFinderSheet(
     pageUrl: String,
     pageTitle: String,
-    /** Streams the browser saw, read again on every search */
     sniffed: () -> List<SniffedMedia>,
     cookies: String?,
     userAgent: String?,
@@ -167,9 +163,8 @@ fun MediaFinderSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var runNonce by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
-    // Showing the browser's streams while yt-dlp is still looking for more
     var refining by remember { mutableStateOf(false) }
-    var stage by remember { mutableStateOf("Looking for videos…") }
+    var stage by remember { mutableStateOf(tr("Looking for videos…")) }
     var items by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var notes by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedItem by remember { mutableIntStateOf(0) }
@@ -179,7 +174,7 @@ fun MediaFinderSheet(
     LaunchedEffect(pageUrl, runNonce) {
         loading = true
         refining = false
-        stage = "Looking for videos…"
+        stage = tr("Looking for videos…")
         val outcome = try {
             MediaExtractor.extract(
                 context,
@@ -201,13 +196,11 @@ fun MediaFinderSheet(
                 }
             )
         } catch (e: CancellationException) {
-            // Sheet closed or a new search started: that one owns the state now
             throw e
         } catch (e: Exception) {
-            MediaExtractor.Outcome(emptyList(), listOf("Couldn't read this page. Check your connection and tap Search again."))
+            MediaExtractor.Outcome(emptyList(), listOf(tr("Couldn't read this page. Check your connection and tap Search again.")))
         }
         if (refining) {
-            // Keep the video the user is looking at when the final list still has it
             val current = items.getOrNull(selectedItem)
             if (outcome.items != items) {
                 items = outcome.items
@@ -234,7 +227,7 @@ fun MediaFinderSheet(
                 Icon(Icons.Default.VideoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Download video", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(tr("Download video"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(
                         text = runCatching { java.net.URL(pageUrl).host }.getOrDefault(pageUrl),
                         style = MaterialTheme.typography.bodySmall,
@@ -247,7 +240,7 @@ fun MediaFinderSheet(
                     TextButton(onClick = { runNonce++ }) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Search again", maxLines = 1, softWrap = false)
+                        Text(tr("Search again"), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -255,7 +248,7 @@ fun MediaFinderSheet(
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
-                    "Checking the site for more quality options…",
+                    tr("Checking the site for more quality options…"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -273,9 +266,9 @@ fun MediaFinderSheet(
                     CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
                     Spacer(Modifier.width(16.dp))
                     Column {
-                        Text(stage, style = MaterialTheme.typography.bodyLarge)
+                        Text(trDynamic(stage), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "The first time takes a little longer while the video tools are set up.",
+                            tr("The first time takes a little longer while the video tools are set up."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -290,14 +283,13 @@ fun MediaFinderSheet(
                         if (!updatingTools) {
                             updatingTools = true
                             scope.launch {
-                                // Finishes even if the sheet is closed, so an update is never cut off half way
                                 val result = withContext(NonCancellable) { MediaRuntime.updateYtdlp(context) }
                                 updatingTools = false
                                 result.onSuccess {
-                                    Toast.makeText(context, "$it. Searching again…", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("{0}. Searching again…", it), Toast.LENGTH_SHORT).show()
                                     runNonce++
                                 }.onFailure {
-                                    Toast.makeText(context, it.message ?: "Couldn't update the video tools", Toast.LENGTH_LONG).show()
+                                    Toast.makeText(context, it.message?.let { m -> trDynamic(m) } ?: tr("Couldn't update the video tools"), Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
@@ -307,7 +299,7 @@ fun MediaFinderSheet(
                 else -> {
                     if (items.size > 1) {
                         Text(
-                            "${items.size} videos on this page",
+                            tr("{0} videos on this page", items.size),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -322,7 +314,7 @@ fun MediaFinderSheet(
                                     border = if (sel) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
                                     Text(
-                                        it.title.ifBlank { "Video ${i + 1}" }.take(28),
+                                        it.title.ifBlank { tr("Video {0}", i + 1) }.take(28),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -349,7 +341,7 @@ fun MediaFinderSheet(
                             )
                             runCatching { DownloadManagerCore.enqueueMediaDownload(context, req) }
                                 .onSuccess { onQueued(title) }
-                                .onFailure { Toast.makeText(context, "Couldn't start the download. Please try again.", Toast.LENGTH_LONG).show() }
+                                .onFailure { Toast.makeText(context, tr("Couldn't start the download. Please try again."), Toast.LENGTH_LONG).show() }
                         }
                     )
                 }
@@ -370,18 +362,18 @@ private fun NothingFound(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("No downloadable video found", style = MaterialTheme.typography.titleMedium)
+            Text(tr("No downloadable video found"), style = MaterialTheme.typography.titleMedium)
             notes.forEach {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(trDynamic(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(
-                "Tip: open the page in Getter's browser and press play. Getter picks up the video as the page loads it, even on sites it doesn't officially support.",
+                tr("Tip: open the page in Getter's browser and press play. Getter picks up the video as the page loads it, even on sites it doesn't officially support."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (canUpdate) {
                 Text(
-                    "Websites change often. If this keeps failing, updating the video tools may fix it.",
+                    tr("Websites change often. If this keeps failing, updating the video tools may fix it."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -389,11 +381,11 @@ private fun NothingFound(
                     if (updating) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("Updating…", maxLines = 1, softWrap = false)
+                        Text(tr("Updating…"), maxLines = 1, softWrap = false)
                     } else {
                         Icon(Icons.Default.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Update video tools and retry", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(tr("Update video tools and retry"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -404,7 +396,6 @@ private fun NothingFound(
 @Composable
 private fun MediaItemChooser(
     item: MediaItem,
-    /** Same for the quick list and the final list of the same video, so choices survive the update */
     stateKey: String,
     onDownload: (MediaFormat, String, String) -> Unit
 ) {
@@ -417,7 +408,7 @@ private fun MediaItemChooser(
                 Icon(Icons.Default.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "This video is protected with DRM (like Netflix or Disney+) and can't be downloaded.",
+                    tr("This video is protected with DRM (like Netflix or Disney+) and can't be downloaded."),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -430,14 +421,12 @@ private fun MediaItemChooser(
     var showAll by remember(stateKey) { mutableStateOf(false) }
     val recommended = remember(item) { MediaExtractor.recommended(item) }
     val shown = remember(item, showAll) { (if (showAll) item.formats else recommended).distinctBy { it.id } }
-    // The user's pick, kept when the list is refreshed (by id; the default when it's gone)
     var pickedId by remember(stateKey) { mutableStateOf<String?>(null) }
     val selected = remember(item, pickedId) {
         item.formats.firstOrNull { it.id == pickedId } ?: MediaExtractor.defaultChoice(recommended)
     }
     var title by remember(stateKey) { mutableStateOf(item.title.trim().take(150)) }
     var titleEdited by remember(stateKey) { mutableStateOf(false) }
-    // A better title arrived (the site's own, after the quick list): take it unless the user typed one
     LaunchedEffect(item.title) { if (!titleEdited) title = item.title.trim().take(150) }
     var videoContainer by remember(stateKey) { mutableStateOf(prefContainer) }
     var audioMp3 by remember(stateKey) { mutableStateOf(prefAudio == AudioOutputFormat.MP3) }
@@ -445,7 +434,7 @@ private fun MediaItemChooser(
     OutlinedTextField(
         value = title,
         onValueChange = { title = it; titleEdited = true },
-        label = { Text("File name") },
+        label = { Text(tr("File name")) },
         singleLine = true,
         supportingText = {
             val d = formatDuration(item.durationSec)
@@ -464,13 +453,13 @@ private fun MediaItemChooser(
         val video = shown.filterNot { it.isAudioOnly }
         val audio = shown.filter { it.isAudioOnly }
         if (video.isNotEmpty()) {
-            item { SectionLabel("Video") }
+            item { SectionLabel(tr("Video")) }
             items(video, key = { "v_" + it.id }) { f ->
                 FormatRow(f, selected?.id == f.id) { pickedId = f.id }
             }
         }
         if (audio.isNotEmpty()) {
-            item { SectionLabel("Audio only") }
+            item { SectionLabel(tr("Audio only")) }
             items(audio, key = { "a_" + it.id }) { f ->
                 FormatRow(f, selected?.id == f.id) { pickedId = f.id }
             }
@@ -478,7 +467,7 @@ private fun MediaItemChooser(
         if (item.formats.size > recommended.size) {
             item {
                 TextButton(onClick = { showAll = !showAll }) {
-                    Text(if (showAll) "Show recommended options" else "Show all ${item.formats.size} options", maxLines = 1)
+                    Text(if (showAll) tr("Show recommended options") else tr("Show all {0} options", item.formats.size), maxLines = 1)
                 }
             }
         }
@@ -491,12 +480,12 @@ private fun MediaItemChooser(
         val needsAssembly = sel.mode != null
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (isAudio) "Save as" else "Format",
+                if (isAudio) tr("Save as") else tr("Format"),
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.width(72.dp)
             )
             if (isAudio) {
-                val options = listOf(false to "Original", true to "MP3")
+                val options = listOf(false to tr("Original"), true to "MP3")
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                     options.forEachIndexed { i, (mp3, label) ->
                         SegmentedButton(
@@ -521,7 +510,7 @@ private fun MediaItemChooser(
                 }
             } else {
                 Text(
-                    "${sel.ext.uppercase(Locale.ROOT)} (original file)",
+                    tr("{0} (original file)", sel.ext.uppercase(Locale.ROOT)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -543,11 +532,10 @@ private fun MediaItemChooser(
         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         val label = sel?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
-        Text(if (label.isBlank()) "Download" else "Download $label", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (label.isBlank()) tr("Download") else tr("Download {0}", label), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** The format and output container for a choice (MP3 audio from a plain file needs the media engine). */
 private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Boolean): Pair<MediaFormat, String> {
     if (f.isAudioOnly) {
         if (audioMp3) {
@@ -598,7 +586,7 @@ private fun FormatRow(f: MediaFormat, selected: Boolean, onSelect: () -> Unit) {
             val detail = listOfNotNull(
                 f.codecLabel.takeIf { it.isNotBlank() },
                 f.note?.takeIf { it.isNotBlank() && !it.equals(f.qualityLabel, true) },
-                if (f.mode == MediaDownloadMode.YTDLP) "from the site" else null
+                if (f.mode == MediaDownloadMode.YTDLP) tr("from the site") else null
             ).joinToString(" · ")
             if (detail.isNotBlank()) {
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -610,13 +598,11 @@ private fun FormatRow(f: MediaFormat, selected: Boolean, onSelect: () -> Unit) {
     }
 }
 
-// =================================================================== Settings
-
 @Composable
 fun mediaSettingsSummary(): String {
     val state by MediaRuntime.state.collectAsStateWithLifecycle()
     val quality by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
-    val status = if (state.ytdlpVersion != null) "Ready" else "Sets up on first use"
+    val status = if (state.ytdlpVersion != null) tr("Ready") else tr("Sets up on first use")
     return "$status · ${quality.label}"
 }
 
@@ -641,33 +627,29 @@ fun MediaSettingsPanel() {
     if (showInfo) {
         AlertDialog(
             onDismissRequest = { showInfo = false },
-            title = { Text("What are yt-dlp and FFmpeg?") },
+            title = { Text(tr("What are yt-dlp and FFmpeg?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "yt-dlp finds the real video behind a web page. It's what lets Getter list every quality " +
-                            "on sites like YouTube, Vimeo or Reddit. Websites change often, so it needs regular updates.",
+                        tr("yt-dlp finds the real video behind a web page. It's what lets Getter list every quality on sites like YouTube, Vimeo or Reddit. Websites change often, so it needs regular updates."),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "FFmpeg handles video and audio files. Getter uses it to join a video and its sound into one " +
-                            "file, and to turn audio into MP3.",
+                        tr("FFmpeg handles video and audio files. Getter uses it to join a video and its sound into one file, and to turn audio into MP3."),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "Both are free, open-source tools that run on your phone. They set themselves up the first " +
-                            "time you need them, so you don't have to do anything unless you want to change the options below.",
+                        tr("Both are free, open-source tools that run on your phone. They set themselves up the first time you need them, so you don't have to do anything unless you want to change the options below."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Got it") } }
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text(tr("Got it")) } }
         )
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Engine status + update
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = Modifier.fillMaxWidth()
@@ -676,11 +658,11 @@ fun MediaSettingsPanel() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Video tools", style = MaterialTheme.typography.titleSmall)
+                            Text(tr("Video tools"), style = MaterialTheme.typography.titleSmall)
                             IconButton(onClick = { showInfo = true }, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     Icons.Outlined.Info,
-                                    contentDescription = "What are yt-dlp and FFmpeg?",
+                                    contentDescription = tr("What are yt-dlp and FFmpeg?"),
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -688,16 +670,16 @@ fun MediaSettingsPanel() {
                         }
                         Text(
                             when {
-                                state.initializing -> "Setting up…"
-                                state.ytdlpVersion != null -> "yt-dlp version ${state.ytdlpVersion}"
+                                state.initializing -> tr("Setting up…")
+                                state.ytdlpVersion != null -> tr("yt-dlp version {0}", state.ytdlpVersion)
                                 state.initError != null -> state.initError!!
-                                else -> "Sets itself up the first time it's needed"
+                                else -> tr("Sets itself up the first time it's needed")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (state.initError != null && !state.ytdlpReady) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            if (state.ffmpegReady) "FFmpeg ready" else "FFmpeg included",
+                            if (state.ffmpegReady) tr("FFmpeg ready") else tr("FFmpeg included"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -706,25 +688,25 @@ fun MediaSettingsPanel() {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
                     } else if (!state.ytdlpReady) {
                         OutlinedButton(onClick = { scope.launch { MediaRuntime.ensureReady(context) } }) {
-                            Text("Set up", maxLines = 1, softWrap = false)
+                            Text(tr("Set up"), maxLines = 1, softWrap = false)
                         }
                     } else {
                         Button(onClick = {
                             scope.launch {
                                 val r = MediaRuntime.updateYtdlp(context, channel)
-                                Toast.makeText(context, r.fold({ it }, { it.message ?: "Update failed" }), Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, r.fold({ trDynamic(it) }, { it.message?.let { m -> trDynamic(m) } ?: tr("Update failed") }), Toast.LENGTH_LONG).show()
                             }
                         }) {
                             Icon(Icons.Default.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Update", maxLines = 1, softWrap = false)
+                            Text(tr("Update"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
                 state.lastUpdateMessage?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Which updates to get", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Which updates to get"), style = MaterialTheme.typography.labelLarge)
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     YtdlpChannel.entries.forEachIndexed { i, c ->
                         SegmentedButton(
@@ -737,36 +719,35 @@ fun MediaSettingsPanel() {
                 }
                 Text(channel.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SettingSwitch(
-                    "Keep video tools up to date",
-                    "Checks every few days. Sites change often, and updates keep downloads working",
+                    tr("Keep video tools up to date"),
+                    tr("Checks every few days. Sites change often, and updates keep downloads working"),
                     autoUpdate
                 ) { MediaPreferences.setAutoUpdateYtdlp(it) }
             }
         }
 
         SettingSwitch(
-            "Detect videos in the browser",
-            "Shows a Download video button when a page plays a video, even on sites Getter doesn't directly support",
+            tr("Detect videos in the browser"),
+            tr("Shows a Download video button when a page plays a video, even on sites Getter doesn't directly support"),
             sniffer
         ) { MediaPreferences.setSnifferEnabled(it) }
         SettingSwitch(
-            "Smart lookup for popular sites (yt-dlp)",
-            "Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects",
+            tr("Smart lookup for popular sites (yt-dlp)"),
+            tr("Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects"),
             useYtdlp
         ) { MediaPreferences.setUseYtdlp(it) }
         SettingSwitch(
-            "Use my browser sign-in",
-            "Lets downloads use the sites you're signed in to in Getter's browser, for members-only or age-restricted videos. It is only shared with the site you download from. Turn off to download without signing in",
+            tr("Use my browser sign-in"),
+            tr("Lets downloads use the sites you're signed in to in Getter's browser, for members-only or age-restricted videos. It is only shared with the site you download from. Turn off to download without signing in"),
             useBrowserCookies
         ) { MediaPreferences.setUseBrowserCookies(it) }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // Preferred quality
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Preferred quality", style = MaterialTheme.typography.titleSmall)
-                Text("Chosen by default when the download list opens", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Preferred quality"), style = MaterialTheme.typography.titleSmall)
+                Text(tr("Chosen by default when the download list opens"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             var open by remember { mutableStateOf(false) }
             Box {
@@ -779,14 +760,13 @@ fun MediaSettingsPanel() {
             }
         }
 
-        Text("Video file type", style = MaterialTheme.typography.titleSmall)
+        Text(tr("Video file type"), style = MaterialTheme.typography.titleSmall)
         Text(
-            "Used when a video's picture and sound have to be joined into one file",
+            tr("Used when a video's picture and sound have to be joined into one file"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            // Short labels so they fit on small phones; what each one means is spelled out below
             listOf("mp4" to "MP4", "mkv" to "MKV").forEachIndexed { i, (c, label) ->
                 SegmentedButton(
                     selected = container == c,
@@ -797,12 +777,12 @@ fun MediaSettingsPanel() {
             }
         }
         Text(
-            if (container == "mkv") "Holds any video and sound format; some players can't open it"
-            else "Plays everywhere: phones, TVs and editors",
+            if (container == "mkv") tr("Holds any video and sound format; some players can't open it")
+            else tr("Plays everywhere: phones, TVs and editors"),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text("Audio-only downloads", style = MaterialTheme.typography.titleSmall)
+        Text(tr("Audio-only downloads"), style = MaterialTheme.typography.titleSmall)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             AudioOutputFormat.entries.forEachIndexed { i, a ->
                 SegmentedButton(
@@ -816,16 +796,16 @@ fun MediaSettingsPanel() {
         Text(audioFormat.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         SettingSwitch(
-            "Prefer the most compatible video (H.264)",
-            "At the same quality, picks H.264 over VP9 / AV1 so it plays on every phone, TV and editor",
+            tr("Prefer the most compatible video (H.264)"),
+            tr("At the same quality, picks H.264 over VP9 / AV1 so it plays on every phone, TV and editor"),
             preferH264
         ) { MediaPreferences.setPreferH264(it) }
 
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Parallel connections", style = MaterialTheme.typography.titleSmall)
-                    Text("How many pieces of a video download at once. More is faster, but some sites limit it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Parallel connections"), style = MaterialTheme.typography.titleSmall)
+                    Text(tr("How many pieces of a video download at once. More is faster, but some sites limit it"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("$connections", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }

@@ -12,10 +12,6 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 
-/**
- * Clean, user-friendly helper for Android background execution, Doze battery exemption,
- * exact night schedule alarms, and notification settings.
- */
 object BackgroundPermissionsHelper {
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
@@ -29,7 +25,6 @@ object BackgroundPermissionsHelper {
 
     @SuppressLint("BatteryLife")
     fun openBatteryOptimizationPrompt(context: Context): Boolean {
-        // Vivo / iQOO devices: try Vivo background power consumption settings
         val isVivo = Build.MANUFACTURER.equals("vivo", ignoreCase = true) ||
             Build.BRAND.equals("vivo", ignoreCase = true) ||
             Build.BRAND.equals("iqoo", ignoreCase = true)
@@ -124,8 +119,6 @@ object BackgroundPermissionsHelper {
         return runCatching {
             val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return true
-            // If background data is NOT restricted (either Data Saver is off, or app is whitelisted),
-            // then the app has full unrestricted data access!
             cm.restrictBackgroundStatus != ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         }.getOrDefault(true)
     }

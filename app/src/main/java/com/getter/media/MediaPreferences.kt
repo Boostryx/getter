@@ -5,20 +5,22 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.getter.core.tr
 
-/** yt-dlp release channel used by "Update yt-dlp". */
-enum class YtdlpChannel(val key: String, val label: String, val hint: String) {
+enum class YtdlpChannel(val key: String, private val labelSource: String, private val hintSource: String) {
     STABLE("stable", "Stable", "Tested releases, updated less often"),
     NIGHTLY("nightly", "Nightly", "Daily builds with the newest site fixes (default)"),
     MASTER("master", "Master", "Newest changes as soon as they land, least tested");
+
+    val label: String get() = tr(labelSource)
+    val hint: String get() = tr(hintSource)
 
     companion object {
         fun fromKey(key: String?): YtdlpChannel = entries.firstOrNull { it.key == key } ?: NIGHTLY
     }
 }
 
-/** Highest video quality picked by default in the format list (0 = best available). */
-enum class PreferredQuality(val maxHeight: Int, val label: String) {
+enum class PreferredQuality(val maxHeight: Int, private val labelSource: String) {
     BEST(0, "Best available"),
     P2160(2160, "Up to 4K"),
     P1440(1440, "Up to 1440p"),
@@ -27,21 +29,25 @@ enum class PreferredQuality(val maxHeight: Int, val label: String) {
     P480(480, "Up to 480p"),
     P360(360, "Up to 360p");
 
+    val label: String get() = tr(labelSource)
+
     companion object {
         fun fromHeight(h: Int): PreferredQuality = entries.firstOrNull { it.maxHeight == h } ?: BEST
     }
 }
 
-enum class AudioOutputFormat(val key: String, val label: String, val hint: String) {
+enum class AudioOutputFormat(val key: String, private val labelSource: String, private val hintSource: String) {
     ORIGINAL("original", "Original", "M4A or Opus as the site sends it: no conversion, best quality, fastest"),
     MP3("mp3", "MP3", "Converted to MP3 (uses FFmpeg), plays everywhere");
+
+    val label: String get() = tr(labelSource)
+    val hint: String get() = tr(hintSource)
 
     companion object {
         fun fromKey(key: String?): AudioOutputFormat = entries.firstOrNull { it.key == key } ?: ORIGINAL
     }
 }
 
-/** Settings of the media extractor, kept in their own preferences file. */
 object MediaPreferences {
     private const val FILE = "getter_media_prefs"
     private var prefs: SharedPreferences? = null
@@ -53,7 +59,6 @@ object MediaPreferences {
     val useYtdlp: StateFlow<Boolean> = _useYtdlp.asStateFlow()
 
     private val _useBrowserCookies = MutableStateFlow(true)
-    /** Lets lookups and downloads use the sites the user is signed in to in Getter's browser. */
     val useBrowserCookies: StateFlow<Boolean> = _useBrowserCookies.asStateFlow()
 
     private val _autoUpdateYtdlp = MutableStateFlow(true)
@@ -65,19 +70,16 @@ object MediaPreferences {
     private val _preferredQuality = MutableStateFlow(PreferredQuality.BEST)
     val preferredQuality: StateFlow<PreferredQuality> = _preferredQuality.asStateFlow()
 
-    /** "mp4" or "mkv" */
     private val _container = MutableStateFlow("mp4")
     val container: StateFlow<String> = _container.asStateFlow()
 
     private val _audioFormat = MutableStateFlow(AudioOutputFormat.ORIGINAL)
     val audioFormat: StateFlow<AudioOutputFormat> = _audioFormat.asStateFlow()
 
-    /** Parallel connections for stream segments (HLS) and fragment downloads (yt-dlp). */
     private val _segmentConnections = MutableStateFlow(8)
     val segmentConnections: StateFlow<Int> = _segmentConnections.asStateFlow()
 
     private val _preferH264 = MutableStateFlow(true)
-    /** Pick H.264 over VP9 / AV1 at the same quality: plays on every device and in every editor. */
     val preferH264: StateFlow<Boolean> = _preferH264.asStateFlow()
 
     var lastAutoUpdateCheckMs: Long

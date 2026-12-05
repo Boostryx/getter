@@ -15,13 +15,6 @@ data class IntegrityVerdict(
     val activeCertSha256: String? = null
 )
 
-/**
- * Runtime integrity & anti-tamper guard for official Getter release builds.
- *
- * Skips strict enforcement in debug builds so local development and Android Studio runs
- * work uninterrupted, while protecting release APKs against re-signing, package cloning,
- * and debuggable flag patching.
- */
 object AppIntegrityGuard {
 
     private const val EXPECTED_RELEASE_PACKAGE = "com.getter"
@@ -37,7 +30,7 @@ object AppIntegrityGuard {
         if (context.packageName != EXPECTED_RELEASE_PACKAGE) {
             return IntegrityVerdict(
                 isTrusted = false,
-                reason = "Unofficial package ID detected (${context.packageName}).",
+                reason = tr("Unofficial package ID detected ({0}).", context.packageName),
                 activeCertSha256 = primaryCert
             )
         }
@@ -46,7 +39,7 @@ object AppIntegrityGuard {
         if (isDebuggableFlagSet) {
             return IntegrityVerdict(
                 isTrusted = false,
-                reason = "Release build appears modified (debuggable flag enabled).",
+                reason = tr("Release build appears modified (debuggable flag enabled)."),
                 activeCertSha256 = primaryCert
             )
         }
@@ -57,12 +50,9 @@ object AppIntegrityGuard {
             .uppercase(Locale.ROOT)
 
         if (expectedSha.isEmpty()) {
-            // Fail closed. A release build that carries no expected signing fingerprint (it was built
-            // without a release keystore) cannot prove it is genuine, and silently skipping the check
-            // would let any re-signed copy pass.
             return IntegrityVerdict(
                 isTrusted = false,
-                reason = "This release build has no embedded signing fingerprint, so its authenticity can't be verified.",
+                reason = tr("This release build has no embedded signing fingerprint, so its authenticity can't be verified."),
                 activeCertSha256 = primaryCert
             )
         }
@@ -70,7 +60,7 @@ object AppIntegrityGuard {
         if (!matched) {
             return IntegrityVerdict(
                 isTrusted = false,
-                reason = "App signature verification failed. This APK was re-signed or modified.",
+                reason = tr("App signature verification failed. This APK was re-signed or modified."),
                 activeCertSha256 = primaryCert
             )
         }

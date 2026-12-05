@@ -37,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.core.StorageCleaner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import com.getter.core.tr
+import com.getter.core.trDynamic
 
 private val storageReport = MutableStateFlow<StorageCleaner.Report?>(null)
 
@@ -45,7 +47,6 @@ private var lastMeasuredAt = 0L
 
 private const val MIN_CLEANABLE_BYTES = 1024L * 1024L
 
-/** Re-measures at most every few seconds; the settings list composes this item often while scrolling. */
 private suspend fun refreshStorageReport(context: android.content.Context, force: Boolean = false) {
     val now = System.currentTimeMillis()
     if (!force && storageReport.value != null && now - lastMeasuredAt < 10_000L) return
@@ -58,10 +59,10 @@ fun storageSettingsSummary(): String {
     val context = LocalContext.current
     val report by storageReport.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { refreshStorageReport(context) }
-    val r = report ?: return "See what Getter keeps on your phone"
-    val used = "Uses ${Formatter.formatShortFileSize(context, r.totalBytes)}"
+    val r = report ?: return tr("See what Getter keeps on your phone")
+    val used = tr("Uses {0}", Formatter.formatShortFileSize(context, r.totalBytes))
     return if (r.leftoverBytes >= MIN_CLEANABLE_BYTES) {
-        "$used · ${Formatter.formatShortFileSize(context, r.leftoverBytes)} can be freed"
+        tr("{0} · {1} can be freed", used, Formatter.formatShortFileSize(context, r.leftoverBytes))
     } else used
 }
 
@@ -82,28 +83,28 @@ fun StorageSettingsPanel() {
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 StorageRow(
-                    title = "Video tools",
-                    detail = "Needed to save videos from websites",
+                    title = tr("Video tools"),
+                    detail = tr("Needed to save videos from websites"),
                     size = size(report?.videoToolsBytes)
                 )
                 StorageRow(
-                    title = "Browser data",
-                    detail = "Sign-ins and website data. Clear it from the browser's menu",
+                    title = tr("Browser data"),
+                    detail = tr("Sign-ins and website data. Clear it from the browser's menu"),
                     size = size(report?.browserBytes)
                 )
                 StorageRow(
-                    title = "Downloads list & settings",
-                    detail = "Your downloads, torrents, ad-block lists and settings",
+                    title = tr("Downloads list & settings"),
+                    detail = tr("Your downloads, torrents, ad-block lists and settings"),
                     size = size(report?.appDataBytes)
                 )
                 StorageRow(
-                    title = "Leftover files",
-                    detail = "Temporary files from finished or removed downloads and old app updates",
+                    title = tr("Leftover files"),
+                    detail = tr("Temporary files from finished or removed downloads and old app updates"),
                     size = size(report?.leftoverBytes),
                     highlight = (report?.leftoverBytes ?: 0L) >= MIN_CLEANABLE_BYTES
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                StorageRow(title = "Total", detail = null, size = size(report?.totalBytes), bold = true)
+                StorageRow(title = tr("Total"), detail = null, size = size(report?.totalBytes), bold = true)
             }
         }
 
@@ -116,11 +117,11 @@ fun StorageSettingsPanel() {
                     refreshStorageReport(context, force = true)
                     cleaning = false
                     val message = if (freed > 0L) {
-                        "Freed ${Formatter.formatShortFileSize(context, freed)}"
+                        tr("Freed {0}", Formatter.formatShortFileSize(context, freed))
                     } else {
-                        "Nothing to clean up"
+                        tr("Nothing to clean up")
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, trDynamic(message), Toast.LENGTH_SHORT).show()
                 }
             },
             enabled = !cleaning,
@@ -133,14 +134,14 @@ fun StorageSettingsPanel() {
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                if (cleaning) "Cleaning up…" else "Clean up leftover files",
+                if (cleaning) tr("Cleaning up…") else tr("Clean up leftover files"),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
 
         Text(
-            "Paused or unfinished downloads keep their saved progress. Downloaded files are never touched.",
+            tr("Paused or unfinished downloads keep their saved progress. Downloaded files are never touched."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

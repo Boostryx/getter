@@ -36,6 +36,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import com.getter.core.tr
 
 class DownloadForegroundService : Service() {
 
@@ -53,25 +54,18 @@ class DownloadForegroundService : Service() {
         const val ACTION_STOP_IF_IDLE = "com.getter.service.ACTION_STOP_IF_IDLE"
         const val ACTION_SLEEP_STOP = "com.getter.service.ACTION_SLEEP_STOP"
 
-        /** Promotes the service to the foreground and re-runs any resume work that was blocked in the background. */
         const val ACTION_ENSURE_FOREGROUND = "com.getter.service.ACTION_ENSURE_FOREGROUND"
 
-        /**
-         * Activity action used by the notification's Cancel button. Cancelling deletes data, so the
-         * app asks for confirmation first instead of deleting straight from a notification tap.
-         */
         const val ACTION_CONFIRM_CANCEL = "com.getter.service.ACTION_CONFIRM_CANCEL"
 
         const val EXTRA_TASK_ID = "extra_task_id"
 
-        /** `ArrayList<String>` of the HTTP task ids a Cancel confirmation applies to. */
         const val EXTRA_TASK_IDS = "extra_task_ids"
 
         @Volatile
         var isRunning: Boolean = false
             private set
 
-        /** True while this service is promoted with a foreground notification. */
         @Volatile
         var isForeground: Boolean = false
             private set
@@ -82,11 +76,6 @@ class DownloadForegroundService : Service() {
         private const val WAKELOCK_RENEW_INTERVAL_MS = 8 * 60 * 1000L
         private const val NOTIFICATION_THROTTLE_MS = 1_000L
 
-        /**
-         * How long the service stays in the foreground "standby" state while transfers wait for
-         * connectivity / Wi-Fi to come back. Staying foreground is what lets auto-resume start from
-         * the background, but it also spends Android 15's 6 h `dataSync` budget, so it is bounded.
-         */
         private const val STANDBY_MAX_MS = 60 * 60 * 1000L
 
         fun ensureNotificationChannels(context: Context) {
@@ -96,10 +85,10 @@ class DownloadForegroundService : Service() {
 
             val progressChannel = NotificationChannel(
                 CHANNEL_ID,
-                CHANNEL_NAME,
+                tr(CHANNEL_NAME),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Silent live download progress and quick controls"
+                description = tr("Silent live download progress and quick controls")
                 setShowBadge(false)
                 enableLights(false)
                 enableVibration(false)
@@ -109,20 +98,16 @@ class DownloadForegroundService : Service() {
 
             val completedChannel = NotificationChannel(
                 CHANNEL_COMPLETED_ID,
-                CHANNEL_COMPLETED_NAME,
+                tr(CHANNEL_COMPLETED_NAME),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Single chime when a download finishes with Open and Share shortcuts"
+                description = tr("Single chime when a download finishes with Open and Share shortcuts")
                 setShowBadge(true)
                 enableVibration(false)
             }
             nm.createNotificationChannel(completedChannel)
         }
 
-        /**
-         * Posts a clean, Material You completion notification with a single chime and direct
-         * 1-tap "Open" and "Share" Activity actions (Android 12+ trampoline-safe).
-         */
         fun postCompletionNotification(context: Context, task: DownloadTask) {
             val appCtx = context.applicationContext
             runCatching {
@@ -170,7 +155,7 @@ class DownloadForegroundService : Service() {
                 val builder = NotificationCompat.Builder(appCtx, CHANNEL_COMPLETED_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle(task.title)
-                    .setContentText("Download complete · ${formatBytes(finalSize)}")
+                    .setContentText(tr("Download complete · {0}", formatBytes(finalSize)))
                     .setSubText(task.category.displayName)
                     .setAutoCancel(true)
                     .setOnlyAlertOnce(true)
@@ -188,7 +173,7 @@ class DownloadForegroundService : Service() {
                     )
                     builder.addAction(
                         android.R.drawable.ic_menu_view,
-                        "Open",
+                        tr("Open"),
                         openPendingIntent
                     )
                 }
@@ -202,7 +187,7 @@ class DownloadForegroundService : Service() {
                     )
                     builder.addAction(
                         android.R.drawable.ic_menu_share,
-                        "Share",
+                        tr("Share"),
                         sharePendingIntent
                     )
                 }
@@ -211,10 +196,6 @@ class DownloadForegroundService : Service() {
             }
         }
 
-        /**
-         * "Download complete" for a finished torrent, matching direct downloads. With a single file the
-         * notification opens/shares it; with several it opens the app.
-         */
         fun postTorrentCompletionNotification(
             context: Context,
             infoHash: String,
@@ -259,8 +240,8 @@ class DownloadForegroundService : Service() {
                 val builder = NotificationCompat.Builder(appCtx, CHANNEL_COMPLETED_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle(title)
-                    .setContentText("Download complete · ${formatBytes(sizeBytes)}")
-                    .setSubText("Torrent")
+                    .setContentText(tr("Download complete · {0}", formatBytes(sizeBytes)))
+                    .setSubText(tr("Torrent"))
                     .setAutoCancel(true)
                     .setOnlyAlertOnce(true)
                     .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -270,7 +251,7 @@ class DownloadForegroundService : Service() {
                 if (openChooserIntent != null) {
                     builder.addAction(
                         android.R.drawable.ic_menu_view,
-                        "Open",
+                        tr("Open"),
                         PendingIntent.getActivity(
                             appCtx,
                             10_000 + (key.hashCode() and 0x3FFF),
@@ -282,7 +263,7 @@ class DownloadForegroundService : Service() {
                 if (shareChooserIntent != null) {
                     builder.addAction(
                         android.R.drawable.ic_menu_share,
-                        "Share",
+                        tr("Share"),
                         PendingIntent.getActivity(
                             appCtx,
                             30_000 + (key.hashCode() and 0x3FFF),
@@ -322,14 +303,14 @@ class DownloadForegroundService : Service() {
 
         private fun formatEta(seconds: Long): String {
             if (seconds < 0L) return "estimating…"
-            if (seconds == 0L) return "1s left"
+            if (seconds == 0L) return tr("1s left")
             val hours = seconds / 3600
             val minutes = (seconds % 3600) / 60
             val secs = seconds % 60
             return when {
-                hours > 0 -> "${hours}h ${minutes}m left"
-                minutes > 0 -> "${minutes}m ${secs}s left"
-                else -> "${secs}s left"
+                hours > 0 -> tr("{0}h {1}m left", hours, minutes)
+                minutes > 0 -> tr("{0}m {1}s left", minutes, secs)
+                else -> tr("{0}s left", secs)
             }
         }
     }
@@ -365,7 +346,6 @@ class DownloadForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        // Android 14/15 dataSync foreground service safety limit: pause cleanly without losing progress
         isTimedOut = true
         pendingTrailingUpdateJob?.cancel()
         resumeGraceJob?.cancel()
@@ -387,8 +367,7 @@ class DownloadForegroundService : Service() {
                 activeTorrents = emptyList(),
                 pausedTorrents = pausedTorrents,
                 isPausedState = true,
-                // Explain *why* everything stopped instead of the generic "N transfers paused"
-                pausedNotice = "Android's background time limit was reached. Tap Resume to continue."
+                pausedNotice = tr("Android's background time limit was reached. Tap Resume to continue.")
             )
             lastNotificationFingerprint = fingerprint
             demoteFromForeground(removeNotification = false)
@@ -410,8 +389,6 @@ class DownloadForegroundService : Service() {
 
         when (action) {
             ACTION_ENSURE_FOREGROUND -> {
-                // Started either by the app itself or by the user tapping "Continue" on the
-                // "Downloads are waiting" notification (an exempt background start).
                 if (!isForegroundStarted) {
                     promoteToForeground(buildSyncPlaceholderNotification())
                 }
@@ -425,7 +402,6 @@ class DownloadForegroundService : Service() {
                         forceUpdate = true
                     )
                 }
-                // Re-run work that could not start while we were not allowed to be in the foreground
                 DownloadManagerCore.resumePendingBackgroundWork()
                 TorrentEngineManager.onNetworkOrPolicyChanged()
             }
@@ -455,9 +431,6 @@ class DownloadForegroundService : Service() {
                         forceUpdate = true
                     )
                 }
-                // A notification tap is a quick action, not an explicit "ignore my data limits" override:
-                // tasks blocked by Wi-Fi-only / metered / cap rules stay blocked (they show why) instead
-                // of silently downloading over cellular.
                 if (!targetTaskId.isNullOrBlank()) {
                     if (targetTaskId.startsWith("torrent:")) {
                         TorrentEngineManager.resumeTorrent(targetTaskId.removePrefix("torrent:"))
@@ -475,9 +448,6 @@ class DownloadForegroundService : Service() {
                 )
             }
             ACTION_CANCEL -> {
-                // Never delete from here. Cancel from the notification now goes through a confirmation
-                // dialog in the app (ACTION_CONFIRM_CANCEL). This branch only remains so a stale
-                // pending intent from an older notification degrades to a harmless pause.
                 if (!targetTaskId.isNullOrBlank()) {
                     if (targetTaskId.startsWith("torrent:")) {
                         TorrentEngineManager.pauseTorrent(targetTaskId.removePrefix("torrent:"))
@@ -490,9 +460,6 @@ class DownloadForegroundService : Service() {
                 }
             }
             ACTION_SLEEP_STOP -> {
-                // The Night Scheduler only pauses HTTP tasks. If torrents are still running they need
-                // the foreground service, wake lock and notification, so hand control back to the
-                // normal lifecycle evaluation instead of tearing everything down.
                 if (TorrentEngineManager.hasAnyActiveTorrents() ||
                     DownloadManagerCore.activeDownloads.value.any {
                         it.status == DownloadStatus.DOWNLOADING ||
@@ -558,7 +525,6 @@ class DownloadForegroundService : Service() {
                         lastNotificationUpdateMs = System.currentTimeMillis()
                         promoteToForeground(notification)
                     } else {
-                        // Satisfy startForeground() contract immediately before stopping if idle
                         promoteToForeground(buildSyncPlaceholderNotification())
                     }
                 }
@@ -614,7 +580,6 @@ class DownloadForegroundService : Service() {
                         it.status == DownloadStatus.QUEUED ||
                         it.status == DownloadStatus.MERGING
                 }
-                // Seeding alone does not justify holding the CPU / Wi-Fi locks
                 val stillActiveTorrent = TorrentEngineManager.torrents.value.any {
                     it.status.isActiveTransfer && it.status != TorrentStatusState.SEEDING
                 }
@@ -670,8 +635,6 @@ class DownloadForegroundService : Service() {
                 }
                 pendingTrailingUpdateJob?.cancel()
                 standbyStartedMs = 0L
-                // Seeding-only sessions are low-intensity: keep the service (so the engine is protected)
-                // but do not pin the CPU or force the high-performance Wi-Fi lock.
                 val needsHeavyLocks = activeTasks.isNotEmpty() ||
                     activeTorrents.any { it.status != TorrentStatusState.SEEDING }
                 if (needsHeavyLocks) {
@@ -701,10 +664,6 @@ class DownloadForegroundService : Service() {
                 stopWakeLockWatchdog()
                 releaseHardwareLocks()
 
-                // Transfers that paused themselves (lost connection, waiting for Wi-Fi, data cap...) will
-                // be resumed automatically. Android 12+ will not let us start a foreground service from the
-                // background at that point, so stay in the foreground in a light standby (no locks) for a
-                // bounded time. Deliberately user-paused transfers still let the service stop.
                 val waitingForAutoResume = DownloadManagerCore.hasAutoResumePending() ||
                     TorrentEngineManager.hasAutoResumePending()
                 val nowMs = System.currentTimeMillis()
@@ -723,7 +682,7 @@ class DownloadForegroundService : Service() {
                     }
                     if (nowMs - standbyStartedMs < STANDBY_MAX_MS) {
                         val standbyNotice = if (pausedTasks.size + pausedTorrents.size > 1) {
-                            "Waiting to resume automatically"
+                            tr("Waiting to resume automatically")
                         } else {
                             null
                         }
@@ -791,8 +750,6 @@ class DownloadForegroundService : Service() {
                 isForeground = true
                 ForegroundServiceLauncher.clearActionNeededNotification(applicationContext)
             }.onFailure {
-                // Android refused to promote us (background restriction / FGS type rules). Do not hide it:
-                // show a notification the user can tap to continue from an exempt context.
                 android.util.Log.w("GetterService", "startForeground refused", it)
                 isForeground = false
                 ForegroundServiceLauncher.postActionNeededNotification(applicationContext)
@@ -834,7 +791,7 @@ class DownloadForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("Getter")
-            .setContentText("Checking download queue…")
+            .setContentText(tr("Checking download queue…"))
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
@@ -872,12 +829,12 @@ class DownloadForegroundService : Service() {
             !isPausedState && totalActiveCount > 1 -> {
                 when {
                     activeTasks.isNotEmpty() && activeTorrents.isNotEmpty() ->
-                        "${activeTasks.size} downloads · ${activeTorrents.size} torrents"
-                    activeTorrents.size > 1 -> "Active torrents (${activeTorrents.size})"
-                    else -> "Downloading ${activeTasks.size} files"
+                        tr("{0} downloads · {1} torrents", activeTasks.size, activeTorrents.size)
+                    activeTorrents.size > 1 -> tr("Active torrents ({0})", activeTorrents.size)
+                    else -> tr("Downloading {0} files", activeTasks.size)
                 }
             }
-            isPausedState && totalPausedCount > 1 -> "$totalPausedCount transfers paused"
+            isPausedState && totalPausedCount > 1 -> tr("{0} transfers paused", totalPausedCount)
             primaryTask != null -> primaryTask.title
             primaryTorrent != null -> primaryTorrent.name
             else -> "Getter"
@@ -923,19 +880,19 @@ class DownloadForegroundService : Service() {
                 val reasonPrefix = when {
                     pausedNotice != null -> pausedNotice
                     primaryNotice != null && totalPausedCount == 1 -> primaryNotice
-                    else -> "Paused"
+                    else -> tr("Paused")
                 }
                 if (totalBytesSum > 0L) "$reasonPrefix · $overallProgress%" else reasonPrefix
             }
             primaryTask?.status == DownloadStatus.MERGING -> {
-                primaryNotice ?: "Finalizing file…"
+                primaryNotice ?: tr("Finalizing file…")
             }
             activeTasks.isEmpty() && primaryTorrent?.status == TorrentStatusState.SEEDING -> {
                 val upStr = formatSpeed(combinedUploadSpeed)
-                "Seeding · ↑ $upStr · ${primaryTorrent.connectedPeers} peers"
+                tr("Seeding · ↑ {0} · {1} peers", upStr, primaryTorrent.connectedPeers)
             }
             activeTasks.isEmpty() && primaryTorrent?.status == TorrentStatusState.FETCHING_METADATA -> {
-                "Fetching torrent metadata…"
+                tr("Fetching torrent metadata…")
             }
             primaryNotice != null && combinedDownloadSpeed <= 0L && combinedUploadSpeed <= 0L -> {
                 primaryNotice
@@ -974,8 +931,6 @@ class DownloadForegroundService : Service() {
         }
         val pausePendingIntent = buildServiceActionPendingIntent(ACTION_PAUSE, singleTargetId, 201)
         val resumePendingIntent = buildServiceActionPendingIntent(ACTION_RESUME, singleTargetId, 202)
-        // Exactly the HTTP downloads this notification represents; the confirmation dialog lists and
-        // deletes only these (never paused tasks hiding behind an "active" notification, or vice versa).
         val cancelTargetIds = (if (!isPausedState && activeTasks.isNotEmpty()) activeTasks else pausedTasks)
             .map { it.id }
         val cancelPendingIntent = buildServiceActionPendingIntent(
@@ -1018,7 +973,7 @@ class DownloadForegroundService : Service() {
             }
             activeTorrents.forEach { t ->
                 val spdPart = when {
-                    t.status == TorrentStatusState.SEEDING -> "Seeding ↑ ${formatSpeed(t.uploadSpeedBps)}"
+                    t.status == TorrentStatusState.SEEDING -> tr("Seeding ↑ {0}", formatSpeed(t.uploadSpeedBps))
                     t.downloadSpeedBps > 0L -> "${t.progressPercent}% · ↓ ${formatSpeed(t.downloadSpeedBps)}"
                     else -> "${t.progressPercent}% · ${t.status.displayName}"
                 }
@@ -1026,18 +981,18 @@ class DownloadForegroundService : Service() {
             }
             lines.take(4).forEach { inbox.addLine(it) }
             if (lines.size > 4) {
-                inbox.setSummaryText("+${lines.size - 4} more active")
+                inbox.setSummaryText(tr("+{0} more active", lines.size - 4))
             }
             builder.setStyle(inbox)
         }
 
         if (isPausedState) {
-            builder.addAction(android.R.drawable.ic_media_play, "Resume", resumePendingIntent)
+            builder.addAction(android.R.drawable.ic_media_play, tr("Resume"), resumePendingIntent)
         } else {
-            builder.addAction(android.R.drawable.ic_media_pause, "Pause", pausePendingIntent)
+            builder.addAction(android.R.drawable.ic_media_pause, tr("Pause"), pausePendingIntent)
         }
         if (activeTasks.isNotEmpty() || pausedTasks.isNotEmpty()) {
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPendingIntent)
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, tr("Cancel"), cancelPendingIntent)
         }
 
         val fingerprint = "$isPausedState|$standby|$titleText|$contentText|$subText|$overallProgress|$indeterminate|$totalActiveCount|$totalPausedCount|${cancelTargetIds.hashCode()}"
@@ -1065,8 +1020,6 @@ class DownloadForegroundService : Service() {
             }
         }
         if (action == ACTION_CANCEL) {
-            // Cancel deletes downloads and their files, so it must never run straight from a
-            // notification tap (it sits right next to Pause/Resume). Open the app and ask first.
             val confirmIntent = Intent(this, MainActivity::class.java).apply {
                 this.action = ACTION_CONFIRM_CANCEL
                 this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -1077,8 +1030,6 @@ class DownloadForegroundService : Service() {
             }
             return PendingIntent.getActivity(this, requestCode, confirmIntent, flags)
         }
-        // Route Pause via BroadcastReceiver so detached paused notifications still work reliably
-        // on Android 8+ even after the service has stopped.
         val broadcastIntent = Intent(this, SchedulerReceiver::class.java).apply {
             this.action = action
             if (!taskId.isNullOrBlank()) {

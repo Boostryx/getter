@@ -3,13 +3,9 @@ package com.getter.media
 import org.json.JSONObject
 import java.util.Locale
 
-/** How a media task is downloaded (stored in the task's `downloadMode` column). */
 object MediaDownloadMode {
-    /** HLS stream: our own parallel segment engine (AES-128, byte ranges, fMP4, disguised segments), then FFmpeg */
     const val HLS = "MEDIA_HLS"
-    /** One or two plain HTTP streams (separate video + audio), fetched in parallel ranges, then FFmpeg */
     const val HTTP = "MEDIA_HTTP"
-    /** Anything else (DASH, segmented protocols): yt-dlp downloads it, with FFmpeg merging */
     const val YTDLP = "MEDIA_YTDLP"
 
     fun isMedia(mode: String?): Boolean = mode == HLS || mode == HTTP || mode == YTDLP
@@ -17,13 +13,11 @@ object MediaDownloadMode {
 
 enum class StreamKind { HLS, DASH, PROGRESSIVE }
 
-/** A media request seen while a page loads (network or page script). */
 data class SniffedMedia(
     val url: String,
     val kind: StreamKind,
     val pageUrl: String,
     val pageTitle: String,
-    /** Request headers the page's player used (Referer, Origin, custom auth headers) */
     val headers: Map<String, String>,
     val mimeType: String?,
     val detectedAt: Long = System.currentTimeMillis(),
@@ -32,10 +26,8 @@ data class SniffedMedia(
     val key: String get() = MediaSniffer.dedupeKey(url)
 }
 
-/** One downloadable choice in the format list. */
 data class MediaFormat(
     val id: String,
-    /** Video (or audio-only) stream URL; for yt-dlp-only formats the page / manifest URL */
     val url: String,
     val audioUrl: String? = null,
     val mode: String?,
@@ -49,7 +41,6 @@ data class MediaFormat(
     val sizeBytes: Long = -1L,
     val sizeIsEstimate: Boolean = true,
     val isAudioOnly: Boolean = false,
-    /** yt-dlp format selector for re-extraction and for yt-dlp downloads ("137+140") */
     val ytdlpSelector: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val note: String? = null,
@@ -99,7 +90,6 @@ data class MediaFormat(
     }
 }
 
-/** A video found on a page, with its formats. */
 data class MediaItem(
     val title: String,
     val pageUrl: String,
@@ -113,10 +103,6 @@ data class MediaItem(
     val audioFormats: List<MediaFormat> get() = formats.filter { it.isAudioOnly }
 }
 
-/**
- * What a media task was made from, kept in its `extractorSourceUrl` column, so an expired stream link
- * can be found again on the page in the same quality.
- */
 data class MediaSourceRef(
     val pageUrl: String,
     val selector: String?,
@@ -152,7 +138,6 @@ data class MediaSourceRef(
     }
 }
 
-/** Everything needed to queue a media download. */
 data class MediaDownloadRequest(
     val title: String,
     val format: MediaFormat,
@@ -160,6 +145,5 @@ data class MediaDownloadRequest(
     val cookies: String?,
     val userAgent: String?,
     val refererUrl: String?,
-    /** Final container / extension: mp4, mkv, m4a, mp3, … */
     val container: String
 )

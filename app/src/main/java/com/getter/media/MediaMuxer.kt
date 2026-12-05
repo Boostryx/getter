@@ -6,15 +6,6 @@ import java.io.File
 import java.io.IOException
 import java.util.Locale
 
-/**
- * Turns downloaded stream data into a normal video / audio file with FFmpeg, without re-encoding when
- * possible. Every step has fallbacks, because streams in the wild are often slightly broken:
- *  1. stream copy with the AAC fix-up HLS audio needs in MP4 (ADTS -> MP4 headers);
- *  2. stream copy without it (audio that isn't AAC);
- *  3. video copied, audio re-encoded to AAC (audio codecs MP4 can't hold);
- *  4. MKV instead of MP4 (holds almost any codec);
- * and finally, for a single stream, the joined stream file itself (plays in VLC and most players).
- */
 object MediaMuxer {
     private const val TAG = "GetterMedia"
 
@@ -38,10 +29,6 @@ object MediaMuxer {
         "-fflags", "+genpts+discardcorrupt"
     )
 
-    /**
-     * Writes [output] from [video] (a stream with video, maybe audio) and/or [audio].
-     * Returns the file actually written (its extension can differ after a fallback).
-     */
     suspend fun mux(context: Context, video: File?, audio: File?, output: File): File {
         require(video != null || audio != null)
         val ext = output.extension.lowercase(Locale.ROOT)
@@ -58,7 +45,6 @@ object MediaMuxer {
             if (audio != null) { add("-i"); add(audio.absolutePath) }
             add("-map"); add("0:v:0")
             if (audio != null) { add("-map"); add("1:a:0") } else { add("-map"); add("0:a?") }
-            // No data / timed-metadata / subtitle streams: MP4 can't hold the ones HLS carries
             add("-dn"); add("-sn")
         }
         val mp4Flags = listOf("-movflags", "+faststart", "-strict", "experimental", "-avoid_negative_ts", "make_zero")
@@ -89,7 +75,6 @@ object MediaMuxer {
             lastError = log
         }
         if (audio == null) {
-            // Deliver the joined stream as it is: it plays in VLC and most players
             val rawExt = if (sniffIsMp4(video)) "mp4" else "ts"
             val raw = uniqueTarget(File(output.parentFile, output.nameWithoutExtension + "." + rawExt))
             moveFile(video, raw)
@@ -121,13 +106,11 @@ object MediaMuxer {
             tmp.delete()
             Log.w(TAG, "audio attempt failed ($code): ${log.takeLast(300)}")
         }
-        // Keep the audio as downloaded, under a matching extension
         val fallback = uniqueTarget(File(output.parentFile, output.nameWithoutExtension + "." + guessAudioExt(input)))
         moveFile(input, fallback)
         return fallback
     }
 
-    /** Converts a finished audio file (for "MP3" downloads). Returns the converted file, or the input on failure. */
     suspend fun convertAudio(context: Context, input: File, targetExt: String): File {
         if (input.extension.equals(targetExt, true)) return input
         val out = uniqueTarget(File(input.parentFile, input.nameWithoutExtension + "." + targetExt))
@@ -159,13 +142,11 @@ object MediaMuxer {
         return n >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) in setOf("ftyp", "styp", "moof", "sidx")
     }
 
-    /** A hidden work file next to [output]; a short fixed-length name, so long titles never exceed the name limit. */
     private fun tempFor(output: File, ext: String): File {
         val tag = Integer.toHexString(output.absolutePath.hashCode())
         return File(output.parentFile, ".getter-mux-$tag.$ext").also { it.delete() }
     }
 
-    /** Moves the finished file into place; an existing file of the same name is kept (the new one gets a number). */
     private fun publish(tmp: File, target: File): File {
         val dest = uniqueTarget(target)
         moveFile(tmp, dest)

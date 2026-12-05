@@ -4,8 +4,9 @@ import com.getter.core.MdmFileUtils
 import com.getter.core.TransferPriority
 import java.io.File
 import java.util.Locale
+import com.getter.core.tr
 
-enum class TorrentStatusState(val displayName: String) {
+enum class TorrentStatusState(private val displayNameSource: String) {
     FETCHING_METADATA("Fetching Metadata"),
     CHECKING("Checking Files"),
     DOWNLOADING("Downloading"),
@@ -13,6 +14,8 @@ enum class TorrentStatusState(val displayName: String) {
     COMPLETED("Completed"),
     PAUSED("Paused"),
     ERROR("Error");
+
+    val displayName: String get() = tr(displayNameSource)
 
     val isActiveTransfer: Boolean
         get() = this == FETCHING_METADATA || this == CHECKING || this == DOWNLOADING || this == SEEDING
@@ -25,14 +28,17 @@ enum class TorrentStatusState(val displayName: String) {
 }
 
 enum class TorrentFilePriority(
-    val displayName: String,
-    val shortLabel: String,
+    private val displayNameSource: String,
+    private val shortLabelSource: String,
     val levelCode: Int
 ) {
     HIGH("High Priority", "High", 7),
     NORMAL("Normal", "Normal", 4),
     LOW("Low Priority", "Low", 1),
     SKIP("Don't Download", "Skip", 0);
+
+    val displayName: String get() = tr(displayNameSource)
+    val shortLabel: String get() = tr(shortLabelSource)
 
     val isWanted: Boolean
         get() = this != SKIP
@@ -49,7 +55,7 @@ enum class TorrentFilePriority(
     }
 }
 
-enum class TorrentSortOption(val displayName: String, val defaultAscending: Boolean) {
+enum class TorrentSortOption(private val displayNameSource: String, val defaultAscending: Boolean) {
     DATE_ADDED("Date Added", false),
     NAME("Name", true),
     SIZE("Size", false),
@@ -60,6 +66,8 @@ enum class TorrentSortOption(val displayName: String, val defaultAscending: Bool
     SHARE_RATIO("Share Ratio", false),
     PRIORITY("Priority", false);
 
+    val displayName: String get() = tr(displayNameSource)
+
     companion object {
         fun fromName(raw: String?): TorrentSortOption {
             return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DATE_ADDED
@@ -67,11 +75,13 @@ enum class TorrentSortOption(val displayName: String, val defaultAscending: Bool
     }
 }
 
-enum class TorrentTrackerStatus(val displayName: String) {
+enum class TorrentTrackerStatus(private val displayNameSource: String) {
     WORKING("Working"),
     UPDATING("Updating"),
     ERROR("Error"),
-    IDLE("Idle")
+    IDLE("Idle");
+
+    val displayName: String get() = tr(displayNameSource)
 }
 
 data class TorrentTrackerInfo(
@@ -120,8 +130,6 @@ data class TorrentFileItem(
         get() {
             if (!isMediaFile || !selected || fullPath.isBlank()) return false
             if (progressPercent >= 100) return true
-            // With our piece-aware local HTTP streaming bridge, sequential media can start streaming
-            // once the file is created or at least initial bytes/pieces are buffered.
             val minHeadBytes = minOf(512_000L, (sizeBytes / 40L).coerceAtLeast(64_000L))
             return downloadedBytes >= minHeadBytes
         }
@@ -131,7 +139,7 @@ data class TorrentPieceMap(
     val totalPieces: Int,
     val completedPieces: Int,
     val pieceLengthBytes: Int,
-    val buckets: List<Float>, // 0f..1f completion ratio per visual bucket (max 160 buckets)
+    val buckets: List<Float>,
     val sequentialHeadBucket: Int = -1
 ) {
     val completionRatio: Float
@@ -214,9 +222,7 @@ data class TorrentTask(
     val maxDownloadKbps: Int = 0,
     val maxUploadKbps: Int = 0,
     val exportedToPublic: Boolean = false,
-    /** "Start later" time (epoch ms) when set; null otherwise */
     val scheduledStartTime: Long? = null,
-    /** Bandwidth share while several torrents download at once */
     val priority: TransferPriority = TransferPriority.NORMAL
 ) {
     val effectiveTotalBytes: Long
@@ -324,7 +330,6 @@ object TorrentFileHelper {
                 else -> null
             }
         }
-        // Support BitTorrent v2 multihash (urn:btmh:1220<64-hex-sha256>)
         val btmhRegex = Regex("""(?:^|[?&])xt=urn:btmh:1220([a-fA-F0-9]{64})""", RegexOption.IGNORE_CASE)
         return btmhRegex.find(magnetUri)?.groupValues?.getOrNull(1)?.trim()?.lowercase(Locale.ROOT)
     }

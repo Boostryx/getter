@@ -32,16 +32,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Makes the browser tab use the DNS chosen in Settings.
- *
- * WebView looks host names up with the device's DNS and has no setting for another resolver. What it does
- * allow is a proxy, so while a DNS other than "System Default" is chosen, the browser is pointed at this
- * small proxy on 127.0.0.1. It looks each host up through [DnsOverHttpsResolver] (the same lookups downloads
- * use) and connects straight to the answer. HTTPS stays end-to-end encrypted: the proxy only opens a tunnel
- * (CONNECT) and never sees the page. Local addresses (localhost, 127.0.0.1, the app's own stream servers)
- * skip the proxy, as WebView always does for them.
- */
 object BrowserDnsProxy {
     private const val TAG = "BrowserDnsProxy"
     private const val MAX_HEADER_BYTES = 64 * 1024
@@ -53,7 +43,6 @@ object BrowserDnsProxy {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val threadIds = AtomicInteger()
 
-    // Tunnels are long-lived and blocking, so they get their own threads instead of a shared dispatcher
     private val workers: ExecutorService = ThreadPoolExecutor(
         0, 256, 30L, TimeUnit.SECONDS, SynchronousQueue()
     ) { r -> Thread(r, "browser-dns-${threadIds.incrementAndGet()}").apply { isDaemon = true } }
@@ -61,10 +50,8 @@ object BrowserDnsProxy {
     @Volatile
     private var server: ServerSocket? = null
 
-    // Whether the browser is pointed at the proxy; checked so the default setting never loads WebView early
     private var overrideSet = false
 
-    /** Follows the DNS setting for the rest of the process. Safe to call more than once. */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
@@ -123,7 +110,6 @@ object BrowserDnsProxy {
             try {
                 workers.execute { handle(client) }
             } catch (_: Exception) {
-                // Too many open tunnels: refuse this one, the browser retries
                 closeQuietly(client)
             }
         }
@@ -149,8 +135,6 @@ object BrowserDnsProxy {
                     flush()
                 }
             } else {
-                // Plain http://: the request line carries the full address. Send it on in the usual form and
-                // close afterwards, since the browser may reuse a proxy connection for a different site.
                 val target = requestLine[1]
                 if (!target.startsWith("http://", ignoreCase = true)) return reply(client, "400 Bad Request")
                 val afterScheme = target.substring(7)
@@ -183,14 +167,12 @@ object BrowserDnsProxy {
             pump(up.getInputStream(), client.getOutputStream(), client)
             runCatching { pumpUp.get(60, TimeUnit.SECONDS) }
         } catch (_: Exception) {
-            // The page or the site hung up; nothing to report
         } finally {
             closeQuietly(upstream)
             closeQuietly(client)
         }
     }
 
-    /** Copies [input] to [output] until either side ends, then half-closes [outSocket] so the other end sees it. */
     private fun pump(input: InputStream, output: OutputStream, outSocket: Socket) {
         val buf = ByteArray(BUFFER_SIZE)
         try {
@@ -202,7 +184,6 @@ object BrowserDnsProxy {
             }
             runCatching { outSocket.shutdownOutput() }
         } catch (_: IOException) {
-            // One side closed or the network dropped: closing both ends lets the browser retry
             closeQuietly(outSocket)
         }
     }
@@ -210,7 +191,7 @@ object BrowserDnsProxy {
     private fun connect(host: String, port: Int): Socket? {
         val addresses = runCatching { DnsOverHttpsResolver.resolveHost(host).toList() }.getOrNull().orEmpty()
         for (address in addresses.take(4)) {
-            if (address.isAnyLocalAddress) continue // 0.0.0.0: the DNS blocked this site (ad blocking DNS)
+            if (address.isAnyLocalAddress) continue
             val socket = Socket()
             try {
                 socket.tcpNoDelay = true
@@ -241,7 +222,6 @@ object BrowserDnsProxy {
         return null
     }
 
-    /** "host:port", "[v6]:port" or a bare host. */
     private fun splitHostPort(authority: String, defaultPort: Int): Pair<String, Int>? {
         if (authority.isBlank()) return null
         if (authority.startsWith('[')) {

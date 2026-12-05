@@ -6,7 +6,6 @@ import android.net.Uri
 import android.widget.Toast
 import com.getter.BuildConfig
 
-/** Opens the optional Gumroad support page. Donating is voluntary and unlocks nothing: every feature is free. */
 object SupporterManager {
 
     fun hasGumroadUrlConfigured(): Boolean = BuildConfig.GUMROAD_DONATE_URL.isNotBlank()
@@ -16,7 +15,7 @@ object SupporterManager {
         if (url.isEmpty()) {
             Toast.makeText(
                 context,
-                "Gumroad support link is not configured in this build yet",
+                tr("Gumroad support link is not configured in this build yet"),
                 Toast.LENGTH_SHORT
             ).show()
             return false
@@ -28,7 +27,7 @@ object SupporterManager {
             context.startActivity(intent)
             true
         }.getOrElse {
-            Toast.makeText(context, "Unable to open Gumroad page", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Unable to open Gumroad page"), Toast.LENGTH_SHORT).show()
             false
         }
     }

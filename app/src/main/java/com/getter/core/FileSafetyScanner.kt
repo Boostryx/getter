@@ -27,11 +27,13 @@ import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.zip.ZipFile
 
-enum class SafetyVerdict(val displayName: String) {
+enum class SafetyVerdict(private val displayNameSource: String) {
     SCANNING("Scanning…"),
     SAFE("Safe"),
     CAUTION("Caution"),
     DANGEROUS("Harmful");
+
+    val displayName: String get() = tr(displayNameSource)
 
     companion object {
         fun fromName(raw: String?): SafetyVerdict {
@@ -40,10 +42,12 @@ enum class SafetyVerdict(val displayName: String) {
     }
 }
 
-enum class FindingSeverity(val label: String) {
+enum class FindingSeverity(private val labelSource: String) {
     INFO("Info"),
     WARNING("Caution"),
     HIGH("High Risk");
+
+    val label: String get() = tr(labelSource)
 
     companion object {
         fun fromName(raw: String?): FindingSeverity {
@@ -71,27 +75,15 @@ data class FileScanReport(
     val scannedAtMs: Long = System.currentTimeMillis()
 )
 
-/**
- * 100% Free, Native, Offline & Lightweight File Safety Scanner for Getter.
- *
- * Designed for zero battery/RAM bloat:
- * - Bounded I/O: reads at most 64 KB head + 16 KB tail per file (< 5–20 ms even for 4 GB videos/ISOs).
- * - Uses Android's native PackageManager to inspect APK permissions offline.
- * - Uses ZipFile central-directory inspection (no decompression) to catch Zip Bombs, Zip Slip,
- *   hidden executables/scripts, and Office macros.
- * - Detects Unicode RTLO filename spoofing, deceptive double extensions, magic-byte mismatches
- *   (disguised PE/EXE, ELF, DEX, APK, shell scripts), PDF active exploit tags,
- *   and high-risk script patterns.
- */
 object FileSafetyScanner {
     private const val TAG = "FileSafetyScanner"
     private const val PREFS_NAME = "getter_safety_scanner_v1"
     private const val KEY_REPORTS_JSON = "cached_scan_reports_v1"
     private const val MAX_CACHED_REPORTS = 200
-    private const val HEAD_READ_BYTES = 65_536 // 64 KB
-    private const val TAIL_READ_BYTES = 16_384 // 16 KB
+    private const val HEAD_READ_BYTES = 65_536
+    private const val TAIL_READ_BYTES = 16_384
     private const val MAX_ZIP_ENTRIES_INSPECTED = 25_000
-    private const val MAX_PDF_SCAN_BYTES = 2 * 1024 * 1024 // 2 MB chunked active-tag inspection
+    private const val MAX_PDF_SCAN_BYTES = 2 * 1024 * 1024
     private const val MAX_TORRENT_FILES_INSPECTED = 300
     private const val MAX_FINDINGS_PER_REPORT = 25
     private val PDF_JS_REGEX = Regex("""/JS(?:\s|[\(<]|$)""")
@@ -214,9 +206,6 @@ object FileSafetyScanner {
         }
     }
 
-    /**
-     * Scans a completed regular download asynchronously in the background.
-     */
     fun scanDownloadAsync(
         context: Context,
         taskId: String,
@@ -242,9 +231,6 @@ object FileSafetyScanner {
         }
     }
 
-    /**
-     * Scans a completed (or partially downloaded) torrent directory/files asynchronously.
-     */
     fun scanTorrentAsync(
         context: Context,
         infoHash: String,
@@ -269,9 +255,6 @@ object FileSafetyScanner {
         }
     }
 
-    /**
-     * Suspend helper for on-demand scanning from UI.
-     */
     suspend fun scanFileNow(
         context: Context,
         key: String,
@@ -429,7 +412,6 @@ object FileSafetyScanner {
                 )
             }
 
-            // Prioritize riskier file types first so large multi-file torrents always check executables/APKs/archives first
             val prioritized = candidateFiles
                 .sortedByDescending { fileRiskPriority(it) }
                 .take(MAX_TORRENT_FILES_INSPECTED)
@@ -537,7 +519,6 @@ object FileSafetyScanner {
         val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
         val fileLength = file.length()
 
-        // 1. Unicode Bidirectional / RTLO Filename Spoofing Check
         if (containsBidiOverride(fileName)) {
             outFindings.add(
                 SafetyFinding(
@@ -549,7 +530,6 @@ object FileSafetyScanner {
             )
         }
 
-        // 2. Deceptive Double-Extension Check (e.g. movie.mp4.exe, invoice.pdf.apk)
         val doubleExtIssue = detectDeceptiveDoubleExtension(lowerName)
         if (doubleExtIssue != null) {
             outFindings.add(
@@ -562,13 +542,10 @@ object FileSafetyScanner {
             )
         }
 
-        // 3. Bounded Header (64 KB) + Trailer (16 KB) Read
         val (headBytes, tailBytes) = readHeadAndTailBytes(file, fileLength)
         if (headBytes.isEmpty()) return
         val headAscii = String(headBytes, Charsets.ISO_8859_1)
 
-
-        // 5. Magic-Byte Signature Detection & Extension Spoofing Check
         val detectedMagic = detectMagicType(headBytes)
         if (detectedMagic != null) {
             val isDisguisedExec = ext in HARMLESS_MEDIA_OR_DOC_EXTENSIONS &&
@@ -589,7 +566,6 @@ object FileSafetyScanner {
             }
         }
 
-        // 6. Direct Executable / Script Extension Advisory
         if (ext in HIGH_RISK_EXEC_EXTENSIONS && doubleExtIssue == null) {
             outFindings.add(
                 SafetyFinding(
@@ -601,7 +577,6 @@ object FileSafetyScanner {
             )
         }
 
-        // 7. ZIP / APK / Office Archive Inspection (Central Directory — Fast & Zero Decompression)
         val isZipHeader = detectedMagic == MagicKind.ZIP_ARCHIVE
         val isApkByExt = ext == "apk" || mimeType?.contains("android.package-archive", ignoreCase = true) == true
         if (isZipHeader || isApkByExt || ext in ZIP_LIKE_EXTENSIONS) {
@@ -627,13 +602,11 @@ object FileSafetyScanner {
             }
         }
 
-        // 8. PDF Active-Content Heuristic (Bounded Chunked Inspection)
         if (ext == "pdf" || detectedMagic == MagicKind.PDF_DOCUMENT) {
             val tailAscii = if (tailBytes.isNotEmpty()) String(tailBytes, Charsets.ISO_8859_1) else ""
             inspectPdfHeuristics(file, headAscii, tailAscii, fileName, outFindings)
         }
 
-        // 9. Script / HTML Payload & Obfuscation Heuristics
         if (ext in SCRIPT_OR_TEXT_EXTENSIONS || detectedMagic == MagicKind.SHEBANG_SCRIPT) {
             inspectScriptHeuristics(headAscii, fileName, outFindings)
         }
@@ -670,14 +643,12 @@ object FileSafetyScanner {
                     if (lowerEntry == "androidmanifest.xml") hasAndroidManifest = true
                     if (lowerEntry == "classes.dex") hasClassesDex = true
 
-                    // Zip Slip / Path Traversal check
                     if (!zipSlipDetected && (entryName.startsWith("/") || entryName.startsWith("\\") ||
                             entryName.split('/', '\\').any { it == ".." })
                     ) {
                         zipSlipDetected = true
                     }
 
-                    // Zip Bomb / Decompression Ratio check
                     val uncomp = entry.size
                     val comp = entry.compressedSize
                     if (uncomp > 0L) totalUncompressed += uncomp
@@ -686,12 +657,10 @@ object FileSafetyScanner {
                         zipBombDetected = true
                     }
 
-                    // Office VBA Macro check
                     if (ext in OFFICE_ARCHIVE_EXTENSIONS && lowerEntry.endsWith("vbaproject.bin")) {
                         hasOfficeMacros = true
                     }
 
-                    // Hidden executables inside non-APK archives
                     if (!isApkByExt && !hasAndroidManifest && !entry.isDirectory) {
                         val baseEntry = lowerEntry.substringAfterLast('/')
                         val entryExt = baseEntry.substringAfterLast('.', "")
@@ -815,7 +784,6 @@ object FileSafetyScanner {
         val hasOverlay = "android.permission.SYSTEM_ALERT_WINDOW" in requested
         val hasInstallPackages = "android.permission.REQUEST_INSTALL_PACKAGES" in requested
 
-        // Sensitive Android high-risk permission combinations
         if ((hasAccessibility && (hasOverlay || hasSms || hasInstallPackages)) ||
             (hasDeviceAdmin && (hasSms || hasInstallPackages)) ||
             (hasSms && hasOverlay && hasInstallPackages)
@@ -870,7 +838,6 @@ object FileSafetyScanner {
         scanSlice(headAscii)
         scanSlice(tailAscii)
 
-        // Scan additional middle slices in bounded chunks so payloads between head & tail cannot hide
         val fileLen = file.length()
         if (fileLen > (HEAD_READ_BYTES + TAIL_READ_BYTES) && (!hasLaunch || !hasJs || !hasOpenAction || !hasEmbeddedFile)) {
             runCatching {
@@ -1003,7 +970,6 @@ object FileSafetyScanner {
         val b2 = head[2].toInt() and 0xFF
         val b3 = head[3].toInt() and 0xFF
 
-        // MZ (Windows PE executable) — verify PE header pointer if available to avoid false positives
         if (b0 == 0x4D && b1 == 0x5A) {
             if (head.size >= 64) {
                 val peOffset = (head[60].toInt() and 0xFF) or
@@ -1020,23 +986,18 @@ object FileSafetyScanner {
                 }
             }
         }
-        // \x7FELF
         if (b0 == 0x7F && b1 == 0x45 && b2 == 0x4C && b3 == 0x46) {
             return MagicKind.ELF_BINARY
         }
-        // dex\n
         if (b0 == 0x64 && b1 == 0x65 && b2 == 0x78 && b3 == 0x0A) {
             return MagicKind.DALVIK_DEX
         }
-        // PK\x03\x04
         if (b0 == 0x50 && b1 == 0x4B && b2 == 0x03 && b3 == 0x04) {
             return MagicKind.ZIP_ARCHIVE
         }
-        // %PDF
         if (b0 == 0x25 && b1 == 0x50 && b2 == 0x44 && b3 == 0x46) {
             return MagicKind.PDF_DOCUMENT
         }
-        // #! (shebang script)
         if (b0 == 0x23 && b1 == 0x21 && head.size >= 6) {
             val lineEnd = head.indexOf('\n'.code.toByte()).let { if (it in 3..80) it else minOf(head.size, 64) }
             val shebang = String(head, 0, lineEnd, Charsets.ISO_8859_1)

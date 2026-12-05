@@ -51,27 +51,13 @@ data class DirectStreamSession(
     val extraHeaders: Map<String, String> = emptyMap()
 )
 
-/**
- * Loopback-only (`127.0.0.1`) HTTP/1.1 streaming bridge for direct HTTP downloads that are still in progress.
- *
- * - **Direct progressive downloads (`PROGRESSIVE`):** Serves `HEAD` + full/byte-range `GET` (`206 Partial Content`)
- *   by reading already-downloaded segments directly from `.part` on disk and transparently proxying any
- *   not-yet-downloaded gaps or seeks upstream via `NetworkConnectionFactory`.
- *
- * Bytes proxied upstream are real network traffic: they are counted toward the mobile-data caps, obey the
- * Wi-Fi-only / metered rules, and are throttled by the same global and per-task speed limits as the downloader.
- */
 object DirectMediaStreamServer {
 
     private const val TAG = "OPDirectStream"
     private const val PREFERRED_PORT = 8081
     private const val CHUNK_SIZE_BYTES = 128 * 1024
-    // Bytes fetched here are *not* written into the download's .part file, so every byte may later be
-    // fetched a second time by the downloader. Keep each proxied window small to bound that overlap.
     private const val UPSTREAM_SLICE_BYTES = 16L * 1024L * 1024L
     private const val DISK_HANDOFF_WAIT_MS = 220L
-    // How long a read may wait for the (re-steered) segment workers before falling back to an upstream fetch.
-    // Covers the scheduler's reaction (≤ ~1.4 s) plus one reconnect on a slow link.
     private const val STEERED_DISK_WAIT_MS = 5_000L
 
     private val lock = Any()
@@ -316,9 +302,7 @@ object DirectMediaStreamServer {
                     else -> writeSimpleResponse(output, 404, "Not Found")
                 }
             } catch (_: SocketException) {
-                // Normal when player seeks or closes playback
             } catch (_: java.io.IOException) {
-                // Normal on early abort
             } catch (t: Throwable) {
                 Log.w(TAG, "Direct stream client error", t)
             } finally {
@@ -376,7 +360,6 @@ object DirectMediaStreamServer {
                 output.flush()
                 return
             }
-            // Unknown length upstream stream fallback
             streamUpstreamSequential(client, output, session, trackUrl, mime, startOffset = 0L, endOffset = Long.MAX_VALUE)
             return
         }
@@ -434,7 +417,6 @@ object DirectMediaStreamServer {
                 DownloadManagerCore.reportStreamPlayhead(activeSession.taskId, trackType, currentPos)
             }
 
-            // Refresh written segment snapshot dynamically so newly downloaded segments serve from disk too
             var diskRanges = DownloadManagerCore.getWrittenRangesSnapshot(
                 taskId = activeSession.taskId,
                 trackType = trackType,
@@ -443,16 +425,12 @@ object DirectMediaStreamServer {
             var matchingDiskRange = diskRanges.firstOrNull { currentPos in it }
             val diskWaitMs = when {
                 matchingDiskRange != null -> 0L
-                // The downloader is running and moves its workers to whatever we read next (reported as the
-                // playhead above): wait for those bytes to land on disk rather than fetch them twice.
                 DownloadManagerCore.canSteerSegmentsToPlayhead(activeSession.taskId) -> STEERED_DISK_WAIT_MS
-                // A worker is already within 512 KB of currentPos
                 DownloadManagerCore.isOffsetNearActiveWriteFrontier(activeSession.taskId, trackType, currentPos) ->
                     DISK_HANDOFF_WAIT_MS
                 else -> 0L
             }
             if (diskWaitMs > 0L) {
-                // Playback reads from disk instead of opening a competing upstream HTTP socket.
                 val waitDeadline = System.currentTimeMillis() + diskWaitMs
                 while (System.currentTimeMillis() < waitDeadline && running.get() && !client.isClosed) {
                     Thread.sleep(25L)
@@ -463,7 +441,6 @@ object DirectMediaStreamServer {
                     )
                     matchingDiskRange = diskRanges.firstOrNull { currentPos in it }
                     if (matchingDiskRange != null) break
-                    // Download was paused/stopped meanwhile: nobody is coming, fetch upstream now
                     if (diskWaitMs == STEERED_DISK_WAIT_MS &&
                         !DownloadManagerCore.canSteerSegmentsToPlayhead(activeSession.taskId)
                     ) break
@@ -489,7 +466,6 @@ object DirectMediaStreamServer {
 
             if (!activeUrl.startsWith("http", true)) break
 
-            // Not yet written to disk: stream continuously upstream up to the next disk range (or 64 MB window)
             val nextDiskStart = diskRanges.map { it.first }.filter { it > currentPos }.minOrNull()
             val sliceCapEnd = currentPos + UPSTREAM_SLICE_BYTES - 1L
             val fetchEnd = listOfNotNull(rangeEnd, sliceCapEnd, nextDiskStart?.minus(1L)).minOrNull() ?: rangeEnd
@@ -631,7 +607,6 @@ object DirectMediaStreamServer {
             if (!running.get() || client.isClosed) break
             val reqStart = startOffset + totalSent
             if (reqStart > endOffset) break
-            // Honour Wi-Fi-only / metered / daily-cap rules: do not proxy bytes over a blocked network
             if (!DownloadManagerCore.isStreamUpstreamAllowed(activeSess.taskId)) break
 
             val targetConnectUrl = resolvedUpstreamUrls[cacheKey] ?: attemptUrl
@@ -649,7 +624,6 @@ object DirectMediaStreamServer {
                 )
                 val code = conn.responseCode
                 if ((code == 401 || code == 403 || code == 404 || code == 410) && targetConnectUrl != attemptUrl) {
-                    // Cached redirect URL may have expired; fall back to canonical URL immediately
                     resolvedUpstreamUrls.remove(cacheKey)
                     continue
                 }
@@ -694,8 +668,6 @@ object DirectMediaStreamServer {
                         val toRead = min(buffer.size.toLong(), expectedMax - readInConn).toInt()
                         val n = input.read(buffer, 0, toRead)
                         if (n <= 0) break
-                        // Upstream bytes are real network traffic: count them toward mobile data caps and
-                        // apply the speed limits, and stop as soon as a cap is reached.
                         if (!DownloadManagerCore.accountStreamUpstreamBytes(activeSess.taskId, n)) {
                             dataLimitHit = true
                             break

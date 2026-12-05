@@ -100,7 +100,7 @@ object SystemFileIntegration {
         val trimmed = path.trim().trimEnd('/')
         if (trimmed.isNotEmpty()) {
             return when {
-                trimmed == externalRoot || trimmed == "/storage/emulated/0" -> "Internal Storage"
+                trimmed == externalRoot || trimmed == "/storage/emulated/0" -> tr("Internal Storage")
                 trimmed.startsWith("$externalRoot/") -> {
                     trimmed.removePrefix("$externalRoot/").split("/").filter { it.isNotBlank() }.joinToString(" / ")
                 }
@@ -113,7 +113,7 @@ object SystemFileIntegration {
                     if (segments.size > 1) {
                         "SD Card / " + segments.drop(1).joinToString(" / ")
                     } else {
-                        "SD Card"
+                        tr("SD Card")
                     }
                 }
                 else -> trimmed
@@ -128,12 +128,12 @@ object SystemFileIntegration {
                 val rel = docId.substringAfter(":", docId).trim('/')
                 return when {
                     docId.startsWith("primary:", ignoreCase = true) -> {
-                        if (rel.isEmpty()) "Internal Storage" else rel.replace("/", " / ")
+                        if (rel.isEmpty()) tr("Internal Storage") else rel.replace("/", " / ")
                     }
                     docId.startsWith("home:", ignoreCase = true) -> {
-                        if (rel.isEmpty()) "Documents" else "Documents / ${rel.replace("/", " / ")}"
+                        if (rel.isEmpty()) tr("Documents") else "Documents / ${rel.replace("/", " / ")}"
                     }
-                    else -> if (rel.isEmpty()) "Selected Folder" else rel.replace("/", " / ")
+                    else -> if (rel.isEmpty()) tr("Selected Folder") else rel.replace("/", " / ")
                 }
             }
         }
@@ -182,14 +182,6 @@ object SystemFileIntegration {
         }
     }
 
-    /**
-     * Copies [sourceFile] into the public `Download/<subFolder>` collection through MediaStore
-     * (Android 10+), which needs no storage permission and survives uninstall. Used for files that had
-     * to be downloaded into app-private storage because the configured folder was not writable.
-     *
-     * @return the new `content://media/...` Uri, or `null` when unsupported or the copy failed
-     * (in which case the original file is left untouched).
-     */
     fun exportFileToPublicDownloads(
         context: Context,
         sourceFile: File,
@@ -307,18 +299,18 @@ object SystemFileIntegration {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                context.startActivity(Intent.createChooser(viewIntent, "Open ${task.title}").apply {
+                context.startActivity(Intent.createChooser(viewIntent, tr("Open {0}", task.title)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
             }.onFailure {
-                Toast.makeText(context, "No app installed to open this file", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("No app installed to open this file"), Toast.LENGTH_SHORT).show()
             }
             return
         }
 
         val file = File(task.destinationPath)
         if (!file.exists()) {
-            Toast.makeText(context, "File missing: ${file.name}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("File missing: {0}", file.name), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -341,13 +333,13 @@ object SystemFileIntegration {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
-            context.startActivity(Intent.createChooser(viewIntent, "Open ${task.title}").apply {
+            context.startActivity(Intent.createChooser(viewIntent, tr("Open {0}", task.title)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         }.onFailure {
             Toast.makeText(
                 context,
-                "No app installed to open ${file.extension.uppercase()} files",
+                tr("No app installed to open {0} files", file.extension.uppercase()),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -369,7 +361,7 @@ object SystemFileIntegration {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            return Intent.createChooser(viewIntent, "Open $title").apply {
+            return Intent.createChooser(viewIntent, tr("Open {0}", title)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
@@ -391,7 +383,7 @@ object SystemFileIntegration {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            Intent.createChooser(viewIntent, "Open $title").apply {
+            Intent.createChooser(viewIntent, tr("Open {0}", title)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }.getOrNull()
@@ -415,7 +407,7 @@ object SystemFileIntegration {
                 clipData = ClipData.newRawUri(title, contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            return Intent.createChooser(shareIntent, "Share $title").apply {
+            return Intent.createChooser(shareIntent, tr("Share {0}", title)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
@@ -435,7 +427,7 @@ object SystemFileIntegration {
                 clipData = ClipData.newRawUri(title, contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            Intent.createChooser(shareIntent, "Share $title").apply {
+            Intent.createChooser(shareIntent, tr("Share {0}", title)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }.getOrNull()
@@ -445,7 +437,7 @@ object SystemFileIntegration {
         if (!task.destinationPath.startsWith("content://", ignoreCase = true)) {
             val file = File(task.destinationPath)
             if (!file.exists()) {
-                Toast.makeText(context, "File missing: ${file.name}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("File missing: {0}", file.name), Toast.LENGTH_SHORT).show()
                 return
             }
         }
@@ -458,9 +450,9 @@ object SystemFileIntegration {
         )
         if (chooser != null) {
             runCatching { context.startActivity(chooser) }
-                .onFailure { Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, tr("Unable to share file"), Toast.LENGTH_SHORT).show() }
         } else {
-            Toast.makeText(context, "Unable to share file", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Unable to share file"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -537,11 +529,11 @@ object SystemFileIntegration {
                 putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { url })
                 putExtra(Intent.EXTRA_TEXT, url)
             }
-            context.startActivity(Intent.createChooser(shareIntent, "Share Link").apply {
+            context.startActivity(Intent.createChooser(shareIntent, tr("Share Link")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         }.onFailure {
-            Toast.makeText(context, "Unable to share link", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Unable to share link"), Toast.LENGTH_SHORT).show()
         }
     }
 

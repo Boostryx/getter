@@ -59,7 +59,6 @@ data class DownloadTaskEntity(
     val customHeadersJson: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
-    /** Bandwidth priority: 0 = Low, 1 = Normal, 2 = High (see TransferPriority) */
     val priority: Int = 1
 )
 
@@ -118,7 +117,6 @@ data class TorrentTaskEntity(
     val filePrioritiesCsv: String? = null,
     val exportedToPublic: Boolean = false,
     val destinationTreeUri: String? = null,
-    /** Bandwidth priority: 0 = Low, 1 = Normal, 2 = High (see TransferPriority) */
     val priority: Int = 1
 )
 
@@ -315,7 +313,7 @@ interface DownloadDao {
 
     @Query(
         """
-        UPDATE download_tasks 
+        UPDATE download_tasks
         SET title = :title,
             category = :category,
             mimeType = :mimeType,
@@ -382,15 +380,15 @@ interface DownloadDao {
 
     @Query(
         """
-        UPDATE download_tasks 
-        SET downloadedBytes = :downloadedBytes, 
-            totalBytes = :totalBytes, 
-            status = :status, 
+        UPDATE download_tasks
+        SET downloadedBytes = :downloadedBytes,
+            totalBytes = :totalBytes,
+            status = :status,
             supportsRanges = :supportsRanges,
             mimeType = :mimeType,
             errorCode = :errorCode,
             errorMessage = :errorMessage,
-            updatedAt = :updatedAt 
+            updatedAt = :updatedAt
         WHERE id = :taskId
         """
     )
@@ -408,9 +406,9 @@ interface DownloadDao {
 
     @Query(
         """
-        UPDATE download_tasks 
-        SET downloadedBytes = :downloadedBytes, 
-            updatedAt = :updatedAt 
+        UPDATE download_tasks
+        SET downloadedBytes = :downloadedBytes,
+            updatedAt = :updatedAt
         WHERE id = :taskId
         """
     )
@@ -420,12 +418,11 @@ interface DownloadDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
-    /** Size learned while downloading (a video stream's size is only known as it arrives). */
     @Query(
         """
-        UPDATE download_tasks 
-        SET totalBytes = :totalBytes, 
-            updatedAt = :updatedAt 
+        UPDATE download_tasks
+        SET totalBytes = :totalBytes,
+            updatedAt = :updatedAt
         WHERE id = :taskId
         """
     )
@@ -437,11 +434,11 @@ interface DownloadDao {
 
     @Query(
         """
-        UPDATE download_tasks 
-        SET status = :status, 
-            errorCode = :errorCode, 
-            errorMessage = :errorMessage, 
-            updatedAt = :updatedAt 
+        UPDATE download_tasks
+        SET status = :status,
+            errorCode = :errorCode,
+            errorMessage = :errorMessage,
+            updatedAt = :updatedAt
         WHERE id = :taskId
         """
     )
@@ -455,15 +452,15 @@ interface DownloadDao {
 
     @Query(
         """
-        UPDATE download_tasks 
-        SET url = :newUrl, 
+        UPDATE download_tasks
+        SET url = :newUrl,
             refererUrl = COALESCE(:refererUrl, refererUrl),
-            cookies = COALESCE(:cookies, cookies), 
+            cookies = COALESCE(:cookies, cookies),
             userAgent = COALESCE(:userAgent, userAgent),
             status = :status,
             errorCode = NULL,
             errorMessage = NULL,
-            updatedAt = :updatedAt 
+            updatedAt = :updatedAt
         WHERE id = :taskId
         """
     )
@@ -479,9 +476,9 @@ interface DownloadDao {
 
     @Query(
         """
-        UPDATE download_tasks 
-        SET status = 'PAUSED', 
-            updatedAt = :updatedAt 
+        UPDATE download_tasks
+        SET status = 'PAUSED',
+            updatedAt = :updatedAt
         WHERE status IN ('DOWNLOADING', 'QUEUED', 'MERGING')
         """
     )
@@ -580,9 +577,9 @@ interface DownloadDao {
 
     @Query(
         """
-        UPDATE download_segments 
-        SET downloadedBytes = :downloadedBytes, 
-            isCompleted = :isCompleted 
+        UPDATE download_segments
+        SET downloadedBytes = :downloadedBytes,
+            isCompleted = :isCompleted
         WHERE taskId = :taskId AND trackType = :trackType AND segmentIndex = :segmentIndex
         """
     )
@@ -741,7 +738,6 @@ abstract class AppDatabase : RoomDatabase() {
 
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Per-download / per-torrent bandwidth priority (1 = Normal)
                 db.execSQL("ALTER TABLE download_tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE torrent_tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 1")
             }

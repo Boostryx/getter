@@ -107,6 +107,7 @@ import com.getter.core.UserPreferencesManager
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
+import com.getter.core.tr
 
 private val THREAD_PALETTE = listOf(
     Color(0xFF00E5FF),
@@ -144,7 +145,6 @@ fun NerdModeToggleButton(
     enabled: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    /** False on narrow screens: just the bolt, so the screen title keeps its room. */
     showLabel: Boolean = true
 ) {
     val haptics = LocalHapticFeedback.current
@@ -177,7 +177,7 @@ fun NerdModeToggleButton(
         ) {
             Icon(
                 imageVector = Icons.Filled.Bolt,
-                contentDescription = "Nerd Mode",
+                contentDescription = tr("Nerd Mode"),
                 tint = if (enabled) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -186,7 +186,7 @@ fun NerdModeToggleButton(
                 modifier = Modifier.size(15.dp)
             )
             if (showLabel) Text(
-                text = "Nerd",
+                text = tr("Nerd"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (enabled) FontWeight.Bold else FontWeight.Medium,
                 color = if (enabled) {
@@ -282,7 +282,7 @@ fun ServerTelemetryStrip(
                     val tCount = if (activeThreads > 0) activeThreads else requestedThreads
                     "206 · ${tCount}T"
                 } else {
-                    "Single"
+                    tr("Single")
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
@@ -312,7 +312,7 @@ fun ServerTelemetryStrip(
                         modifier = Modifier.size(11.dp)
                     )
                     Text(
-                        text = "Headers",
+                        text = tr("Headers"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -381,7 +381,6 @@ fun DynamicChunkVisualizerBar(
                 val xStart = startFraction * canvasWidth
                 val filledWidth = (segDoneFrac * canvasWidth).coerceAtLeast(if (seg.downloadedBytes > 0L) 2.5f else 0f)
 
-                // Faint lane separator
                 if (seg.segmentIndex > 0 && xStart > 1f) {
                     drawLine(
                         color = dividerColor,
@@ -441,7 +440,6 @@ fun PerThreadSocketMatrix(
 ) {
     if (segments.isEmpty()) return
 
-    // Aggregate dynamic work-stealing chunks back into their owning thread slots (strictly <= maxThreads / 32)
     val slotCount = minOf(maxThreads.coerceIn(1, 32), segments.size)
     val slotSummaries = remember(segments, slotCount) {
         val grouped = segments.groupBy { seg ->
@@ -554,7 +552,7 @@ fun RawHeadersDialog(
         if (!statusLine.isNullOrBlank()) appendLine(statusLine)
         if (latencyMs >= 0L) appendLine("X-OPD-Probe-Latency: ${latencyMs}ms")
         if (!detectedCdn.isNullOrBlank()) appendLine("X-OPD-Detected-CDN: $detectedCdn")
-        append(rawHeaders.ifBlank { "(No headers captured)" })
+        append(rawHeaders.ifBlank { tr("(No headers captured)") })
     }
 
     AlertDialog(
@@ -575,7 +573,7 @@ fun RawHeadersDialog(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Raw HTTP Headers",
+                    text = tr("Raw HTTP Headers"),
                     style = MaterialTheme.typography.titleLarge
                 )
             }
@@ -618,7 +616,7 @@ fun RawHeadersDialog(
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                         Text(
-                            text = rawHeaders.ifBlank { "No response headers returned." },
+                            text = rawHeaders.ifBlank { tr("No response headers returned.") },
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace,
                             color = Color(0xFFD5E1F2)
@@ -630,17 +628,17 @@ fun RawHeadersDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    SystemFileIntegration.copyToClipboard(context, "HTTP Headers", fullPayload)
+                    SystemFileIntegration.copyToClipboard(context, tr("HTTP Headers"), fullPayload)
                 }
             ) {
                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Copy All", maxLines = 1, softWrap = false)
+                Text(tr("Copy All"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Close", maxLines = 1, softWrap = false)
+                Text(tr("Close"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -700,7 +698,7 @@ fun FileIntegrityVerifierCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "File Integrity & Checksum",
+                        text = tr("File Integrity & Checksum"),
                         style = MaterialTheme.typography.titleSmall
                     )
                 }
@@ -720,7 +718,7 @@ fun FileIntegrityVerifierCard(
                         modifier = Modifier.heightIn(min = 34.dp)
                     ) {
                         Text(
-                            text = "Calculate Hashes",
+                            text = tr("Calculate Hashes"),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             softWrap = false,
@@ -734,7 +732,7 @@ fun FileIntegrityVerifierCard(
 
             if (computeFailed) {
                 Text(
-                    text = "File could not be read from storage.",
+                    text = tr("File could not be read from storage."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
@@ -755,15 +753,15 @@ fun FileIntegrityVerifierCard(
                 OutlinedTextField(
                     value = expectedHash,
                     onValueChange = { expectedHash = it },
-                    label = { Text("Expected Hash (SHA-256 or MD5)") },
-                    placeholder = { Text("Paste hash from website to verify") },
+                    label = { Text(tr("Expected Hash (SHA-256 or MD5)")) },
+                    placeholder = { Text(tr("Paste hash from website to verify")) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     trailingIcon = {
                         Row {
                             if (expectedHash.isNotEmpty()) {
                                 IconButton(onClick = { expectedHash = "" }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear", modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Filled.Clear, contentDescription = tr("Clear"), modifier = Modifier.size(17.dp))
                                 }
                             } else {
                                 IconButton(
@@ -774,7 +772,7 @@ fun FileIntegrityVerifierCard(
                                         if (!txt.isNullOrBlank()) expectedHash = txt
                                     }
                                 ) {
-                                    Icon(Icons.Filled.ContentPaste, contentDescription = "Paste", modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Filled.ContentPaste, contentDescription = tr("Paste"), modifier = Modifier.size(17.dp))
                                 }
                             }
                         }
@@ -803,9 +801,9 @@ fun FileIntegrityVerifierCard(
                             )
                             Text(
                                 text = if (isMatch) {
-                                    "MATCH! File is 100% verified and uncorrupted ($matchedAlgo)"
+                                    tr("MATCH! File is 100% verified and uncorrupted ({0})", matchedAlgo)
                                 } else {
-                                    "MISMATCH! Hash does not match"
+                                    tr("MISMATCH! Hash does not match")
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
@@ -852,7 +850,7 @@ private fun HashValueRow(
                 )
             }
             IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy $algorithm", modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.ContentCopy, contentDescription = tr("Copy {0}", algorithm), modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -945,7 +943,7 @@ fun PreFlightDownloadDialog(
                 selectedCategory = res.suggestedCategory
             }
         }.onFailure { err ->
-            probeError = err.message ?: "Probe failed"
+            probeError = err.message ?: tr("Probe failed")
         }
     }
 
@@ -968,9 +966,9 @@ fun PreFlightDownloadDialog(
         title = {
             val probedSize = probeResult?.contentLength ?: -1L
             val sizeText = when {
-                isProbing -> "Checking file size..."
+                isProbing -> tr("Checking file size...")
                 probedSize > 0L -> MdmFileUtils.formatByteCount(probedSize)
-                else -> "Size unknown"
+                else -> tr("Size unknown")
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -993,7 +991,7 @@ fun PreFlightDownloadDialog(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "Download File Info",
+                        text = tr("Download File Info"),
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -1035,7 +1033,7 @@ fun PreFlightDownloadDialog(
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close",
+                        contentDescription = tr("Close"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1045,7 +1043,6 @@ fun PreFlightDownloadDialog(
         text = {
             val primaryFieldsSection: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Server Probe Telemetry Banner
                     probeResult?.let { res ->
                         probeResult?.debridProvider?.let { provider ->
                             Surface(
@@ -1065,7 +1062,7 @@ fun PreFlightDownloadDialog(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "Unlocked via $provider CDN",
+                                        text = tr("Unlocked via {0} CDN", provider),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -1105,7 +1102,7 @@ fun PreFlightDownloadDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "Server returned a webpage instead of a direct binary.",
+                                            text = tr("Server returned a webpage instead of a direct binary."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer
                                         )
@@ -1127,7 +1124,7 @@ fun PreFlightDownloadDialog(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = "Probe: ${probeError.orEmpty()}",
+                                    text = tr("Probe: {0}", probeError.orEmpty()),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.weight(1f)
@@ -1138,7 +1135,7 @@ fun PreFlightDownloadDialog(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Refresh,
-                                        contentDescription = "Retry Probe",
+                                        contentDescription = tr("Retry Probe"),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -1152,7 +1149,7 @@ fun PreFlightDownloadDialog(
                             fileName = it
                             userEditedName = true
                         },
-                        label = { Text("Save as") },
+                        label = { Text(tr("Save as")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1176,7 +1173,7 @@ fun PreFlightDownloadDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column {
                         Text(
-                            text = "Category",
+                            text = tr("Category"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1207,13 +1204,13 @@ fun PreFlightDownloadDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Threads",
+                                text = tr("Threads"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = if (probeResult?.supportsRanges == false) {
-                                    "$threads (server uses 1 stream)"
+                                    tr("{0} (server uses 1 stream)", threads)
                                 } else {
                                     "$threads connections"
                                 },
@@ -1238,7 +1235,7 @@ fun PreFlightDownloadDialog(
                             .padding(vertical = 2.dp)
                     ) {
                         Text(
-                            text = "Download Link & Source Page",
+                            text = tr("Download Link & Source Page"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
@@ -1261,7 +1258,7 @@ fun PreFlightDownloadDialog(
                             OutlinedTextField(
                                 value = refererDraft,
                                 onValueChange = { refererDraft = it },
-                                label = { Text("Source Page URL") },
+                                label = { Text(tr("Source Page URL")) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -1316,7 +1313,7 @@ fun PreFlightDownloadDialog(
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Download Now",
+                    text = tr("Download Now"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -1345,7 +1342,7 @@ fun PreFlightDownloadDialog(
                 Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Later",
+                    text = tr("Later"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis

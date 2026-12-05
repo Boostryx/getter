@@ -2,12 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Network & Connectivity Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
-    <!-- Background Multi-Connection Engine, Doze Immunity & Exact Scheduler Permissions -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -16,10 +14,8 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
-    <!-- Package Installer Permission for opening downloaded APKs -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Legacy External Storage Permission (Android 10 / API 29 and below with requestLegacyExternalStorage) -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
@@ -27,7 +23,6 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <!-- Package visibility for external media players (VLC, MX Player, etc.) on Android 11+ -->
     <queries>
         <package android:name="org.videolan.vlc" />
         <intent>
@@ -62,7 +57,6 @@
         android:requestLegacyExternalStorage="true"
         tools:targetApi="35">
 
-        <!-- Main Compose Entry Point (Supports Phone & Tablet Responsive Window Changes) -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
@@ -74,14 +68,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Intercept shared links & browser download intents -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
-            <!-- Intercept magnet: links from external browsers & apps -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -89,7 +81,6 @@
                 <data android:scheme="magnet" />
             </intent-filter>
 
-            <!-- Intercept .torrent files from storage / file managers / browsers -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -111,7 +102,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Multi-Connection Background Download Foreground Service -->
         <service
             android:name=".service.DownloadForegroundService"
             android:enabled="true"
@@ -119,7 +109,6 @@
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
 
-        <!-- Overnight Download Scheduler Receiver -->
         <receiver
             android:name=".service.SchedulerReceiver"
             android:exported="false">
@@ -130,7 +119,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- Scoped Storage FileProvider for opening & sharing downloaded files -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

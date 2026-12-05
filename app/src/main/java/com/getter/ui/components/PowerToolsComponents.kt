@@ -113,9 +113,10 @@ import com.getter.core.ProxyType
 import com.getter.core.UserPreferencesManager
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.getter.core.tr
 
 private val SPEED_LIMIT_PRESETS_KBPS = listOf(
-    0 to "Unlimited",
+    0 to tr("Unlimited"),
     1024 to "1 MB/s",
     2048 to "2 MB/s",
     5120 to "5 MB/s",
@@ -164,7 +165,7 @@ fun SpeedLimitControlContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Custom Cap",
+                text = tr("Custom Cap"),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -177,7 +178,6 @@ fun SpeedLimitControlContent(
             )
         }
 
-        // Slider range: 0 = Unlimited, 128 KB/s .. 25600 KB/s (25 MB/s) in 128 KB/s steps
         val sliderVal = currentLimitKbps.coerceIn(0, 25600).toFloat()
         Slider(
             value = sliderVal,
@@ -213,7 +213,7 @@ fun GlobalSpeedLimitDialog(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
-                Text("Global Speed Limiter")
+                Text(tr("Global Speed Limiter"))
             }
         },
         text = {
@@ -222,7 +222,7 @@ fun GlobalSpeedLimitDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Cap combined download bandwidth smoothly without stalling active connections.",
+                    text = tr("Cap combined download bandwidth smoothly without stalling active connections."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -243,11 +243,11 @@ fun GlobalSpeedLimitDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Mobile / metered data only",
+                            text = tr("Mobile / metered data only"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Full speed on Wi-Fi, throttled on cellular",
+                            text = tr("Full speed on Wi-Fi, throttled on cellular"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -262,12 +262,12 @@ fun GlobalSpeedLimitDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(draftLimit, draftMeteredOnly) }) {
-                Text("Apply", maxLines = 1, softWrap = false)
+                Text(tr("Apply"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -309,7 +309,7 @@ fun ScheduleStatusBanner(
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "Edit",
+                text = tr("Edit"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -347,7 +347,7 @@ fun DownloadSchedulerDialog(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
-                Text("Overnight Scheduler")
+                Text(tr("Overnight Scheduler"))
             }
         },
         text = {
@@ -364,11 +364,11 @@ fun DownloadSchedulerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Enable Night Owl Queue",
+                            text = tr("Enable Night Owl Queue"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Start and pause downloads and torrents on a schedule",
+                            text = tr("Start and pause downloads and torrents on a schedule"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -381,21 +381,21 @@ fun DownloadSchedulerDialog(
                 }
 
                 ScheduleTimePickerCard(
-                    label = "Start queue at",
+                    label = tr("Start queue at"),
                     formattedTime = DownloadScheduler.formatMinuteOfDay(draftStart),
                     enabled = draftEnabled,
                     onClick = { pickingForStart = true }
                 )
 
                 ScheduleTimePickerCard(
-                    label = "Pause queue & sleep at",
+                    label = tr("Pause queue & sleep at"),
                     formattedTime = DownloadScheduler.formatMinuteOfDay(draftEnd),
                     enabled = draftEnabled,
                     onClick = { pickingForStart = false }
                 )
 
                 Text(
-                    text = "At pause time (or once all tasks complete), active transfers pause cleanly, WakeLocks release, and background service stops so your phone sleeps.",
+                    text = tr("At pause time (or once all tasks complete), active transfers pause cleanly, WakeLocks release, and background service stops so your phone sleeps."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -403,12 +403,12 @@ fun DownloadSchedulerDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(draftEnabled, draftStart, draftEnd) }) {
-                Text("Save Schedule", maxLines = 1, softWrap = false)
+                Text(tr("Save Schedule"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -427,7 +427,7 @@ fun DownloadSchedulerDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 420.dp),
             title = {
-                Text(if (isStart) "Select Start Time" else "Select Pause Time")
+                Text(if (isStart) tr("Select Start Time") else tr("Select Pause Time"))
             },
             text = {
                 Box(
@@ -451,12 +451,12 @@ fun DownloadSchedulerDialog(
                         pickingForStart = null
                     }
                 ) {
-                    Text("Set Time", maxLines = 1, softWrap = false)
+                    Text(tr("Set Time"), maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 OutlinedButton(onClick = { pickingForStart = null }) {
-                    Text("Cancel", maxLines = 1, softWrap = false)
+                    Text(tr("Cancel"), maxLines = 1, softWrap = false)
                 }
             }
         )
@@ -538,7 +538,6 @@ fun BatchImportDialog(
     }
     val selectionMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    // Default newly discovered URLs to checked
     extractedUrls.forEach { url ->
         if (!selectionMap.containsKey(url)) {
             selectionMap[url] = true
@@ -560,7 +559,7 @@ fun BatchImportDialog(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
-                Text("Batch Add URLs")
+                Text(tr("Batch Add URLs"))
             }
         },
         text = {
@@ -571,7 +570,7 @@ fun BatchImportDialog(
                 OutlinedTextField(
                     value = rawInput,
                     onValueChange = { rawInput = it },
-                    label = { Text("Paste video or file links") },
+                    label = { Text(tr("Paste video or file links")) },
                     placeholder = { Text("https://example.com/file1.zip\nhttps://example.com/file2.zip") },
                     minLines = 3,
                     maxLines = 5,
@@ -588,7 +587,7 @@ fun BatchImportDialog(
                                 },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(Icons.Filled.ContentPaste, contentDescription = "Paste", modifier = Modifier.size(17.dp))
+                                Icon(Icons.Filled.ContentPaste, contentDescription = tr("Paste"), modifier = Modifier.size(17.dp))
                             }
                             if (rawInput.isNotEmpty()) {
                                 IconButton(
@@ -598,7 +597,7 @@ fun BatchImportDialog(
                                     },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear", modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Filled.Clear, contentDescription = tr("Clear"), modifier = Modifier.size(17.dp))
                                 }
                             }
                         }
@@ -612,7 +611,7 @@ fun BatchImportDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        val summaryText = "Found ${extractedUrls.size} links (${chosenUrls.size} selected)"
+                        val summaryText = tr("Found {0} links ({1} selected)", extractedUrls.size, chosenUrls.size)
                         Text(
                             text = summaryText,
                             style = MaterialTheme.typography.labelLarge,
@@ -628,14 +627,14 @@ fun BatchImportDialog(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier.height(28.dp)
                             ) {
-                                Text("All", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                Text(tr("All"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                             }
                             TextButton(
                                 onClick = { extractedUrls.forEach { selectionMap[it] = false } },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier.height(28.dp)
                             ) {
-                                Text("None", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                Text(tr("None"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -693,7 +692,7 @@ fun BatchImportDialog(
                                             color = MaterialTheme.colorScheme.primaryContainer
                                         ) {
                                             Text(
-                                                text = "Debrid",
+                                                text = tr("Debrid"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                 maxLines = 1,
@@ -709,7 +708,7 @@ fun BatchImportDialog(
 
                     Column {
                         Text(
-                            text = "Category Folder",
+                            text = tr("Category Folder"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -722,7 +721,7 @@ fun BatchImportDialog(
                             FilterChip(
                                 selected = selectedCategory == null,
                                 onClick = { selectedCategory = null },
-                                label = { Text("Auto", maxLines = 1, softWrap = false) }
+                                label = { Text(tr("Auto"), maxLines = 1, softWrap = false) }
                             )
                             DownloadCategory.entries.forEach { cat ->
                                 FilterChip(
@@ -740,7 +739,7 @@ fun BatchImportDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Threads per file",
+                                text = tr("Threads per file"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -770,7 +769,7 @@ fun BatchImportDialog(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically.",
+                            text = tr("Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -793,7 +792,7 @@ fun BatchImportDialog(
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Download (${chosenUrls.size})", maxLines = 1, softWrap = false)
+                Text(tr("Download ({0})", chosenUrls.size), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
@@ -813,11 +812,11 @@ fun BatchImportDialog(
                             )
                         }
                     ) {
-                        Text("Later", maxLines = 1, softWrap = false)
+                        Text(tr("Later"), maxLines = 1, softWrap = false)
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel", maxLines = 1, softWrap = false)
+                    Text(tr("Cancel"), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -832,13 +831,15 @@ data class GrabbedLinkItem(
     val extension: String = ""
 )
 
-enum class GrabberFilterType(val label: String) {
+enum class GrabberFilterType(private val labelSource: String) {
     ALL("All"),
     MEDIA("Media"),
     ARCHIVES("Archives"),
     DOCUMENTS("Documents"),
     IMAGES("Images"),
-    OTHER("Other")
+    OTHER("Other");
+
+    val label: String get() = tr(labelSource)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -897,7 +898,6 @@ fun WebPageGrabberSheet(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
-            // Top Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -926,14 +926,14 @@ fun WebPageGrabberSheet(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Page Link Grabber",
+                            text = tr("Page Link Grabber"),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${items.size} links found on webpage",
+                            text = tr("{0} links found on webpage", items.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -942,13 +942,12 @@ fun WebPageGrabberSheet(
                     }
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close")
+                    Icon(Icons.Default.Close, contentDescription = tr("Close"))
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            // Action row: Select All / Deselect All + Selection Count
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -972,7 +971,7 @@ fun WebPageGrabberSheet(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (allVisibleSelected) "Deselect All" else "Select All",
+                        text = if (allVisibleSelected) tr("Deselect All") else tr("Select All"),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
                         softWrap = false,
@@ -981,7 +980,7 @@ fun WebPageGrabberSheet(
                 }
 
                 Text(
-                    text = "$chosenCount of ${items.size} selected",
+                    text = tr("{0} of {1} selected", chosenCount, items.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -991,7 +990,6 @@ fun WebPageGrabberSheet(
                 )
             }
 
-            // Filter Chips Row
             val mediaCount = remember(items) {
                 items.count { it.isMediaStream || it.category == DownloadCategory.VIDEO || it.category == DownloadCategory.MUSIC }
             }
@@ -1015,41 +1013,40 @@ fun WebPageGrabberSheet(
                 FilterChip(
                     selected = selectedFilter == GrabberFilterType.ALL,
                     onClick = { selectedFilter = GrabberFilterType.ALL },
-                    label = { Text("All (${items.size})", maxLines = 1) }
+                    label = { Text(tr("All ({0})", items.size), maxLines = 1) }
                 )
                 if (mediaCount > 0) {
                     FilterChip(
                         selected = selectedFilter == GrabberFilterType.MEDIA,
                         onClick = { selectedFilter = GrabberFilterType.MEDIA },
-                        label = { Text("Media ($mediaCount)", maxLines = 1) }
+                        label = { Text(tr("Media ({0})", mediaCount), maxLines = 1) }
                     )
                 }
                 if (archivesCount > 0) {
                     FilterChip(
                         selected = selectedFilter == GrabberFilterType.ARCHIVES,
                         onClick = { selectedFilter = GrabberFilterType.ARCHIVES },
-                        label = { Text("Archives ($archivesCount)", maxLines = 1) }
+                        label = { Text(tr("Archives ({0})", archivesCount), maxLines = 1) }
                     )
                 }
                 if (docsCount > 0) {
                     FilterChip(
                         selected = selectedFilter == GrabberFilterType.DOCUMENTS,
                         onClick = { selectedFilter = GrabberFilterType.DOCUMENTS },
-                        label = { Text("Docs ($docsCount)", maxLines = 1) }
+                        label = { Text(tr("Docs ({0})", docsCount), maxLines = 1) }
                     )
                 }
                 if (imagesCount > 0) {
                     FilterChip(
                         selected = selectedFilter == GrabberFilterType.IMAGES,
                         onClick = { selectedFilter = GrabberFilterType.IMAGES },
-                        label = { Text("Images ($imagesCount)", maxLines = 1) }
+                        label = { Text(tr("Images ({0})", imagesCount), maxLines = 1) }
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Items List
             LazyColumn(
                 modifier = Modifier
                     .heightIn(min = 120.dp, max = listMaxHeight)
@@ -1128,7 +1125,7 @@ fun WebPageGrabberSheet(
                                             shape = RoundedCornerShape(4.dp)
                                         ) {
                                             Text(
-                                                text = "STREAM",
+                                                text = tr("STREAM"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                                 fontWeight = FontWeight.Bold,
@@ -1156,7 +1153,6 @@ fun WebPageGrabberSheet(
                 modifier = Modifier.padding(top = 8.dp)
             )
 
-            // Bottom Actions: Cancel & Download
             FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1170,7 +1166,7 @@ fun WebPageGrabberSheet(
                     modifier = Modifier.heightIn(min = 40.dp)
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = tr("Cancel"),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -1194,7 +1190,7 @@ fun WebPageGrabberSheet(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (chosenCount == 1) "Download 1 link" else "Download ($chosenCount links)",
+                        text = if (chosenCount == 1) tr("Download 1 link") else tr("Download ({0} links)", chosenCount),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -1231,7 +1227,6 @@ fun PowerNetworkSettingsContent(
     onSaveAllDebridKey: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // 1. Bandwidth & Overnight Scheduler Card
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -1240,7 +1235,7 @@ fun PowerNetworkSettingsContent(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Bandwidth & Night Scheduler",
+                    text = tr("Bandwidth & Night Scheduler"),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1253,16 +1248,16 @@ fun PowerNetworkSettingsContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Global Speed Limit",
+                            text = tr("Global Speed Limit"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
                             text = if (globalSpeedLimitKbps <= 0) {
-                                "Unlimited bandwidth"
+                                tr("Unlimited bandwidth")
                             } else if (throttleOnlyOnMetered) {
-                                "${MdmFileUtils.formatSpeedLimitKbps(globalSpeedLimitKbps)} (Mobile / metered only)"
+                                tr("{0} (Mobile / metered only)", MdmFileUtils.formatSpeedLimitKbps(globalSpeedLimitKbps))
                             } else {
-                                "${MdmFileUtils.formatSpeedLimitKbps(globalSpeedLimitKbps)} (Always active)"
+                                tr("{0} (Always active)", MdmFileUtils.formatSpeedLimitKbps(globalSpeedLimitKbps))
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
@@ -1274,7 +1269,7 @@ fun PowerNetworkSettingsContent(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Text("Configure", maxLines = 1, softWrap = false)
+                        Text(tr("Configure"), maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -1287,11 +1282,11 @@ fun PowerNetworkSettingsContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Throttle only on mobile / metered data",
+                            text = tr("Throttle only on mobile / metered data"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Download at full speed on Wi-Fi",
+                            text = tr("Download at full speed on Wi-Fi"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1318,7 +1313,7 @@ fun PowerNetworkSettingsContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Overnight Queue (Night Owl)",
+                            text = tr("Overnight Queue (Night Owl)"),
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.weight(1f)
                         )
@@ -1333,7 +1328,6 @@ fun PowerNetworkSettingsContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // One line: the times shrink a little on narrow screens instead of breaking apart
                         SingleLineFitText(
                             text = "${DownloadScheduler.formatMinuteOfDay(schedulerStartMinute)} → ${DownloadScheduler.formatMinuteOfDay(schedulerEndMinute)}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -1347,14 +1341,13 @@ fun PowerNetworkSettingsContent(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             modifier = Modifier.height(34.dp)
                         ) {
-                            Text("Edit Times", maxLines = 1, softWrap = false)
+                            Text(tr("Edit Times"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
         }
 
-        // 2. Encrypted DNS (DoH) & Proxy Card
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -1373,7 +1366,7 @@ fun PowerNetworkSettingsContent(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Encrypted DNS & Proxy",
+                        text = tr("Encrypted DNS & Proxy"),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -1381,7 +1374,7 @@ fun PowerNetworkSettingsContent(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "DNS-over-HTTPS (DoH)",
+                    text = tr("DNS-over-HTTPS (DoH)"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1428,7 +1421,7 @@ fun PowerNetworkSettingsContent(
                 var showProxyPass by remember { mutableStateOf(false) }
 
                 Text(
-                    text = "Proxy Tunnel",
+                    text = tr("Proxy Tunnel"),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1461,7 +1454,7 @@ fun PowerNetworkSettingsContent(
                             OutlinedTextField(
                                 value = draftHost,
                                 onValueChange = { draftHost = it },
-                                label = { Text("Proxy Host / IP") },
+                                label = { Text(tr("Proxy Host / IP")) },
                                 placeholder = { Text("127.0.0.1") },
                                 singleLine = true,
                                 modifier = Modifier.weight(2f)
@@ -1469,7 +1462,7 @@ fun PowerNetworkSettingsContent(
                             OutlinedTextField(
                                 value = draftPort,
                                 onValueChange = { draftPort = it.filter { ch -> ch.isDigit() }.take(5) },
-                                label = { Text("Port") },
+                                label = { Text(tr("Port")) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f)
@@ -1478,21 +1471,21 @@ fun PowerNetworkSettingsContent(
                         OutlinedTextField(
                             value = draftUser,
                             onValueChange = { draftUser = it },
-                            label = { Text("Username (optional)") },
+                            label = { Text(tr("Username (optional)")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = draftPass,
                             onValueChange = { draftPass = it },
-                            label = { Text("Password (optional)") },
+                            label = { Text(tr("Password (optional)")) },
                             singleLine = true,
                             visualTransformation = if (showProxyPass) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 IconButton(onClick = { showProxyPass = !showProxyPass }) {
                                     Icon(
                                         imageVector = if (showProxyPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                        contentDescription = "Toggle visibility",
+                                        contentDescription = tr("Toggle visibility"),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -1512,14 +1505,13 @@ fun PowerNetworkSettingsContent(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Save ${draftProxyType.displayName} Proxy")
+                            Text(tr("Save {0} Proxy", draftProxyType.displayName))
                         }
                     }
                 }
             }
         }
 
-        // 3. Debrid Integration Card
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -1538,14 +1530,14 @@ fun PowerNetworkSettingsContent(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Fast Hosters (Debrid)",
+                        text = tr("Fast Hosters (Debrid)"),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Automatically turns supported file-host links (Rapidgator, 1Fichier, Mega, Turbobit, Nitroflare, KatFile) into fast direct downloads using your Debrid account.",
+                    text = tr("Automatically turns supported file-host links (Rapidgator, 1Fichier, Mega, Turbobit, Nitroflare, KatFile) into fast direct downloads using your Debrid account."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1553,7 +1545,7 @@ fun PowerNetworkSettingsContent(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 DebridApiKeyField(
-                    label = "Real-Debrid API Token",
+                    label = tr("Real-Debrid API Token"),
                     savedKey = realDebridApiKey,
                     onSaveKey = onSaveRealDebridKey
                 )
@@ -1561,7 +1553,7 @@ fun PowerNetworkSettingsContent(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 DebridApiKeyField(
-                    label = "AllDebrid API Key",
+                    label = tr("AllDebrid API Key"),
                     savedKey = allDebridApiKey,
                     onSaveKey = onSaveAllDebridKey
                 )
@@ -1591,7 +1583,7 @@ private fun DebridApiKeyField(
             )
             if (savedKey.isNotBlank()) {
                 Text(
-                    text = "Configured",
+                    text = tr("Configured"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.tertiary
@@ -1606,13 +1598,13 @@ private fun DebridApiKeyField(
             OutlinedTextField(
                 value = draftKey,
                 onValueChange = { draftKey = it },
-                placeholder = { Text("Paste API key") },
+                placeholder = { Text(tr("Paste API key")) },
                 leadingIcon = { Icon(Icons.Filled.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     IconButton(onClick = { visible = !visible }) {
                         Icon(
                             imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = "Toggle key",
+                            contentDescription = tr("Toggle key"),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1627,7 +1619,7 @@ private fun DebridApiKeyField(
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Save", maxLines = 1, softWrap = false)
+                    Text(tr("Save"), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1635,7 +1627,7 @@ private fun DebridApiKeyField(
 }
 
 private val DAILY_MOBILE_CAP_PRESETS_MB = listOf(
-    0 to "Off",
+    0 to tr("Off"),
     500 to "500 MB",
     1024 to "1 GB",
     2048 to "2 GB",
@@ -1644,7 +1636,7 @@ private val DAILY_MOBILE_CAP_PRESETS_MB = listOf(
 )
 
 private val TASK_MOBILE_CAP_PRESETS_MB = listOf(
-    0 to "Off",
+    0 to tr("Off"),
     100 to "100 MB",
     250 to "250 MB",
     500 to "500 MB",
@@ -1683,7 +1675,7 @@ fun BatteryOptimizationTipBanner(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Keep downloads running in background",
+                    text = tr("Keep downloads running in background"),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.weight(1f)
@@ -1694,7 +1686,7 @@ fun BatteryOptimizationTipBanner(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Dismiss",
+                        contentDescription = tr("Dismiss"),
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(16.dp)
                     )
@@ -1702,7 +1694,7 @@ fun BatteryOptimizationTipBanner(
             }
 
             Text(
-                text = "Allow unrestricted background running so Android won't pause your downloads when the screen turns off.",
+                text = tr("Allow unrestricted background running so Android won't pause your downloads when the screen turns off."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.86f)
             )
@@ -1713,7 +1705,7 @@ fun BatteryOptimizationTipBanner(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text("Later", maxLines = 1, softWrap = false)
+                    Text(tr("Later"), maxLines = 1, softWrap = false)
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Button(
@@ -1721,7 +1713,7 @@ fun BatteryOptimizationTipBanner(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     modifier = Modifier.height(36.dp)
                 ) {
-                    Text("Allow", maxLines = 1, softWrap = false)
+                    Text(tr("Allow"), maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1760,21 +1752,20 @@ fun BackgroundReliabilitySettingsCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Background & Reliability",
+                    text = tr("Background & Reliability"),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Keep downloads uninterrupted when your screen locks or your signal changes.",
+                text = tr("Keep downloads uninterrupted when your screen locks or your signal changes."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Background Battery Exemption
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1782,14 +1773,14 @@ fun BackgroundReliabilitySettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Run in Background",
+                        text = tr("Run in Background"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
                         text = if (isBatteryUnrestricted) {
-                            "Unrestricted · Protected from battery sleep"
+                            tr("Unrestricted · Protected from battery sleep")
                         } else {
-                            "Prevent Android from stopping downloads"
+                            tr("Prevent Android from stopping downloads")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1808,7 +1799,7 @@ fun BackgroundReliabilitySettingsCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Allowed",
+                            text = tr("Allowed"),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.tertiary,
@@ -1822,12 +1813,11 @@ fun BackgroundReliabilitySettingsCard(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Text("Allow", maxLines = 1, softWrap = false)
+                        Text(tr("Allow"), maxLines = 1, softWrap = false)
                     }
                 }
             }
 
-            // 2. Exact Alarms (Android 12+ only)
             if (BackgroundPermissionsHelper.requiresExactAlarmPermission()) {
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 12.dp),
@@ -1840,14 +1830,14 @@ fun BackgroundReliabilitySettingsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Exact Night Schedule",
+                            text = tr("Exact Night Schedule"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
                             text = if (canScheduleExactAlarms) {
-                                "Allowed · Scheduled downloads start on time"
+                                tr("Allowed · Scheduled downloads start on time")
                             } else {
-                                "Let scheduled downloads start right on time"
+                                tr("Let scheduled downloads start right on time")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1866,7 +1856,7 @@ fun BackgroundReliabilitySettingsCard(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "Allowed",
+                                text = tr("Allowed"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.tertiary,
@@ -1880,7 +1870,7 @@ fun BackgroundReliabilitySettingsCard(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                             modifier = Modifier.height(36.dp)
                         ) {
-                            Text("Allow", maxLines = 1, softWrap = false)
+                            Text(tr("Allow"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1891,7 +1881,6 @@ fun BackgroundReliabilitySettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 3. Auto-resume on signal drops / switches
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1899,11 +1888,11 @@ fun BackgroundReliabilitySettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Auto-resume on signal drop",
+                        text = tr("Auto-resume on signal drop"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "Quietly wait and resume if Wi-Fi or mobile signal switches",
+                        text = tr("Quietly wait and resume if Wi-Fi or mobile signal switches"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1920,7 +1909,6 @@ fun BackgroundReliabilitySettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 4. Auto-refresh expired video/cloud links
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1928,11 +1916,11 @@ fun BackgroundReliabilitySettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Auto-refresh expired links",
+                        text = tr("Auto-refresh expired links"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "Renew expired links automatically without losing progress",
+                        text = tr("Renew expired links automatically without losing progress"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1949,7 +1937,6 @@ fun BackgroundReliabilitySettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 5. Battery Saver Mode
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1957,11 +1944,11 @@ fun BackgroundReliabilitySettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Battery Saver Mode",
+                        text = tr("Battery Saver Mode"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "Saves battery by downloading fewer items at once and reducing background activity",
+                        text = tr("Saves battery by downloading fewer items at once and reducing background activity"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2026,18 +2013,18 @@ fun DataSaverSettingsCard(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Mobile Data Saver",
+                        text = tr("Mobile Data Saver"),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 if (anyLimitEnabled) {
                     TextButton(onClick = onTurnOffAllLimits) {
-                        Text("Turn Off All", maxLines = 1, softWrap = false)
+                        Text(tr("Turn Off All"), maxLines = 1, softWrap = false)
                     }
                 } else {
                     Text(
-                        text = "All off",
+                        text = tr("All off"),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -2048,14 +2035,13 @@ fun DataSaverSettingsCard(
 
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Optional limits for capped mobile plans. Leave off if you have unlimited data.",
+                text = tr("Optional limits for capped mobile plans. Leave off if you have unlimited data."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 1. Wi-Fi Only
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2063,11 +2049,11 @@ fun DataSaverSettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Wi-Fi Only",
+                        text = tr("Wi-Fi Only"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "Pause on mobile data and resume automatically on Wi-Fi",
+                        text = tr("Pause on mobile data and resume automatically on Wi-Fi"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2084,7 +2070,6 @@ fun DataSaverSettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 2. Pause on Metered Networks / Hotspots
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2092,11 +2077,11 @@ fun DataSaverSettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Pause on Metered Hotspots",
+                        text = tr("Pause on Metered Hotspots"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
-                        text = "Also pause on metered Wi-Fi or tethered hotspots",
+                        text = tr("Also pause on metered Wi-Fi or tethered hotspots"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2113,13 +2098,12 @@ fun DataSaverSettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 3. Daily Mobile Data Limit
             Text(
-                text = "Daily Mobile Data Limit",
+                text = tr("Daily Mobile Data Limit"),
                 style = MaterialTheme.typography.titleSmall
             )
             Text(
-                text = "Pause mobile downloads once today's mobile usage reaches this cap",
+                text = tr("Pause mobile downloads once today's mobile usage reaches this cap"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2157,9 +2141,9 @@ fun DataSaverSettingsCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val usageText = if (dailyCellularCapMb > 0) {
-                        "Used today: ${MdmFileUtils.formatByteCount(dailyCellularUsedBytes)} / ${MdmFileUtils.formatByteCount(capBytes)}"
+                        tr("Used today: {0} / {1}", MdmFileUtils.formatByteCount(dailyCellularUsedBytes), MdmFileUtils.formatByteCount(capBytes))
                     } else {
-                        "Mobile data used today: ${MdmFileUtils.formatByteCount(dailyCellularUsedBytes)}"
+                        tr("Mobile data used today: {0}", MdmFileUtils.formatByteCount(dailyCellularUsedBytes))
                     }
                     Text(
                         text = usageText,
@@ -2169,7 +2153,7 @@ fun DataSaverSettingsCard(
                     )
                     if (dailyCellularUsedBytes > 0L) {
                         TextButton(onClick = onResetDailyUsage) {
-                            Text("Reset", maxLines = 1, softWrap = false)
+                            Text(tr("Reset"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -2190,13 +2174,12 @@ fun DataSaverSettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 4. Per-File Mobile Size Cap
             Text(
-                text = "Max File Size on Mobile",
+                text = tr("Max File Size on Mobile"),
                 style = MaterialTheme.typography.titleSmall
             )
             Text(
-                text = "Larger files automatically wait for Wi-Fi",
+                text = tr("Larger files automatically wait for Wi-Fi"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2230,7 +2213,6 @@ fun DataSaverSettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // 5. Free Night Data Window
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2238,14 +2220,14 @@ fun DataSaverSettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Free Night Data",
+                        text = tr("Free Night Data"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Text(
                         text = if (freeNightDataEnabled) {
-                            "Limits ignored ${DownloadScheduler.formatMinuteOfDay(freeNightStartMinute)} → ${DownloadScheduler.formatMinuteOfDay(freeNightEndMinute)}"
+                            tr("Limits ignored {0} → {1}", DownloadScheduler.formatMinuteOfDay(freeNightStartMinute), DownloadScheduler.formatMinuteOfDay(freeNightEndMinute))
                         } else {
-                            "Ignore mobile limits during free night hours"
+                            tr("Ignore mobile limits during free night hours")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2289,7 +2271,7 @@ fun DataSaverSettingsCard(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         modifier = Modifier.height(36.dp)
                     ) {
-                        Text("Edit Hours", maxLines = 1, softWrap = false)
+                        Text(tr("Edit Hours"), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -2338,7 +2320,7 @@ fun FreeNightDataDialog(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
-                Text("Free Night Data")
+                Text(tr("Free Night Data"))
             }
         },
         text = {
@@ -2347,7 +2329,7 @@ fun FreeNightDataDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Mobile data caps and Wi-Fi Only pauses are automatically lifted during these hours, then re-enabled when the window ends.",
+                    text = tr("Mobile data caps and Wi-Fi Only pauses are automatically lifted during these hours, then re-enabled when the window ends."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2360,7 +2342,7 @@ fun FreeNightDataDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Enable Free Night Data",
+                        text = tr("Enable Free Night Data"),
                         style = MaterialTheme.typography.titleSmall
                     )
                     Switch(
@@ -2384,14 +2366,14 @@ fun FreeNightDataDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Allow exact alarms for exact start time",
+                                text = tr("Allow exact alarms for exact start time"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             TextButton(onClick = onRequestExactAlarms) {
-                                Text("Allow", maxLines = 1, softWrap = false)
+                                Text(tr("Allow"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -2408,7 +2390,7 @@ fun FreeNightDataDialog(
                         onClick = { editingStart = true },
                         label = {
                             Text(
-                                text = "Start · ${DownloadScheduler.formatMinuteOfDay(currentStartMin)}",
+                                text = tr("Start · {0}", DownloadScheduler.formatMinuteOfDay(currentStartMin)),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -2419,7 +2401,7 @@ fun FreeNightDataDialog(
                         onClick = { editingStart = false },
                         label = {
                             Text(
-                                text = "End · ${DownloadScheduler.formatMinuteOfDay(currentEndMin)}",
+                                text = tr("End · {0}", DownloadScheduler.formatMinuteOfDay(currentEndMin)),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -2441,12 +2423,12 @@ fun FreeNightDataDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(draftEnabled, currentStartMin, currentEndMin) }) {
-                Text("Save", maxLines = 1, softWrap = false)
+                Text(tr("Save"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -2499,12 +2481,12 @@ fun BandwidthPrioritySettingsCard(
                     )
                     Column {
                         Text(
-                            text = "Bandwidth Priority Mode",
+                            text = tr("Bandwidth Priority Mode"),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (enabled) "Top download speed priority active" else "Default (balanced)",
+                            text = if (enabled) tr("Top download speed priority active") else tr("Default (balanced)"),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2518,7 +2500,7 @@ fun BandwidthPrioritySettingsCard(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Gives Getter top network priority when other apps are running. Uses more parallel connections and larger buffers for faster downloads.",
+                text = tr("Gives Getter top network priority when other apps are running. Uses more parallel connections and larger buffers for faster downloads."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2530,7 +2512,6 @@ fun BandwidthPrioritySettingsCard(
                         modifier = Modifier.padding(bottom = 10.dp)
                     )
 
-                    // 1. Unrestricted Data Status
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -2542,12 +2523,12 @@ fun BandwidthPrioritySettingsCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Unrestricted Data Access",
+                                    text = tr("Unrestricted Data Access"),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = if (isDataUnrestricted) "Granted · Exempt from Data Saver limits"
-                                    else "Restricted · Allow background downloads at full speed",
+                                    text = if (isDataUnrestricted) tr("Granted · Exempt from Data Saver limits")
+                                    else tr("Restricted · Allow background downloads at full speed"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (isDataUnrestricted) MaterialTheme.colorScheme.onSurfaceVariant
                                     else MaterialTheme.colorScheme.error
@@ -2573,7 +2554,7 @@ fun BandwidthPrioritySettingsCard(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "Grant",
+                                        text = tr("Grant"),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2586,7 +2567,7 @@ fun BandwidthPrioritySettingsCard(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "I've allowed it",
+                                        text = tr("I've allowed it"),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2599,7 +2580,6 @@ fun BandwidthPrioritySettingsCard(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // 2. Battery Exemption Status
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -2611,12 +2591,12 @@ fun BandwidthPrioritySettingsCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Background Power & Network",
+                                    text = tr("Background Power & Network"),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = if (isBatteryUnrestricted) "Allowed · Wi-Fi and mobile data stay at full speed"
-                                    else "Restricted · Android may slow down background downloads",
+                                    text = if (isBatteryUnrestricted) tr("Allowed · Wi-Fi and mobile data stay at full speed")
+                                    else tr("Restricted · Android may slow down background downloads"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (isBatteryUnrestricted) MaterialTheme.colorScheme.onSurfaceVariant
                                     else MaterialTheme.colorScheme.error
@@ -2642,7 +2622,7 @@ fun BandwidthPrioritySettingsCard(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "Grant",
+                                        text = tr("Grant"),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2655,7 +2635,7 @@ fun BandwidthPrioritySettingsCard(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "I've allowed it",
+                                        text = tr("I've allowed it"),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2668,7 +2648,6 @@ fun BandwidthPrioritySettingsCard(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // 3. Multi-Stream Turbo Indicator
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2681,7 +2660,7 @@ fun BandwidthPrioritySettingsCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Turbo Active: up to 24 parallel connections for maximum speed",
+                            text = tr("Turbo Active: up to 24 parallel connections for maximum speed"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2719,7 +2698,7 @@ fun BandwidthPriorityPermissionDialog(
         },
         title = {
             Text(
-                text = "Prioritize Download Speed",
+                text = tr("Prioritize Download Speed"),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -2734,7 +2713,6 @@ fun BandwidthPriorityPermissionDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                // Row 1: Unrestricted Data
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2746,12 +2724,12 @@ fun BandwidthPriorityPermissionDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Unrestricted Data Access",
+                                text = tr("Unrestricted Data Access"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = if (isDataUnrestricted) "✓ Already allowed"
-                                else "Lets background downloads run at full network speed",
+                                text = if (isDataUnrestricted) tr("✓ Already allowed")
+                                else tr("Lets background downloads run at full network speed"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isDataUnrestricted) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2768,7 +2746,7 @@ fun BandwidthPriorityPermissionDialog(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "Grant",
+                                        text = tr("Grant"),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2781,7 +2759,7 @@ fun BandwidthPriorityPermissionDialog(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "I've allowed it",
+                                        text = tr("I've allowed it"),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2793,7 +2771,6 @@ fun BandwidthPriorityPermissionDialog(
                     }
                 }
 
-                // Row 2: Battery Optimization
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2805,12 +2782,12 @@ fun BandwidthPriorityPermissionDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Battery Optimization",
+                                text = tr("Battery Optimization"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = if (isBatteryUnrestricted) "✓ Already allowed"
-                                else "Keeps Wi-Fi and mobile data running at full speed in the background",
+                                text = if (isBatteryUnrestricted) tr("✓ Already allowed")
+                                else tr("Keeps Wi-Fi and mobile data running at full speed in the background"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isBatteryUnrestricted) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2827,7 +2804,7 @@ fun BandwidthPriorityPermissionDialog(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "Grant",
+                                        text = tr("Grant"),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2840,7 +2817,7 @@ fun BandwidthPriorityPermissionDialog(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "I've allowed it",
+                                        text = tr("I've allowed it"),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2856,7 +2833,7 @@ fun BandwidthPriorityPermissionDialog(
         confirmButton = {
             Button(onClick = onConfirmEnable) {
                 Text(
-                    text = if (isDataUnrestricted && isBatteryUnrestricted) "Done" else "I've Allowed / Enable",
+                    text = if (isDataUnrestricted && isBatteryUnrestricted) tr("Done") else tr("I've Allowed / Enable"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -2866,7 +2843,7 @@ fun BandwidthPriorityPermissionDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(
-                    text = "Cancel",
+                    text = tr("Cancel"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -2904,7 +2881,7 @@ fun FirstInstallBackgroundPermissionDialog(
         },
         title = {
             Text(
-                text = "Keep Downloads Running",
+                text = tr("Keep Downloads Running"),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -2914,7 +2891,7 @@ fun FirstInstallBackgroundPermissionDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "To finish downloads and torrents reliably when your screen is off, allow Getter to run in the background without battery restrictions.",
+                    text = tr("To finish downloads and torrents reliably when your screen is off, allow Getter to run in the background without battery restrictions."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2930,12 +2907,12 @@ fun FirstInstallBackgroundPermissionDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Unrestricted Battery Usage",
+                                text = tr("Unrestricted Battery Usage"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = if (isBatteryUnrestricted) "✓ Allowed"
-                                else "Prevents Android from pausing active downloads",
+                                text = if (isBatteryUnrestricted) tr("✓ Allowed")
+                                else tr("Prevents Android from pausing active downloads"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isBatteryUnrestricted) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -2952,7 +2929,7 @@ fun FirstInstallBackgroundPermissionDialog(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "Allow",
+                                        text = tr("Allow"),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2965,7 +2942,7 @@ fun FirstInstallBackgroundPermissionDialog(
                                     modifier = Modifier.heightIn(min = 34.dp)
                                 ) {
                                     Text(
-                                        text = "Already allowed",
+                                        text = tr("Already allowed"),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         softWrap = false,
@@ -2993,11 +2970,11 @@ fun FirstInstallBackgroundPermissionDialog(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Unrestricted Background Data",
+                                    text = tr("Unrestricted Background Data"),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "Lets downloads continue while Data Saver is on",
+                                    text = tr("Lets downloads continue while Data Saver is on"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -3007,7 +2984,7 @@ fun FirstInstallBackgroundPermissionDialog(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.heightIn(min = 34.dp)
                             ) {
-                                Text("Allow", maxLines = 1, softWrap = false)
+                                Text(tr("Allow"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -3029,11 +3006,11 @@ fun FirstInstallBackgroundPermissionDialog(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Download Notifications",
+                                    text = tr("Download Notifications"),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "Required for background download status & alerts",
+                                    text = tr("Required for background download status & alerts"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -3043,7 +3020,7 @@ fun FirstInstallBackgroundPermissionDialog(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier.heightIn(min = 34.dp)
                             ) {
-                                Text("Allow", maxLines = 1, softWrap = false)
+                                Text(tr("Allow"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -3062,7 +3039,7 @@ fun FirstInstallBackgroundPermissionDialog(
                 }
             ) {
                 Text(
-                    text = if (allGranted) "Done" else "Allow Now",
+                    text = if (allGranted) tr("Done") else tr("Allow Now"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -3073,7 +3050,7 @@ fun FirstInstallBackgroundPermissionDialog(
             if (!allGranted) {
                 TextButton(onClick = onDismiss) {
                     Text(
-                        text = "Not Now",
+                        text = tr("Not Now"),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis

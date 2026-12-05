@@ -4,11 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Simulates the allocator against a shared link. Without limits, the link is split like TCP does it:
- * in proportion to each download's connection count, up to what its server can send. The allocator's
- * shares are applied as per-download limits, exactly as the engines do.
- */
 class FairShareAllocatorTest {
 
     private class SimTask(
@@ -23,7 +18,6 @@ class FairShareAllocatorTest {
 
     private val mb = 1024.0 * 1024.0
 
-    /** One tick of the link: TCP-like split by connection count, honouring every limit. */
     private fun simulateLink(tasks: List<SimTask>, shares: Map<String, Long>, linkBps: Double, globalCapBps: Double) {
         val capacity = minOf(linkBps, globalCapBps)
         val limit = tasks.associate { t ->
@@ -152,7 +146,6 @@ class FairShareAllocatorTest {
         })
         println("speed-up: reached 85% after ${reachedAt - 30} ticks")
         assertTrue("never reached 85% of the link", reachedAt > 0)
-        // 500 ms ticks: within 10 s
         assertTrue("took ${reachedAt - 30} ticks", reachedAt - 30 <= 20)
     }
 

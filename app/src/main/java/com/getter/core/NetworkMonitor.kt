@@ -42,11 +42,6 @@ data class NetworkSnapshot(
         }
 }
 
-/**
- * Live Android network intelligence monitor.
- * Tracks Wi-Fi <-> Cellular transitions, metered status, and dead-zone drops in real time
- * using ConnectivityManager.registerDefaultNetworkCallback without polling overhead.
- */
 object NetworkMonitor {
 
     private val initialized = AtomicBoolean(false)
@@ -156,10 +151,6 @@ object NetworkMonitor {
         )
     }
 
-    /**
-     * Suspends cleanly without busy-looping until connectivity is restored or [timeoutMs] expires.
-     * Returns true if connected, false if timed out while still offline.
-     */
     suspend fun awaitConnectivity(timeoutMs: Long): Boolean {
         val ctx = appContext
         if (ctx != null && refreshSnapshot(ctx, bumpGeneration = false).isConnected) {
@@ -176,10 +167,6 @@ object NetworkMonitor {
         return ctx?.let { refreshSnapshot(it, bumpGeneration = false).isConnected } ?: _networkState.value.isConnected
     }
 
-    /**
-     * Exponential backoff with jitter for flaky mobile/Wi-Fi handoffs and dead zones.
-     * Attempt 1 -> ~1.2s..1.9s, Attempt 2 -> ~2.4s..3.2s, Attempt 3 -> ~4.8s..5.8s, capped at [maxMs].
-     */
     fun computeBackoffWithJitterMs(
         attempt: Int,
         baseMs: Long = 1_200L,
@@ -193,13 +180,6 @@ object NetworkMonitor {
         return min(maxMs, exponential + jitter)
     }
 
-    /**
-     * Distinguishes transient connection drops, carrier handoffs, and server hiccups from fatal errors.
-     */
-    /**
-     * Local storage failures (device full, read-only or vanished storage). They arrive as IOExceptions
-     * just like dropped connections, but retrying or "auto-resuming" them can never succeed.
-     */
     fun isLocalStorageError(error: Throwable): Boolean {
         var current: Throwable? = error
         var depth = 0
@@ -217,8 +197,6 @@ object NetworkMonitor {
             ) {
                 return true
             }
-            // RandomAccessFile/FileOutputStream open failures ("…: open failed: EACCES/ENOENT …").
-            // HttpURLConnection's 404 FileNotFoundException carries just the URL, so it never matches.
             if (current is java.io.FileNotFoundException && msg.contains("open failed")) return true
             val next = current.cause
             current = if (next === current) null else next

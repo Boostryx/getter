@@ -18,13 +18,6 @@ import java.io.File
 import java.util.Locale
 import java.util.UUID
 
-/**
- * Finds the downloadable formats of a page's videos. Two sources run side by side:
- *  - yt-dlp on the page URL (1800+ supported sites, with their real titles and every quality);
- *  - the streams the browser saw the page load (sniffed): HLS master playlists are read here, giving
- *    every quality and its audio track; plain files are measured. This covers players yt-dlp doesn't
- *    know ("Unsupported URL"), streams loaded by scripts, and links that need the page's own headers.
- */
 object MediaExtractor {
     private const val TAG = "GetterMedia"
     private const val YTDLP_TIMEOUT_MS = 75_000L
@@ -34,7 +27,6 @@ object MediaExtractor {
         val pageUrl: String,
         val pageTitle: String? = null,
         val sniffed: List<SniffedMedia> = emptyList(),
-        /** Cookies for the page URL */
         val cookies: String? = null,
         val userAgent: String? = null,
         val referer: String? = null
@@ -42,14 +34,9 @@ object MediaExtractor {
 
     data class Outcome(
         val items: List<MediaItem>,
-        /** Why a source found nothing (shown when no item has formats) */
         val notes: List<String>
     )
 
-    /**
-     * [onPartial] gets the streams the browser saw as soon as they are read, while yt-dlp is still working,
-     * so the user can pick a quality right away; the returned outcome is the final, merged list.
-     */
     suspend fun extract(
         context: Context,
         req: Request,
@@ -60,7 +47,6 @@ object MediaExtractor {
         MediaPreferences.init(app)
         val notes = mutableListOf<String>()
 
-        // The URL itself may be a stream or a file
         val sniffed = req.sniffed.toMutableList()
         val directKind = MediaSniffer.classify(req.pageUrl, null)
         if (directKind != null && sniffed.none { it.key == MediaSniffer.dedupeKey(req.pageUrl) }) {
@@ -82,7 +68,6 @@ object MediaExtractor {
             }
         } else null
 
-        // Playlists first (they list every quality), then the newest files; at most a dozen are read
         val candidates = sniffed.sortedWith(
             compareBy<SniffedMedia> { if (it.kind == StreamKind.PROGRESSIVE) 1 else 0 }.thenByDescending { it.detectedAt }
         ).take(MAX_SNIFFED)
@@ -108,7 +93,6 @@ object MediaExtractor {
         yt?.error?.let { notes += it }
 
         val ytItems = yt?.items.orEmpty().filter { it.formats.isNotEmpty() || it.drmProtected }
-        // yt-dlp's generic extractor finds the same playlists we sniffed; ours carry the player's headers
         val ytIsGeneric = ytItems.isNotEmpty() && ytItems.all { it.extractor.equals("generic", true) }
         val merged = mergeSniffed(sniffedItems, req)
         val items = when {
@@ -126,11 +110,6 @@ object MediaExtractor {
         Outcome(items, notes.distinct())
     }
 
-    /**
-     * Sniffed streams merged into one item per video: every quality from every playlist found. Streams of a
-     * clearly different length (an ad, a trailer, a preview clip) stay separate choices, so a quality picked
-     * from the list is always the video the user was watching.
-     */
     private fun mergeSniffed(items: List<MediaItem>, req: Request): List<MediaItem> {
         if (items.size <= 1) return items
         val drm = items.filter { it.drmProtected && it.formats.isEmpty() }
@@ -145,7 +124,6 @@ object MediaExtractor {
         val (together, apart) = usable.partition { sameVideo(it) }
         val pageTitle = req.pageTitle?.takeIf { it.isNotBlank() }
         val merged = combine(together).let { it.copy(title = pageTitle ?: it.title) }
-        // The other lengths, grouped the same way (a 30 s ad in three qualities is one choice)
         val others = apart.groupBy { (it.durationSec / 5).toLong() }.values.map { group ->
             combine(group).let { it.copy(title = (pageTitle ?: it.title) + " (" + clipLabel(it.durationSec) + ")") }
         }.sortedByDescending { it.durationSec }
@@ -155,7 +133,6 @@ object MediaExtractor {
     private fun combine(items: List<MediaItem>): MediaItem {
         val best = items.maxByOrNull { it.durationSec } ?: items.first()
         if (items.size == 1) return best
-        // Media playlists that a master already lists are the same qualities
         val masterVariantKeys = items.flatMap { it.formats }.filter { it.source == "hls-master" }
             .map { MediaSniffer.dedupeKey(it.url) }.toSet()
         val formats = items.flatMap { it.formats }
@@ -170,7 +147,6 @@ object MediaExtractor {
         return if (s >= 60) "${s / 60}:${"%02d".format(Locale.ROOT, s % 60)} clip" else "${s}s clip"
     }
 
-    /** Estimated size of one HLS media playlist: the average of a few segments times the segment count. */
     private fun measureBytes(uri: String, session: MediaHttp.Session): Long = try {
         val (t, u) = MediaHttp.fetchText(uri, session)
         val segs = if (HlsParser.isPlaylist(t) && !HlsParser.isMaster(t)) HlsParser.parseMedia(t, u).segments else emptyList()
@@ -185,15 +161,12 @@ object MediaExtractor {
         -1L
     }
 
-    /** Short stable tag for a URL, so two playlists with the same quality still get distinct ids. */
     private fun tag(url: String): String = Integer.toHexString(MediaSniffer.dedupeKey(url).hashCode())
 
     private fun covers(existing: List<MediaItem>, candidate: MediaItem): Boolean {
         val keys = existing.flatMap { it.formats }.map { MediaSniffer.dedupeKey(it.url) }.toSet()
         return candidate.formats.isNotEmpty() && candidate.formats.all { MediaSniffer.dedupeKey(it.url) in keys }
     }
-
-    // ------------------------------------------------------------ sniffed streams
 
     private fun sessionFor(media: SniffedMedia, req: Request): MediaHttp.Session {
         val referer = media.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
@@ -215,7 +188,6 @@ object MediaExtractor {
             StreamKind.PROGRESSIVE -> {
                 val (size, type) = MediaHttp.probeSize(media.url, session)
                 if (type?.startsWith("text/html", true) == true) return null
-                // Tiny files are previews, ad pixels or thumbnails
                 if (size in 0..(200 * 1024L)) return null
                 val ext = extensionOf(media.url, type)
                 val isAudio = type?.startsWith("audio/", true) == true || ext in setOf("mp3", "m4a", "ogg", "opus", "wav", "flac")
@@ -243,7 +215,6 @@ object MediaExtractor {
                 )
             }
             StreamKind.DASH -> {
-                // yt-dlp reads DASH manifests (and downloads them) well
                 if (!MediaPreferences.useYtdlp.value) return null
                 val sub = req.copy(referer = session.referer)
                 val result = runCatching { ytdlpExtract(context, media.url, sub) }.getOrNull() ?: return null
@@ -258,7 +229,6 @@ object MediaExtractor {
             session.referer?.let { put("Referer", it) }
         }
 
-    /** Reads an HLS playlist: a master gives one format per quality, a media playlist one format. */
     suspend fun fromHls(url: String, session: MediaHttp.Session, title: String, pageUrl: String): MediaItem? {
         val (text, finalUrl) = MediaHttp.fetchText(url, session)
         if (!HlsParser.isPlaylist(text)) return null
@@ -267,7 +237,6 @@ object MediaExtractor {
         if (HlsParser.isMaster(text)) {
             val master = HlsParser.parseMaster(text, finalUrl)
             if (master.variants.isEmpty()) return null
-            // One media playlist tells the duration (for sizes) and whether it is DRM-protected
             val probeVariant = master.variants.maxByOrNull { it.bandwidth } ?: master.variants.first()
             val media = runCatching {
                 val (mt, mu) = MediaHttp.fetchText(probeVariant.uri, session)
@@ -277,9 +246,6 @@ object MediaExtractor {
             if (media?.hasDrm == true) {
                 return MediaItem(title, pageUrl, null, duration, emptyList(), "hls", drmProtected = true)
             }
-            // Some sites put nonsense in BANDWIDTH (kilobits, or tiny made-up numbers), and their ratios are
-            // made up too. Then every quality (and its separate audio track) is measured: a few of its segments'
-            // sizes times the segment count.
             val bandwidthUnreliable = master.variants.any { it.height > 0 } &&
                 master.variants.all { it.bandwidth in 1 until 64_000 }
             val measured: Map<String, Long> = if (bandwidthUnreliable && duration > 0) {
@@ -324,7 +290,6 @@ object MediaExtractor {
                     source = "hls-master"
                 )
             }
-            // Audio-only renditions as their own choices (music, podcasts, "audio only" downloads)
             val audioFormats = master.audioRenditions.filter { it.uri != null }.distinctBy { it.uri }.map { r ->
                 MediaFormat(
                     id = "hls-audio-${r.groupId}-${r.name}-${tag(r.uri!!)}".lowercase(Locale.ROOT),
@@ -345,7 +310,6 @@ object MediaExtractor {
         val media = HlsParser.parseMedia(text, finalUrl)
         if (media.segments.isEmpty()) return null
         if (media.hasDrm) return MediaItem(title, pageUrl, null, media.durationSec, emptyList(), "hls", drmProtected = true)
-        // Size: one segment's length times the count
         val first = media.segments[media.segments.size / 2]
         val segSize = first.byteRange?.length ?: MediaHttp.probeSize(first.uri, session).first
         val estimate = if (segSize > 0) segSize * media.segments.size else -1L
@@ -372,8 +336,6 @@ object MediaExtractor {
         )
     }
 
-    // ------------------------------------------------------------ yt-dlp
-
     private data class YtdlpResult(val items: List<MediaItem>, val error: String?)
 
     private suspend fun ytdlpExtract(context: Context, url: String, req: Request): YtdlpResult = withContext(Dispatchers.IO) {
@@ -395,7 +357,6 @@ object MediaExtractor {
             val res = try {
                 withTimeout(YTDLP_TIMEOUT_MS) { MediaRuntime.runYtdlp(context, request, processId) }
             } catch (e: TimeoutCancellationException) {
-                // Our own time limit, not a cancelled search (that one is passed on below)
                 coroutineContext.ensureActive()
                 return@withContext YtdlpResult(emptyList(), "Checking this page took too long. Try again, or play the video first so Getter can detect it.")
             } catch (e: CancellationException) {
@@ -443,13 +404,11 @@ object MediaExtractor {
             msg.contains("Unable to resolve", true) || msg.contains("network", true) || msg.contains("Connection", true) ->
                 "Network error while reading the page"
             msg.isBlank() -> "No video was found on this page"
-            // Already one of our messages (a second pass must not wrap it again)
             listOf("Couldn't read this page", "The ", "This ", "Getter ", "No video").any { msg.startsWith(it) } -> msg.take(200)
             else -> "Couldn't read this page: " + msg.take(160)
         }
     }
 
-    /** yt-dlp errors that trying again won't fix (unlike network trouble). */
     fun isLastingYtdlpError(raw: String?): Boolean {
         val msg = ytdlpErrorLine(raw)
         return listOf(
@@ -458,14 +417,12 @@ object MediaExtractor {
         ).any { msg.contains(it, true) }
     }
 
-    /** Netscape cookie file for yt-dlp, from the browser's cookies for the page. */
     private fun writeCookieFile(context: Context, url: String, cookies: String?): File? {
         if (!MediaCookies.enabled()) return null
         val raw = cookies?.takeIf { it.isNotBlank() }
             ?: runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
             ?: return null
         val dir = File(context.cacheDir, "media_cookies").apply { mkdirs() }
-        // Left behind when the app was closed mid-search: never needed again
         val stale = System.currentTimeMillis() - 60 * 60 * 1000L
         dir.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.delete() }
         return MediaCookies.writeNetscapeFile(File(dir, "c_${UUID.randomUUID()}.txt"), url, raw)
@@ -489,7 +446,6 @@ object MediaExtractor {
         val isLive = json.optBoolean("is_live", false)
         val thumb = json.optString("thumbnail").takeIf { it.startsWith("http") }
         val raw = json.optJSONArray("formats") ?: JSONArray().apply {
-            // A single-format result puts the format fields at the top level
             if (json.has("url")) put(json)
         }
         data class F(val o: JSONObject) {
@@ -530,7 +486,7 @@ object MediaExtractor {
 
         val all = (0 until raw.length()).mapNotNull { raw.optJSONObject(it) }.map { F(it) }
             .filter { it.url.startsWith("http") || it.needsYtdlp }
-            .filterNot { it.protocol == "mhtml" || it.ext == "mhtml" } // storyboards
+            .filterNot { it.protocol == "mhtml" || it.ext == "mhtml" }
         val drmOnly = all.isNotEmpty() && all.all { it.drm }
         val usable = all.filterNot { it.drm }
         val container = MediaPreferences.container.value
@@ -595,7 +551,6 @@ object MediaExtractor {
             val mode = when {
                 isLive || a.needsYtdlp -> MediaDownloadMode.YTDLP
                 a.isHls -> MediaDownloadMode.HLS
-                // WebM holding Opus: FFmpeg moves it into a real .opus file (no re-encoding)
                 webmOpus -> MediaDownloadMode.HTTP
                 else -> null
             }
@@ -636,10 +591,6 @@ object MediaExtractor {
             .thenByDescending { it.bitrateKbps }
     )
 
-    /**
-     * The formats shown by default: one per quality (and frame rate), picking the most compatible codec
-     * (H.264, then VP9, H.265, AV1) unless that setting is off, and the best audio-only choices.
-     */
     fun recommended(item: MediaItem): List<MediaFormat> {
         val preferH264 = MediaPreferences.preferH264.value
         fun codecRank(f: MediaFormat): Int {
@@ -672,7 +623,6 @@ object MediaExtractor {
         return sortFormats(video) + audio
     }
 
-    /** The format picked by default for the user's preferred quality. */
     fun defaultChoice(formats: List<MediaFormat>): MediaFormat? {
         val max = MediaPreferences.preferredQuality.value.maxHeight
         val video = formats.filterNot { it.isAudioOnly }

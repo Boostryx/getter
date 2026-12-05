@@ -160,11 +160,6 @@
         return false;
     }
 
-    // Video players put a transparent, full-size layer over the <video> to receive taps (it toggles the
-    // control bar, play/pause, fullscreen). That is structurally identical to a clickjack overlay, so it
-    // used to be flagged as a trap (taps swallowed) or deleted by the sweep, which is why tapping a
-    // playing video never brought up the controls. Layers that belong to a player are never traps.
-    // Anchors and iframes are deliberately excluded: an invisible <a> over a player is the classic ad trap.
     const PLAYER_LAYER_SELECTOR = [
         '[class*="player" i]', '[id*="player" i]', '[class*="video" i]', '[id*="video" i]',
         '[class*="vjs" i]', '[class*="plyr" i]', '[class*="jw" i]', '[class*="mejs" i]',
@@ -355,7 +350,6 @@
         if (document.getElementById('__opd_ad_cosmetic')) return;
         const now = Date.now();
         if (fromMutation) {
-            // Avoid infinite anti-adblock removal/re-insertion loops
             if (cosmeticReinjectCount >= 4 || now - lastCosmeticInjectMs < 2000) return;
         }
         lastCosmeticInjectMs = now;
@@ -463,8 +457,6 @@
                 return Reflect.apply(target, thisArg, args);
             }
 
-            // Strict protection on untrusted hosts:
-            // Require recent tap on a visible control AND non-blank same-site/trusted/download target
             if (elapsed > 1500 || lastTrustedGesture.isTrap || !lastTrustedGesture.isVisibleControl) {
                 notifyPopupBlocked();
                 return createUblockDecoyProxy();
@@ -484,7 +476,6 @@
     });
 
     try {
-        // Keep data descriptor shape (writable) so anti-adblock checks on PropertyDescriptor.get don't trip
         Object.defineProperty(window, 'open', {
             configurable: true,
             writable: true,
@@ -494,7 +485,6 @@
         window.open = proxiedOpen;
     }
 
-    // Hook <form target="_blank"> submit popunders identically to anchor clicks
     function shouldBlockTargetBlankForm(formEl) {
         try {
             if (!isShieldActive() || !(formEl instanceof HTMLFormElement)) return false;
@@ -540,7 +530,6 @@
         }, true);
     } catch (_) {}
 
-    // Neutralize same-origin about:blank iframe.contentWindow.open escapes
     function patchChildFrameOpen(iframeEl) {
         try {
             const cw = iframeEl && iframeEl.contentWindow;
@@ -604,8 +593,6 @@
         return new Proxy(origFn, {
             apply: function(target, thisArg, args) {
                 try {
-                    // Cheap checks first: pages call addEventListener thousands of times, and
-                    // isShieldActive() is a synchronous call into the app.
                     const type = String(args[0] || '');
                     const isRootTarget = (
                         thisArg === window ||
@@ -636,11 +623,6 @@
         Object.defineProperty(EventTarget.prototype, 'addEventListener', {
             configurable: false,
             get: function() { return patchedET; },
-            // Pages may not swap the prototype method back. But assigning `el.addEventListener = fn` on
-            // one object must still work as it does in plain JavaScript (an own property on that object).
-            // YouTube's player element (#movie_player) publishes its API this way. When the assignment was
-            // swallowed, m.youtube.com's controls never received player events: no control overlay, and
-            // no double-tap seek.
             set: function(value) {
                 if (this === EventTarget.prototype || this == null) return;
                 try {
@@ -713,7 +695,6 @@
             const vh = Math.min(docEl.clientHeight || window.innerHeight, window.innerHeight || 0);
             if (vw <= 0 || vh <= 0) return;
 
-            // Pre-filter cheaply to avoid forced style/layout recalculation across hundreds of benign nodes
             const iframes = document.getElementsByTagName('iframe');
             for (let f = 0; f < iframes.length; f++) {
                 patchChildFrameOpen(iframes[f]);

@@ -25,16 +25,19 @@ enum class DeleteActionPreference {
 }
 
 enum class DnsProvider(
-    val displayName: String,
+    private val displayNameSource: String,
     val dohEndpoint: String?,
     val bootstrapIp: String?,
-    val subtitle: String
+    private val subtitleSource: String
 ) {
     SYSTEM("System Default", null, null, "Use device network DNS"),
     CLOUDFLARE("Cloudflare", "https://cloudflare-dns.com/dns-query", "1.1.1.1", "1.1.1.1 fast private DoH"),
     GOOGLE("Google DNS", "https://dns.google/dns-query", "8.8.8.8", "8.8.8.8 global DoH"),
     ADGUARD("AdGuard DNS", "https://dns.adguard-dns.com/dns-query", "94.140.14.14", "Blocks ads & trackers"),
     QUAD9("Quad9", "https://dns.quad9.net/dns-query", "9.9.9.9", "9.9.9.9 threat protection");
+
+    val displayName: String get() = tr(displayNameSource)
+    val subtitle: String get() = tr(subtitleSource)
 
     companion object {
         fun fromName(raw: String?): DnsProvider {
@@ -43,10 +46,12 @@ enum class DnsProvider(
     }
 }
 
-enum class ProxyType(val displayName: String) {
+enum class ProxyType(private val displayNameSource: String) {
     DIRECT("Direct"),
     HTTP("HTTP / HTTPS"),
     SOCKS5("SOCKS5");
+
+    val displayName: String get() = tr(displayNameSource)
 
     companion object {
         fun fromName(raw: String?): ProxyType {
@@ -71,10 +76,13 @@ enum class BrowserSearchEngine(
     }
 }
 
-enum class TorrentEncryptionMode(val displayName: String, val subtitle: String) {
+enum class TorrentEncryptionMode(private val displayNameSource: String, private val subtitleSource: String) {
     PREFERRED("Preferred", "Encrypt when supported, fallback allowed"),
     FORCED("Forced", "Require encrypted peer connections only"),
     DISABLED("Disabled", "Plain BitTorrent protocol");
+
+    val displayName: String get() = tr(displayNameSource)
+    val subtitle: String get() = tr(subtitleSource)
 
     companion object {
         fun fromName(raw: String?): TorrentEncryptionMode {
@@ -100,7 +108,6 @@ object UserPreferencesManager {
     private const val KEY_SHOW_FILE_PREVIEWS = "pref_show_file_previews_v11"
     private const val KEY_NERD_MODE = "pref_nerd_mode_v3"
 
-    // Phase 4: Bandwidth Limiter, Scheduler, DoH DNS, Proxy, Debrid
     private const val KEY_GLOBAL_SPEED_LIMIT_KBPS = "pref_global_speed_limit_kbps_v4"
     private const val KEY_THROTTLE_ONLY_METERED = "pref_throttle_only_metered_v4"
     private const val KEY_SCHEDULER_ENABLED = "pref_scheduler_enabled_v4"
@@ -115,7 +122,6 @@ object UserPreferencesManager {
     private const val KEY_REAL_DEBRID_KEY = "pref_real_debrid_key_v4"
     private const val KEY_ALL_DEBRID_KEY = "pref_all_debrid_key_v4"
 
-    // Browser Shield & Experience Preferences
     private const val KEY_BROWSER_SHIELD_ENABLED = "pref_browser_shield_enabled_v5"
     private const val KEY_BROWSER_BLOCK_SCRIPT_POPUPS = "pref_browser_block_script_popups_v5"
     private const val KEY_BROWSER_WHITELISTED_HOSTS = "pref_browser_whitelisted_hosts_v5"
@@ -125,7 +131,6 @@ object UserPreferencesManager {
     private const val KEY_ADBLOCK_FILTERS_UPDATED_AT = "pref_adblock_filters_updated_at_v1"
     private const val KEY_ADBLOCK_FILTERS_COUNT = "pref_adblock_filters_count_v1"
 
-    // Data Saver, Resilience & Background Reliability (All data restrictions default OFF)
     private const val KEY_PAUSE_ON_METERED_DATA = "pref_pause_on_metered_data_v10"
     private const val KEY_DAILY_CELLULAR_CAP_MB = "pref_daily_cellular_cap_mb_v10"
     private const val KEY_PER_TASK_CELLULAR_CAP_MB = "pref_per_task_cellular_cap_mb_v10"
@@ -144,7 +149,6 @@ object UserPreferencesManager {
     private const val KEY_BATTERY_UNRESTRICTED_CONFIRMED = "pref_battery_unrestricted_confirmed_v1"
     private const val KEY_DATA_UNRESTRICTED_CONFIRMED = "pref_data_unrestricted_confirmed_v1"
 
-    // Native BitTorrent Engine Preferences
     private const val KEY_TORRENT_MAX_DL_KBPS = "pref_torrent_max_dl_kbps_v1"
     private const val KEY_TORRENT_MAX_UL_KBPS = "pref_torrent_max_ul_kbps_v1"
     private const val KEY_TORRENT_STOP_AT_RATIO_ONE = "pref_torrent_stop_at_ratio_one_v1"
@@ -162,12 +166,10 @@ object UserPreferencesManager {
     private const val KEY_TORRENT_SORT_ASCENDING = "pref_torrent_sort_ascending_v2"
     private const val KEY_TORRENT_VLC_TIP_DISMISSED = "pref_torrent_vlc_tip_dismissed_v1"
 
-    // In-App Updater Preferences
     private const val KEY_AUTO_CHECK_APP_UPDATES = "pref_auto_check_app_updates_v1"
     private const val KEY_LAST_APP_UPDATE_CHECK_MS = "pref_last_app_update_check_ms_v1"
     private const val KEY_SKIPPED_UPDATE_VERSION_CODE = "pref_skipped_update_version_code_v1"
 
-    // First-Install Background Onboarding
     private const val KEY_BACKGROUND_ONBOARDING_SHOWN = "pref_background_onboarding_shown_v1"
 
     val DEFAULT_PUBLIC_TRACKERS: List<String> = listOf(
@@ -269,10 +271,10 @@ object UserPreferencesManager {
     private val _schedulerEnabled = MutableStateFlow(false)
     val schedulerEnabled: StateFlow<Boolean> = _schedulerEnabled.asStateFlow()
 
-    private val _schedulerStartMinute = MutableStateFlow(120) // 02:00 AM
+    private val _schedulerStartMinute = MutableStateFlow(120)
     val schedulerStartMinute: StateFlow<Int> = _schedulerStartMinute.asStateFlow()
 
-    private val _schedulerEndMinute = MutableStateFlow(360) // 06:00 AM
+    private val _schedulerEndMinute = MutableStateFlow(360)
     val schedulerEndMinute: StateFlow<Int> = _schedulerEndMinute.asStateFlow()
 
     private val _dnsProvider = MutableStateFlow(DnsProvider.SYSTEM)
@@ -323,7 +325,6 @@ object UserPreferencesManager {
     private val _adblockDynamicDomainCount = MutableStateFlow(0)
     val adblockDynamicDomainCount: StateFlow<Int> = _adblockDynamicDomainCount.asStateFlow()
 
-    // Data Saver & Resilience StateFlows (All cellular limits default OFF for unlimited plans)
     private val _pauseOnMeteredData = MutableStateFlow(false)
     val pauseOnMeteredData: StateFlow<Boolean> = _pauseOnMeteredData.asStateFlow()
 
@@ -339,10 +340,10 @@ object UserPreferencesManager {
     private val _freeNightDataEnabled = MutableStateFlow(false)
     val freeNightDataEnabled: StateFlow<Boolean> = _freeNightDataEnabled.asStateFlow()
 
-    private val _freeNightStartMinute = MutableStateFlow(0) // 12:00 AM
+    private val _freeNightStartMinute = MutableStateFlow(0)
     val freeNightStartMinute: StateFlow<Int> = _freeNightStartMinute.asStateFlow()
 
-    private val _freeNightEndMinute = MutableStateFlow(360) // 06:00 AM
+    private val _freeNightEndMinute = MutableStateFlow(360)
     val freeNightEndMinute: StateFlow<Int> = _freeNightEndMinute.asStateFlow()
 
     private val _autoResumeOnReconnect = MutableStateFlow(true)
@@ -372,11 +373,10 @@ object UserPreferencesManager {
     private val _dataUnrestrictedConfirmed = MutableStateFlow(false)
     val dataUnrestrictedConfirmed: StateFlow<Boolean> = _dataUnrestrictedConfirmed.asStateFlow()
 
-    // BitTorrent Engine StateFlows
-    private val _torrentMaxDownloadKbps = MutableStateFlow(0) // 0 = Unlimited
+    private val _torrentMaxDownloadKbps = MutableStateFlow(0)
     val torrentMaxDownloadKbps: StateFlow<Int> = _torrentMaxDownloadKbps.asStateFlow()
 
-    private val _torrentMaxUploadKbps = MutableStateFlow(0) // 0 = Unlimited
+    private val _torrentMaxUploadKbps = MutableStateFlow(0)
     val torrentMaxUploadKbps: StateFlow<Int> = _torrentMaxUploadKbps.asStateFlow()
 
     private val _torrentStopSeedingAtRatioOne = MutableStateFlow(true)
@@ -788,12 +788,6 @@ object UserPreferencesManager {
         }
     }
 
-    /**
-     * Mainstream video platforms run their own full-size, transparent player layers (tap targets, gesture
-     * zones, cued-thumbnail overlays) that the clickjack/overlay shield cannot tell apart from an ad trap,
-     * which broke their player controls (notably m.youtube.com). They do not use popunder ads, so the
-     * script-level popup/overlay shield stays out of their way; network ad blocking still applies.
-     */
     private val DEFAULT_TRUSTED_VIDEO_HOSTS: Set<String> = setOf(
         "youtube.com",
         "youtube-nocookie.com",

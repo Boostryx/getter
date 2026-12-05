@@ -26,6 +26,7 @@ class SchedulerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val appCtx = context.applicationContext
         UserPreferencesManager.init(appCtx)
+        com.getter.core.I18n.init(appCtx)
         DownloadManagerCore.init(appCtx)
         TorrentEngineManager.init(appCtx)
 
@@ -52,8 +53,6 @@ class SchedulerReceiver : BroadcastReceiver() {
                         }
                     }
                     DownloadForegroundService.ACTION_CANCEL -> {
-                        // Destructive cancel is confirmed inside the app (ACTION_CONFIRM_CANCEL). A stale
-                        // broadcast from an older notification must only pause, never delete.
                         if (!targetTaskId.isNullOrBlank()) {
                             if (targetTaskId.startsWith("torrent:")) {
                                 TorrentEngineManager.pauseTorrent(targetTaskId.removePrefix("torrent:"))

@@ -25,14 +25,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import com.getter.core.tr
 
-/**
- * The bundled yt-dlp (with its own Python and QuickJS for sites that need a JS runtime) and FFmpeg.
- *
- * Both are unpacked by youtubedl-android on first use (a few seconds, once per app version), so nothing
- * here runs on app start: the first extraction or merge initializes them, and the Settings screen shows
- * their state. yt-dlp updates itself from GitHub (stable / nightly / master); FFmpeg ships with the app.
- */
 object MediaRuntime {
     private const val TAG = "GetterMedia"
     private const val AUTO_UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
@@ -57,7 +51,6 @@ object MediaRuntime {
     @Volatile
     private var ffmpegPathCache: String? = null
 
-    /** Unpacks and initializes yt-dlp and FFmpeg once. Returns true when yt-dlp can run. */
     suspend fun ensureReady(context: Context): Boolean = withContext(Dispatchers.IO) {
         val s = _state.value
         if (s.ytdlpReady && s.ffmpegReady) return@withContext true
@@ -71,11 +64,11 @@ object MediaRuntime {
             var ffOk = _state.value.ffmpegReady
             if (!ytOk) {
                 runCatching { YoutubeDL.getInstance().init(app); ytOk = true }
-                    .onFailure { error = "yt-dlp couldn't start: ${it.message ?: it.javaClass.simpleName}"; Log.e(TAG, "yt-dlp init", it) }
+                    .onFailure { error = tr("yt-dlp couldn't start: {0}", it.message ?: it.javaClass.simpleName); Log.e(TAG, "yt-dlp init", it) }
             }
             if (!ffOk) {
                 runCatching { FFmpeg.getInstance().init(app); ffOk = true }
-                    .onFailure { if (error == null) error = "FFmpeg couldn't start: ${it.message}"; Log.e(TAG, "ffmpeg init", it) }
+                    .onFailure { if (error == null) error = tr("FFmpeg couldn't start: {0}", it.message); Log.e(TAG, "ffmpeg init", it) }
             }
             val version = if (ytOk) runCatching { YoutubeDL.getInstance().version(app) }.getOrNull() else null
             _state.update {
@@ -92,7 +85,6 @@ object MediaRuntime {
         }
     }
 
-    /** Updates yt-dlp from the chosen channel. Returns a message for the user. */
     suspend fun updateYtdlp(context: Context, channel: YtdlpChannel = MediaPreferences.channel.value): Result<String> =
         withContext(Dispatchers.IO) {
             val app = context.applicationContext
@@ -110,12 +102,12 @@ object MediaRuntime {
                     _state.update { it.copy(ytdlpVersion = version ?: it.ytdlpVersion) }
                     MediaPreferences.lastAutoUpdateCheckMs = System.currentTimeMillis()
                     when (status) {
-                        YoutubeDL.UpdateStatus.DONE -> "yt-dlp updated to ${version ?: "the latest version"}"
-                        YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "yt-dlp is up to date (${version ?: channel.label})"
-                        else -> "yt-dlp update check finished"
+                        YoutubeDL.UpdateStatus.DONE -> tr("yt-dlp updated to {0}", version ?: tr("the latest version"))
+                        YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> tr("yt-dlp is up to date ({0})", version ?: channel.label)
+                        else -> tr("yt-dlp update check finished")
                     }
                 }
-                val message = result.fold({ it }, { "Update failed: ${friendlyUpdateError(it)}" })
+                val message = result.fold({ it }, { tr("Update failed: {0}", friendlyUpdateError(it)) })
                 _state.update { it.copy(updating = false, lastUpdateMessage = message) }
                 result.fold({ Result.success(it) }, { Result.failure(IllegalStateException(message, it)) })
             }
@@ -124,14 +116,13 @@ object MediaRuntime {
     private fun friendlyUpdateError(t: Throwable): String {
         val m = t.message.orEmpty()
         return when {
-            m.contains("Unable to resolve host", true) || m.contains("UnknownHost", true) -> "no internet connection"
-            m.contains("rate limit", true) || m.contains("403") -> "GitHub is limiting requests, try again later"
+            m.contains("Unable to resolve host", true) || m.contains("UnknownHost", true) -> tr("no internet connection")
+            m.contains("rate limit", true) || m.contains("403") -> tr("GitHub is limiting requests, try again later")
             m.isBlank() -> t.javaClass.simpleName
             else -> m.take(120)
         }
     }
 
-    /** Keeps yt-dlp fresh: sites change often and old versions stop working. At most every few days. */
     private fun maybeAutoUpdate(app: Context) {
         if (!MediaPreferences.autoUpdateYtdlp.value) return
         val last = MediaPreferences.lastAutoUpdateCheckMs
@@ -141,9 +132,6 @@ object MediaRuntime {
         bgScope.launch { runCatching { updateYtdlp(app) } }
     }
 
-    // ---------------------------------------------------------------- FFmpeg
-
-    /** Path of the bundled FFmpeg binary (shipped as libffmpeg.so so Android installs it executable). */
     fun resolveFfmpegPath(context: Context): String? {
         ffmpegPathCache?.let { if (File(it).exists()) return it }
         val candidates = listOf(
@@ -170,10 +158,6 @@ object MediaRuntime {
         )
     }
 
-    /**
-     * Runs FFmpeg with [args] (without the binary itself). Cancelling the coroutine kills the process.
-     * Returns the exit code and the last lines of its output.
-     */
     suspend fun runFfmpeg(context: Context, args: List<String>): Pair<Int, String> {
         val app = context.applicationContext
         ensureReady(app)
@@ -202,12 +186,6 @@ object MediaRuntime {
         }
     }
 
-    // ---------------------------------------------------------------- yt-dlp
-
-    /**
-     * Runs a yt-dlp request. Cancelling the coroutine kills the process (and its children).
-     * [onLine] receives each output line (progress lines included).
-     */
     suspend fun runYtdlp(
         context: Context,
         request: YoutubeDLRequest,
@@ -235,7 +213,6 @@ object MediaRuntime {
         }
     }
 
-    /** Network options shared by every yt-dlp call: the app's proxy, timeouts and retries. */
     fun applyNetworkOptions(request: YoutubeDLRequest) {
         request.addOption("--socket-timeout", 20)
         request.addOption("--retries", 10)

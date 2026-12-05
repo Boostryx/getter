@@ -9,7 +9,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -179,6 +178,8 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.getter.core.tr
+import com.getter.core.trDynamic
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -230,7 +231,6 @@ fun TorrentsScreen(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    // Multi-select state (matching Downloads tab)
     var selectedHashes by remember { mutableStateOf(emptySet<String>()) }
     var multiSelectMenuExpanded by remember { mutableStateOf(false) }
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
@@ -243,7 +243,6 @@ fun TorrentsScreen(
     var activeSafetyReportTorrent by remember { mutableStateOf<TorrentTask?>(null) }
     val currentSortOption = remember(sortOptionRaw) { TorrentSortOption.fromName(sortOptionRaw) }
 
-    // Prune deleted torrents from active selection
     LaunchedEffect(torrents) {
         if (selectedHashes.isNotEmpty()) {
             val validHashes = torrents.map { it.infoHash }.toSet()
@@ -320,7 +319,6 @@ fun TorrentsScreen(
     ) {
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Top Header Bar OR Contextual Multi-Select Action Bar
         if (isMultiSelectMode) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -346,7 +344,7 @@ fun TorrentsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Exit multi-select",
+                                contentDescription = tr("Exit multi-select"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -369,14 +367,14 @@ fun TorrentsScreen(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onBatchPause(selectedHashes)
-                                Toast.makeText(context, "Paused ${selectedHashes.size} torrent(s)", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, tr("Paused {0} torrent(s)", selectedHashes.size), Toast.LENGTH_SHORT).show()
                                 selectedHashes = emptySet()
                             },
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Pause,
-                                contentDescription = "Pause selected",
+                                contentDescription = tr("Pause selected"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -385,14 +383,14 @@ fun TorrentsScreen(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onBatchResume(selectedHashes)
-                                Toast.makeText(context, "Resumed ${selectedHashes.size} torrent(s)", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, tr("Resumed {0} torrent(s)", selectedHashes.size), Toast.LENGTH_SHORT).show()
                                 selectedHashes = emptySet()
                             },
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = "Resume selected",
+                                contentDescription = tr("Resume selected"),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(21.dp)
                             )
@@ -407,7 +405,7 @@ fun TorrentsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = "Delete selected",
+                                contentDescription = tr("Delete selected"),
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -420,7 +418,7 @@ fun TorrentsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.MoreVert,
-                                    contentDescription = "More batch actions",
+                                    contentDescription = tr("More batch actions"),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -429,7 +427,7 @@ fun TorrentsScreen(
                                 onDismissRequest = { multiSelectMenuExpanded = false }
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text(if (allVisibleSelected) "Deselect All" else "Select All") },
+                                    text = { Text(if (allVisibleSelected) tr("Deselect All") else tr("Select All")) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = if (allVisibleSelected) Icons.Filled.Close else Icons.Filled.CheckCircle,
@@ -446,7 +444,7 @@ fun TorrentsScreen(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Invert Selection") },
+                                    text = { Text(tr("Invert Selection")) },
                                     leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
@@ -456,7 +454,7 @@ fun TorrentsScreen(
                                 )
                                 HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text("Copy Magnet / Info-Hashes") },
+                                    text = { Text(tr("Copy Magnet / Info-Hashes")) },
                                     leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
@@ -464,23 +462,23 @@ fun TorrentsScreen(
                                             t.magnetUri?.takeIf { it.isNotBlank() } ?: t.infoHash
                                         }
                                         if (payload.isNotBlank()) {
-                                            SystemFileIntegration.copyToClipboard(context, "Torrent Magnets", payload)
+                                            SystemFileIntegration.copyToClipboard(context, tr("Torrent Magnets"), payload)
                                         }
                                         selectedHashes = emptySet()
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Force Recheck") },
+                                    text = { Text(tr("Force Recheck")) },
                                     leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
                                         onBatchForceRecheck(selectedHashes)
-                                        Toast.makeText(context, "Rechecking ${selectedHashes.size} torrent(s)…", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, tr("Rechecking {0} torrent(s)…", selectedHashes.size), Toast.LENGTH_SHORT).show()
                                         selectedHashes = emptySet()
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Set Priority") },
+                                    text = { Text(tr("Set Priority")) },
                                     leadingIcon = { Icon(Icons.Filled.Speed, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
@@ -489,15 +487,15 @@ fun TorrentsScreen(
                                 )
                                 val anySequentialOff = selectedTasks.any { !it.sequentialDownload }
                                 DropdownMenuItem(
-                                    text = { Text(if (anySequentialOff) "Enable Sequential Download" else "Disable Sequential Download") },
+                                    text = { Text(if (anySequentialOff) tr("Enable Sequential Download") else tr("Disable Sequential Download")) },
                                     leadingIcon = { Icon(Icons.Filled.LiveTv, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
                                         onBatchSetSequential(selectedHashes, anySequentialOff)
                                         Toast.makeText(
                                             context,
-                                            if (anySequentialOff) "Sequential enabled for ${selectedHashes.size} torrent(s)"
-                                            else "Sequential disabled for ${selectedHashes.size} torrent(s)",
+                                            if (anySequentialOff) tr("Sequential enabled for {0} torrent(s)", selectedHashes.size)
+                                            else tr("Sequential disabled for {0} torrent(s)", selectedHashes.size),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                         selectedHashes = emptySet()
@@ -509,7 +507,6 @@ fun TorrentsScreen(
                 }
             }
         } else {
-            // Title + actions on one line; the title shrinks a little on narrow screens instead of wrapping
             androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val roomyHeader = maxWidth >= 400.dp
             Row(
@@ -517,7 +514,7 @@ fun TorrentsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SingleLineFitText(
-                    text = "Torrents",
+                    text = tr("Torrents"),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     minFontSize = 20.sp,
@@ -546,7 +543,7 @@ fun TorrentsScreen(
                     ) {
                         Icon(
                             imageVector = if (searchExpanded) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = "Search torrents",
+                            contentDescription = tr("Search torrents"),
                             tint = if (searchExpanded || searchQuery.isNotBlank()) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -563,7 +560,7 @@ fun TorrentsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Sort,
-                                contentDescription = "Sort torrents",
+                                contentDescription = tr("Sort torrents"),
                                 tint = if (currentSortOption != TorrentSortOption.DATE_ADDED || sortAscending) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -628,7 +625,7 @@ fun TorrentsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.FileOpen,
-                            contentDescription = "Open .torrent file",
+                            contentDescription = tr("Open .torrent file"),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
                         )
@@ -641,7 +638,7 @@ fun TorrentsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
-                                contentDescription = "Torrent actions",
+                                contentDescription = tr("Torrent actions"),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -651,7 +648,7 @@ fun TorrentsScreen(
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Add Magnet Link") },
+                                text = { Text(tr("Add Magnet Link")) },
                                 leadingIcon = { Icon(Icons.Filled.Link, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -659,7 +656,7 @@ fun TorrentsScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Open .torrent File") },
+                                text = { Text(tr("Open .torrent File")) },
                                 leadingIcon = { Icon(Icons.Filled.FileOpen, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -669,7 +666,7 @@ fun TorrentsScreen(
                             if (activeCount > 0) {
                                 HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text("Pause All Active") },
+                                    text = { Text(tr("Pause All Active")) },
                                     leadingIcon = { Icon(Icons.Filled.PauseCircleOutline, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -679,7 +676,7 @@ fun TorrentsScreen(
                             }
                             if (pausedCount > 0) {
                                 DropdownMenuItem(
-                                    text = { Text("Resume All Paused") },
+                                    text = { Text(tr("Resume All Paused")) },
                                     leadingIcon = { Icon(Icons.Filled.PlayCircleOutline, contentDescription = null) },
                                     onClick = {
                                         menuExpanded = false
@@ -694,17 +691,16 @@ fun TorrentsScreen(
             }
         }
 
-        // Inline Search Input Bar
         AnimatedVisibility(visible = searchExpanded && !isMultiSelectMode) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search name, file, or info-hash…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(tr("Search name, file, or info-hash…"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Close, contentDescription = tr("Clear search"), modifier = Modifier.size(18.dp))
                         }
                     }
                 },
@@ -716,7 +712,6 @@ fun TorrentsScreen(
             )
         }
 
-        // Row 2: Status & Transfer Speed Strip (only visible when transfers active)
         AnimatedVisibility(visible = torrents.isNotEmpty() && (totalDownBps > 0L || totalUpBps > 0L || activeCount > 0)) {
             FlowRow(
                 modifier = Modifier
@@ -726,7 +721,7 @@ fun TorrentsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "$activeCount active · ${torrents.size} total",
+                    text = tr("{0} active · {1} total", activeCount, torrents.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -765,7 +760,6 @@ fun TorrentsScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Overnight schedule applies to torrents too
         if (!scheduleBannerText.isNullOrBlank()) {
             ScheduleStatusBanner(
                 statusText = scheduleBannerText,
@@ -823,7 +817,7 @@ fun TorrentsScreen(
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "Battery Saver active · Reduced background speed & peer limit",
+                        text = tr("Battery Saver active · Reduced background speed & peer limit"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                         maxLines = 1,
@@ -833,7 +827,6 @@ fun TorrentsScreen(
             }
         }
 
-        // Filter Chips Row
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
@@ -847,7 +840,7 @@ fun TorrentsScreen(
                     onClick = { selectedFilter = label },
                     label = {
                         Text(
-                            text = label,
+                            text = tr(label),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -865,14 +858,17 @@ fun TorrentsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 val emptyTitle = when {
-                    searchQuery.isNotBlank() -> "No matching torrents"
-                    selectedFilter == "All" -> "No torrents yet"
-                    else -> "No $selectedFilter torrents"
+                    searchQuery.isNotBlank() -> tr("No matching torrents")
+                    selectedFilter == "All" -> tr("No torrents yet")
+                    selectedFilter == "Active" -> tr("No active torrents")
+                    selectedFilter == "Seeding" -> tr("No seeding torrents")
+                    selectedFilter == "Completed" -> tr("No completed torrents")
+                    else -> tr("No paused torrents")
                 }
                 val emptyBody = when {
-                    searchQuery.isNotBlank() -> "Try a different torrent name, file name, or info-hash"
-                    selectedFilter == "All" -> "Paste a magnet link, tap a magnet in the browser, or open a .torrent file from storage"
-                    else -> "Switch filters or add a new torrent to get started"
+                    searchQuery.isNotBlank() -> tr("Try a different torrent name, file name, or info-hash")
+                    selectedFilter == "All" -> tr("Paste a magnet link, tap a magnet in the browser, or open a .torrent file from storage")
+                    else -> tr("Switch filters or add a new torrent to get started")
                 }
                 if (isLandscape) {
                     Row(
@@ -926,7 +922,7 @@ fun TorrentsScreen(
                             ) {
                                 Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Add Magnet Link", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                                Text(tr("Add Magnet Link"), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                             }
                             FilledTonalButton(
                                 onClick = onPickTorrentFile,
@@ -934,7 +930,7 @@ fun TorrentsScreen(
                             ) {
                                 Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Open .torrent File", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                Text(tr("Open .torrent File"), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -982,7 +978,7 @@ fun TorrentsScreen(
                         ) {
                             Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add Magnet Link", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                            Text(tr("Add Magnet Link"), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -993,7 +989,7 @@ fun TorrentsScreen(
                         ) {
                             Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Open .torrent File", maxLines = 1, softWrap = false)
+                            Text(tr("Open .torrent File"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1121,7 +1117,7 @@ fun TorrentsScreen(
                 onBatchSetPriority(selectedHashes, priority)
                 showBatchPriorityDialog = false
                 selectedHashes = emptySet()
-                Toast.makeText(context, "${priority.label} priority for $count torrent(s)", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("{0} priority for {1} torrent(s)", priority.label, count), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1137,7 +1133,7 @@ fun TorrentsScreen(
                 selectedHashes = emptySet()
                 Toast.makeText(
                     context,
-                    if (deleteFiles) "Deleted $count torrent(s) and files" else "Removed $count torrent(s) from list",
+                    if (deleteFiles) tr("Deleted {0} torrent(s) and files", count) else tr("Removed {0} torrent(s) from list", count),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1206,11 +1202,8 @@ fun TorrentTaskCard(
             )
     ) {
         Column(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .animateContentSize(animationSpec = tween(durationMillis = 200))
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Top Row: Icon (or Selection Check) + Name + Pause/Resume + Delete
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1259,7 +1252,7 @@ fun TorrentTaskCard(
                         )
                         if (task.files.size > 1) {
                             Text(
-                                text = "· ${task.files.count { it.selected }}/${task.files.size} files",
+                                text = tr("· {0}/{1} files", task.files.count { it.selected }, task.files.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1296,7 +1289,7 @@ fun TorrentTaskCard(
                         ) { running ->
                             Icon(
                                 imageVector = if (running) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (running) "Pause" else "Resume",
+                                contentDescription = if (running) tr("Pause") else tr("Resume"),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -1312,7 +1305,7 @@ fun TorrentTaskCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.DeleteOutline,
-                            contentDescription = "Delete torrent",
+                            contentDescription = tr("Delete torrent"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -1322,7 +1315,6 @@ fun TorrentTaskCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Progress Bar
             if (task.status == TorrentStatusState.FETCHING_METADATA || task.status == TorrentStatusState.CHECKING) {
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -1348,7 +1340,6 @@ fun TorrentTaskCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Size & Percentage row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1357,31 +1348,40 @@ fun TorrentTaskCard(
                 val sizeLabel = if (task.effectiveTotalBytes > 0L) {
                     "${MdmFileUtils.formatByteCount(task.downloadedBytes)} / ${MdmFileUtils.formatByteCount(task.effectiveTotalBytes)}"
                 } else {
-                    "Resolving size…"
+                    tr("Resolving size…")
                 }
                 Text(
                     text = sizeLabel,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.withTabularDigits(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
+                val percentStyle = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold
+                )
                 Text(
                     text = "${task.progressPercent}%",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                    style = percentStyle,
                     color = statusColor,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    modifier = Modifier.stableWidth(
+                        resetKey = task.status,
+                        template = "100%",
+                        style = percentStyle,
+                        alignEnd = true
+                    )
                 )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Speeds, Seeds/Peers, Ratio, ETA strip (responsive spacing on mobile)
+            val metricStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
+            val showEta = task.status == TorrentStatusState.DOWNLOADING || task.etaSeconds > 0L
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1399,11 +1399,11 @@ fun TorrentTaskCard(
                     )
                     Text(
                         text = TorrentFileHelper.formatSpeed(task.downloadSpeedBps),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        style = metricStyle,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.stableWidth(task.status, "000.0 KB/s", metricStyle)
                     )
                 }
 
@@ -1419,11 +1419,11 @@ fun TorrentTaskCard(
                     )
                     Text(
                         text = TorrentFileHelper.formatSpeed(task.uploadSpeedBps),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        style = metricStyle,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.stableWidth(task.status, "000.0 KB/s", metricStyle)
                     )
                 }
 
@@ -1439,31 +1439,35 @@ fun TorrentTaskCard(
                     )
                     Text(
                         text = "S:${task.connectedSeeds}(${task.totalSeeds}) · P:${task.connectedPeers}(${task.totalPeers})",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        style = metricStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.stableWidth(task.status, "S:00(000) · P:00(000)", metricStyle)
                     )
                 }
 
                 Text(
                     text = "R:${TorrentFileHelper.formatRatio(task.shareRatio)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    style = metricStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    modifier = Modifier.stableWidth(task.status, "R:0.00", metricStyle)
                 )
 
-                if (task.etaSeconds > 0L) {
+                if (showEta) {
                     Text(
-                        text = "ETA ${MdmFileUtils.formatDuration(task.etaSeconds)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        text = if (task.etaSeconds > 0L) {
+                            "ETA ${MdmFileUtils.formatDuration(task.etaSeconds)}"
+                        } else {
+                            tr("ETA ∞")
+                        },
+                        style = metricStyle,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.stableWidth(task.status, "ETA 00m 00s", metricStyle)
                     )
                 }
             }
@@ -1471,7 +1475,7 @@ fun TorrentTaskCard(
             if (!task.errorMessage.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = task.errorMessage,
+                    text = trDynamic(task.errorMessage),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (task.status == TorrentStatusState.ERROR) {
                         MaterialTheme.colorScheme.error
@@ -1483,7 +1487,6 @@ fun TorrentTaskCard(
                 )
             }
 
-            // Nerd Mode Piece Map Visualizer
             AnimatedVisibility(visible = nerdModeEnabled && task.pieceMap != null) {
                 task.pieceMap?.let { pMap ->
                     Column(
@@ -1500,7 +1503,7 @@ fun TorrentTaskCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${pMap.completedPieces}/${pMap.totalPieces} pieces · ${MdmFileUtils.formatByteCount(pMap.pieceLengthBytes.toLong())}",
+                                text = tr("{0}/{1} pieces · {2}", pMap.completedPieces, pMap.totalPieces, MdmFileUtils.formatByteCount(pMap.pieceLengthBytes.toLong())),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1522,7 +1525,6 @@ fun TorrentTaskCard(
                 }
             }
 
-            // Quick Actions Row: Stream/Play Media + Sequential Toggle + Files
             Spacer(modifier = Modifier.height(10.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1563,11 +1565,11 @@ fun TorrentTaskCard(
                             )
                             Text(
                                 text = if (task.status == TorrentStatusState.COMPLETED || task.status == TorrentStatusState.SEEDING) {
-                                    "Play"
+                                    tr("Play")
                                 } else if (readyToStream) {
-                                    "Stream Now"
+                                    tr("Stream Now")
                                 } else {
-                                    "Play (Buffering)"
+                                    tr("Play (Buffering)")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -1579,7 +1581,6 @@ fun TorrentTaskCard(
                     }
                 }
 
-                // Sequential Toggle Chip
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = if (task.sequentialDownload) {
@@ -1614,7 +1615,7 @@ fun TorrentTaskCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = if (task.sequentialDownload) "Sequential ON" else "Sequential",
+                            text = if (task.sequentialDownload) tr("Sequential ON") else tr("Sequential"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (task.sequentialDownload) FontWeight.Bold else FontWeight.Medium,
                             color = if (task.sequentialDownload) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1624,7 +1625,6 @@ fun TorrentTaskCard(
                     }
                 }
 
-                // Files & Inspector Chip
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1645,7 +1645,7 @@ fun TorrentTaskCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Inspect",
+                            text = tr("Inspect"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1703,7 +1703,7 @@ fun TorrentTaskCard(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "Exported",
+                                text = tr("Exported"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 maxLines = 1,
@@ -1782,7 +1782,6 @@ fun TorrentPieceVisualizerBar(
                 }
             }
 
-            // Highlight sequential streaming write-head
             if (isActive && pieceMap.sequentialHeadBucket in 0 until count) {
                 val headX = pieceMap.sequentialHeadBucket * cellWidth
                 drawRect(
@@ -1826,7 +1825,7 @@ fun AddTorrentSourceDialog(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Text("Add Torrent", style = MaterialTheme.typography.titleLarge)
+                Text(tr("Add Torrent"), style = MaterialTheme.typography.titleLarge)
             }
         },
         text = {
@@ -1837,7 +1836,7 @@ fun AddTorrentSourceDialog(
                 OutlinedTextField(
                     value = magnetInput,
                     onValueChange = { magnetInput = it },
-                    label = { Text("Magnet Link or .torrent URL") },
+                    label = { Text(tr("Magnet Link or .torrent URL")) },
                     placeholder = { Text("magnet:?xt=urn:btih:…") },
                     singleLine = true,
                     trailingIcon = {
@@ -1851,7 +1850,7 @@ fun AddTorrentSourceDialog(
                                 }
                             }
                         ) {
-                            Icon(Icons.Filled.ContentPaste, contentDescription = "Paste")
+                            Icon(Icons.Filled.ContentPaste, contentDescription = tr("Paste"))
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -1866,7 +1865,7 @@ fun AddTorrentSourceDialog(
                 ) {
                     Icon(Icons.Filled.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Browse .torrent File", maxLines = 1)
+                    Text(tr("Browse .torrent File"), maxLines = 1)
                 }
             }
         },
@@ -1875,12 +1874,12 @@ fun AddTorrentSourceDialog(
                 onClick = { onParseMagnet(extractedMagnet) },
                 enabled = isValidSource
             ) {
-                Text("Inspect Metadata", maxLines = 1, softWrap = false)
+                Text(tr("Inspect Metadata"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -1939,7 +1938,7 @@ fun AddTorrentPreFlightDialog(
                     .fillMaxWidth(0.92f)
                     .widthIn(max = 520.dp),
                 title = {
-                    Text(text = "Fetching Torrent Metadata", style = MaterialTheme.typography.titleLarge)
+                    Text(text = tr("Fetching Torrent Metadata"), style = MaterialTheme.typography.titleLarge)
                 },
                 text = {
                     Column(
@@ -1970,13 +1969,13 @@ fun AddTorrentPreFlightDialog(
                 confirmButton = {
                     if (!parseState.rawMagnetUri.isNullOrBlank()) {
                         FilledTonalButton(onClick = { onAddMagnetWithoutWaiting(parseState.rawMagnetUri) }) {
-                            Text("Start in Background", maxLines = 1, softWrap = false)
+                            Text(tr("Start in Background"), maxLines = 1, softWrap = false)
                         }
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", maxLines = 1, softWrap = false)
+                        Text(tr("Cancel"), maxLines = 1, softWrap = false)
                     }
                 }
             )
@@ -1989,7 +1988,7 @@ fun AddTorrentPreFlightDialog(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
                     .widthIn(max = 520.dp),
-                title = { Text("Could Not Parse Torrent", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(tr("Could Not Parse Torrent"), style = MaterialTheme.typography.titleLarge) },
                 text = {
                     Column(
                         modifier = Modifier
@@ -1997,7 +1996,7 @@ fun AddTorrentPreFlightDialog(
                             .verticalScroll(rememberScrollState())
                     ) {
                         Text(
-                            text = parseState.message,
+                            text = trDynamic(parseState.message),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2006,18 +2005,18 @@ fun AddTorrentPreFlightDialog(
                 confirmButton = {
                     if (!parseState.rawMagnetUri.isNullOrBlank()) {
                         Button(onClick = { onAddMagnetWithoutWaiting(parseState.rawMagnetUri) }) {
-                            Text("Add Anyway", maxLines = 1, softWrap = false)
+                            Text(tr("Add Anyway"), maxLines = 1, softWrap = false)
                         }
                     } else {
                         Button(onClick = onDismiss) {
-                            Text("OK", maxLines = 1, softWrap = false)
+                            Text(tr("OK"), maxLines = 1, softWrap = false)
                         }
                     }
                 },
                 dismissButton = {
                     if (!parseState.rawMagnetUri.isNullOrBlank()) {
                         TextButton(onClick = onDismiss) {
-                            Text("Cancel", maxLines = 1, softWrap = false)
+                            Text(tr("Cancel"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -2075,9 +2074,9 @@ fun AddTorrentPreFlightDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             val pieceMeta = if (preview.pieceCount > 0) {
-                                "${MdmFileUtils.formatByteCount(selectedSizeBytes)} · ${preview.pieceCount} pcs (${MdmFileUtils.formatByteCount(preview.pieceLength.toLong())})"
+                                tr("{0} · {1} pcs ({2})", MdmFileUtils.formatByteCount(selectedSizeBytes), preview.pieceCount, MdmFileUtils.formatByteCount(preview.pieceLength.toLong()))
                             } else {
-                                "Metadata will load from peers"
+                                tr("Metadata will load from peers")
                             }
                             Text(
                                 text = pieceMeta,
@@ -2088,19 +2087,17 @@ fun AddTorrentPreFlightDialog(
                             )
                         }
                         IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Close, contentDescription = tr("Close"), modifier = Modifier.size(18.dp))
                         }
                     }
                 },
                 text = {
-                    // Single unified LazyColumn prevents nested-scroll collapse inside AlertDialog
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = dialogListMaxHeight)
                     ) {
-                        // Sequential Download (Stream while downloading) toggle card
                         item(key = "sequential_toggle") {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -2132,12 +2129,12 @@ fun AddTorrentPreFlightDialog(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = "Sequential Download",
+                                                text = tr("Sequential Download"),
                                                 style = MaterialTheme.typography.titleSmall
                                             )
                                         }
                                         Text(
-                                            text = "Download pieces in order so you can stream videos while downloading",
+                                            text = tr("Download pieces in order so you can stream videos while downloading"),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2151,7 +2148,6 @@ fun AddTorrentPreFlightDialog(
                             }
                         }
 
-                        // Save Folder Selector
                         item(key = "save_location") {
                             SaveLocationSelectorRow(
                                 selectedDirectoryPath = customDir ?: defaultDir,
@@ -2169,7 +2165,6 @@ fun AddTorrentPreFlightDialog(
                             )
                         }
 
-                        // File Selection Checklist
                         if (preview.files.isNotEmpty()) {
                             item(key = "files_header") {
                                 Row(
@@ -2180,7 +2175,7 @@ fun AddTorrentPreFlightDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Files (${selectedIndices.size}/${preview.files.size})",
+                                        text = tr("Files ({0}/{1})", selectedIndices.size, preview.files.size),
                                         style = MaterialTheme.typography.titleSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -2206,7 +2201,7 @@ fun AddTorrentPreFlightDialog(
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                                 modifier = Modifier.height(28.dp)
                                             ) {
-                                                Text("Media", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                                Text(tr("Media"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                             }
                                         }
                                         TextButton(
@@ -2214,7 +2209,7 @@ fun AddTorrentPreFlightDialog(
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                             modifier = Modifier.height(28.dp)
                                         ) {
-                                            Text("None", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                            Text(tr("None"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -2318,12 +2313,12 @@ fun AddTorrentPreFlightDialog(
                                         modifier = Modifier.padding(12.dp)
                                     ) {
                                         Text(
-                                            text = "File list not received from swarm yet",
+                                            text = tr("File list not received from swarm yet"),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = "You can retry fetching metadata now to pick individual files, or tap Download to fetch metadata in the background and manage files from the Torrents tab.",
+                                            text = tr("You can retry fetching metadata now to pick individual files, or tap Download to fetch metadata in the background and manage files from the Torrents tab."),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2339,7 +2334,7 @@ fun AddTorrentPreFlightDialog(
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Retry Metadata", maxLines = 1, softWrap = false)
+                                                Text(tr("Retry Metadata"), maxLines = 1, softWrap = false)
                                             }
                                         }
                                     }
@@ -2366,7 +2361,7 @@ fun AddTorrentPreFlightDialog(
                             },
                             enabled = canStart
                         ) {
-                            Text("Add Paused", maxLines = 1, softWrap = false)
+                            Text(tr("Add Paused"), maxLines = 1, softWrap = false)
                         }
                         Button(
                             onClick = {
@@ -2383,7 +2378,7 @@ fun AddTorrentPreFlightDialog(
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Download", maxLines = 1, softWrap = false)
+                            Text(tr("Download"), maxLines = 1, softWrap = false)
                         }
                     }
                 },
@@ -2393,11 +2388,13 @@ fun AddTorrentPreFlightDialog(
     }
 }
 
-private enum class TorrentInspectorTab(val label: String) {
+private enum class TorrentInspectorTab(private val labelSource: String) {
     OVERVIEW("Overview"),
     FILES("Files"),
     TRACKERS("Trackers"),
-    PEERS("Peers")
+    PEERS("Peers");
+
+    val label: String get() = tr(labelSource)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -2437,7 +2434,7 @@ fun TorrentDetailsBottomSheet(
 
     var liveTrackers by remember(task.infoHash) { mutableStateOf<List<TorrentTrackerInfo>>(emptyList()) }
     var livePeers by remember(task.infoHash) { mutableStateOf<List<TorrentPeerInfo>>(emptyList()) }
-    var editingLimitKind by remember { mutableStateOf<String?>(null) } // "DL" or "UL"
+    var editingLimitKind by remember { mutableStateOf<String?>(null) }
     var showAddTrackersDialog by remember { mutableStateOf(false) }
     val vlcTipDismissed by UserPreferencesManager.torrentVlcTipDismissed.collectAsState()
     var pendingDetailVlcTip by remember { mutableStateOf<TorrentFileItem?>(null) }
@@ -2504,7 +2501,6 @@ fun TorrentDetailsBottomSheet(
                 )
             }
 
-            // Clean 4-Tab Inspector Bar (Overview · Files · Trackers · Peers)
             item(key = "inspector_tabs") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2553,7 +2549,6 @@ fun TorrentDetailsBottomSheet(
                     }
 
                     item(key = "overview_telemetry") {
-                        // Telemetry summary grid
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2570,7 +2565,7 @@ fun TorrentDetailsBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Status",
+                                        text = tr("Status"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f)
@@ -2590,7 +2585,7 @@ fun TorrentDetailsBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Downloaded / Selected",
+                                        text = tr("Downloaded / Selected"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f)
@@ -2610,7 +2605,7 @@ fun TorrentDetailsBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Uploaded · Ratio",
+                                        text = tr("Uploaded · Ratio"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f)
@@ -2630,7 +2625,7 @@ fun TorrentDetailsBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Seeds / Peers",
+                                        text = tr("Seeds / Peers"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f)
@@ -2650,7 +2645,7 @@ fun TorrentDetailsBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Torrent ID",
+                                        text = tr("Torrent ID"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f)
@@ -2670,7 +2665,7 @@ fun TorrentDetailsBottomSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Save Folder",
+                                        text = tr("Save Folder"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2688,12 +2683,11 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
 
-                    // Piece Map
                     task.pieceMap?.let { pMap ->
                         item(key = "overview_piecemap") {
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(
-                                    text = "Piece Map (${pMap.completedPieces} / ${pMap.totalPieces} · ${MdmFileUtils.formatByteCount(pMap.pieceLengthBytes.toLong())})",
+                                    text = tr("Piece Map ({0} / {1} · {2})", pMap.completedPieces, pMap.totalPieces, MdmFileUtils.formatByteCount(pMap.pieceLengthBytes.toLong())),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 TorrentPieceVisualizerBar(
@@ -2704,7 +2698,6 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
 
-                    // Sequential switch
                     item(key = "overview_sequential") {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -2718,9 +2711,9 @@ fun TorrentDetailsBottomSheet(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Sequential Download", style = MaterialTheme.typography.titleSmall)
+                                    Text(tr("Sequential Download"), style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        "Download pieces in order for smooth video playback while downloading",
+                                        tr("Download pieces in order for smooth video playback while downloading"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -2734,7 +2727,6 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
 
-                    // "Start later", same as direct downloads
                     val isFinished = task.status == TorrentStatusState.SEEDING ||
                         task.status == TorrentStatusState.COMPLETED ||
                         (task.effectiveTotalBytes > 0L && task.downloadedBytes >= task.effectiveTotalBytes)
@@ -2768,7 +2760,7 @@ fun TorrentDetailsBottomSheet(
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (scheduledAt != null) "Starts" else "Start later",
+                                            text = if (scheduledAt != null) tr("Starts") else tr("Start later"),
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -2777,7 +2769,7 @@ fun TorrentDetailsBottomSheet(
                                             text = if (scheduledAt != null) {
                                                 DownloadScheduler.formatScheduledEpoch(scheduledAt)
                                             } else {
-                                                "Pick a time to start this torrent"
+                                                tr("Pick a time to start this torrent")
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2787,11 +2779,11 @@ fun TorrentDetailsBottomSheet(
                                     }
                                     if (scheduledAt != null && onCancelSchedule != null) {
                                         TextButton(onClick = onCancelSchedule) {
-                                            Text("Cancel", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                                            Text(tr("Cancel"), color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                                         }
                                     } else if (scheduledAt == null && onSchedule != null) {
                                         TextButton(onClick = onSchedule) {
-                                            Text("Set time", maxLines = 1, softWrap = false)
+                                            Text(tr("Set time"), maxLines = 1, softWrap = false)
                                         }
                                     }
                                 }
@@ -2799,7 +2791,6 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
 
-                    // Bandwidth priority while several torrents download at once
                     if (!isFinished) {
                         item(key = "overview_priority") {
                             Surface(
@@ -2817,7 +2808,6 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
 
-                    // Per-Torrent Speed Limits Card
                     item(key = "overview_speed") {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -2839,7 +2829,7 @@ fun TorrentDetailsBottomSheet(
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
                                     )
-                                    Text("Per-Torrent Speed Limits", style = MaterialTheme.typography.titleSmall)
+                                    Text(tr("Per-Torrent Speed Limits"), style = MaterialTheme.typography.titleSmall)
                                 }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2853,7 +2843,7 @@ fun TorrentDetailsBottomSheet(
                                         Icon(Icons.Filled.ArrowDownward, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = "Down: ${MdmFileUtils.formatSpeedLimitKbps(task.maxDownloadKbps)}",
+                                            text = tr("Down: {0}", MdmFileUtils.formatSpeedLimitKbps(task.maxDownloadKbps)),
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -2865,7 +2855,7 @@ fun TorrentDetailsBottomSheet(
                                         Icon(Icons.Filled.ArrowUpward, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = "Up: ${MdmFileUtils.formatSpeedLimitKbps(task.maxUploadKbps)}",
+                                            text = tr("Up: {0}", MdmFileUtils.formatSpeedLimitKbps(task.maxUploadKbps)),
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -2875,7 +2865,6 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
 
-                    // Public Downloads Export Card (when completed/seeding)
                     if (task.status == TorrentStatusState.COMPLETED || task.status == TorrentStatusState.SEEDING || task.progressPercent >= 100) {
                         item(key = "overview_export") {
                             Surface(
@@ -2898,14 +2887,14 @@ fun TorrentDetailsBottomSheet(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (task.exportedToPublic) "Exported to Public Downloads" else "Export to Public Downloads",
+                                            text = if (task.exportedToPublic) tr("Exported to Public Downloads") else tr("Export to Public Downloads"),
                                             style = MaterialTheme.typography.titleSmall
                                         )
                                         Text(
                                             text = if (task.exportedToPublic) {
-                                                "Saved in Download/Getter & visible in Gallery/Files"
+                                                tr("Saved in Download/Getter & visible in Gallery/Files")
                                             } else {
-                                                "Copy finished files into Download/Getter so Gallery & Video apps see them"
+                                                tr("Copy finished files into Download/Getter so Gallery & Video apps see them")
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2919,7 +2908,7 @@ fun TorrentDetailsBottomSheet(
                                         Icon(Icons.Filled.DownloadDone, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = if (task.exportedToPublic) "Re-export" else "Export",
+                                            text = if (task.exportedToPublic) tr("Re-export") else tr("Export"),
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -2929,7 +2918,6 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
 
-                    // Controls FlowRow
                     item(key = "overview_controls") {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2943,29 +2931,29 @@ fun TorrentDetailsBottomSheet(
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (task.status.isActiveTransfer) "Pause" else "Resume", maxLines = 1, softWrap = false)
+                                Text(if (task.status.isActiveTransfer) tr("Pause") else tr("Resume"), maxLines = 1, softWrap = false)
                             }
 
                             FilledTonalButton(
                                 onClick = {
                                     val copyPayload = task.magnetUri?.takeIf { it.isNotBlank() } ?: task.infoHash
-                                    SystemFileIntegration.copyToClipboard(context, "Magnet / Hash", copyPayload)
+                                    SystemFileIntegration.copyToClipboard(context, tr("Magnet / Hash"), copyPayload)
                                 }
                             ) {
                                 Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Copy Magnet", maxLines = 1, softWrap = false)
+                                Text(tr("Copy Magnet"), maxLines = 1, softWrap = false)
                             }
 
                             OutlinedButton(
                                 onClick = {
                                     onForceRecheck()
-                                    Toast.makeText(context, "Rechecking pieces…", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Rechecking pieces…"), Toast.LENGTH_SHORT).show()
                                 }
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Recheck", maxLines = 1, softWrap = false)
+                                Text(tr("Recheck"), maxLines = 1, softWrap = false)
                             }
 
                             OutlinedButton(
@@ -2974,7 +2962,7 @@ fun TorrentDetailsBottomSheet(
                             ) {
                                 Icon(Icons.Filled.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Delete", maxLines = 1, softWrap = false)
+                                Text(tr("Delete"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -2989,7 +2977,7 @@ fun TorrentDetailsBottomSheet(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Waiting for torrent metadata to populate file list…",
+                                    text = tr("Waiting for torrent metadata to populate file list…"),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
@@ -3004,7 +2992,7 @@ fun TorrentDetailsBottomSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${task.files.count { it.selected }}/${task.files.size} selected",
+                                    text = tr("{0}/{1} selected", task.files.count { it.selected }, task.files.size),
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -3017,14 +3005,14 @@ fun TorrentDetailsBottomSheet(
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                         modifier = Modifier.height(28.dp)
                                     ) {
-                                        Text("Select All", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                        Text(tr("Select All"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                     }
                                     TextButton(
                                         onClick = { onUpdateSelectedFiles(emptySet()) },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                         modifier = Modifier.height(28.dp)
                                     ) {
-                                        Text("Skip All", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                        Text(tr("Skip All"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -3106,7 +3094,7 @@ fun TorrentDetailsBottomSheet(
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                     Text(
-                                                        text = "Priority: ${fileItem.priority.shortLabel}",
+                                                        text = tr("Priority: {0}", fileItem.priority.shortLabel),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = priorityColor,
@@ -3161,9 +3149,9 @@ fun TorrentDetailsBottomSheet(
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
                                                     text = when {
-                                                        fileItem.progressPercent >= 100 && fileItem.isMediaFile -> "Play"
-                                                        fileItem.isMediaFile -> "Stream"
-                                                        else -> "Open"
+                                                        fileItem.progressPercent >= 100 && fileItem.isMediaFile -> tr("Play")
+                                                        fileItem.isMediaFile -> tr("Stream")
+                                                        else -> tr("Open")
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     maxLines = 1,
@@ -3199,17 +3187,17 @@ fun TorrentDetailsBottomSheet(
                             FilledTonalButton(
                                 onClick = {
                                     onForceReannounce()
-                                    Toast.makeText(context, "Refreshing trackers & peers…", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Refreshing trackers & peers…"), Toast.LENGTH_SHORT).show()
                                 }
                             ) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Force Re-announce", maxLines = 1, softWrap = false)
+                                Text(tr("Force Re-announce"), maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(onClick = { showAddTrackersDialog = true }) {
                                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add Custom Tracker", maxLines = 1, softWrap = false)
+                                Text(tr("Add Custom Tracker"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -3222,7 +3210,7 @@ fun TorrentDetailsBottomSheet(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "No active trackers yet. Resume the torrent or add custom trackers above.",
+                                    text = tr("No active trackers yet. Resume the torrent or add custom trackers above."),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
@@ -3274,7 +3262,7 @@ fun TorrentDetailsBottomSheet(
                                             )
                                         }
                                         Text(
-                                            text = "Tier ${tr.tier}",
+                                            text = tr("Tier {0}", tr.tier),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -3282,7 +3270,7 @@ fun TorrentDetailsBottomSheet(
                                             val sText = if (tr.seeds >= 0) tr.seeds.toString() else "—"
                                             val pText = if (tr.peers >= 0) tr.peers.toString() else "—"
                                             Text(
-                                                text = "Seeds: $sText · Peers: $pText",
+                                                text = tr("Seeds: {0} · Peers: {1}", sText, pText),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontFamily = FontFamily.Monospace,
                                                 color = MaterialTheme.colorScheme.primary
@@ -3316,7 +3304,7 @@ fun TorrentDetailsBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${livePeers.size} Connected Peer${if (livePeers.size == 1) "" else "s"}",
+                                text = tr("{0} Connected Peer{1}", livePeers.size, if (livePeers.size == 1) "" else "s"),
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -3343,9 +3331,9 @@ fun TorrentDetailsBottomSheet(
                             ) {
                                 Text(
                                     text = if (task.status.isActiveTransfer) {
-                                        "Finding peers…"
+                                        tr("Finding peers…")
                                     } else {
-                                        "Torrent is paused. Resume to connect to peers."
+                                        tr("Torrent is paused. Resume to connect to peers.")
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3405,7 +3393,7 @@ fun TorrentDetailsBottomSheet(
                                             if (peer.isEncrypted) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Lock,
-                                                    contentDescription = "Encrypted peer",
+                                                    contentDescription = tr("Encrypted peer"),
                                                     tint = MaterialTheme.colorScheme.tertiary,
                                                     modifier = Modifier.size(14.dp)
                                                 )
@@ -3428,7 +3416,7 @@ fun TorrentDetailsBottomSheet(
                                                     color = MaterialTheme.colorScheme.tertiaryContainer
                                                 ) {
                                                     Text(
-                                                        text = "Seed",
+                                                        text = tr("Seed"),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -3502,7 +3490,7 @@ fun TorrentDetailsBottomSheet(
     editingLimitKind?.let { kind ->
         val isDl = kind == "DL"
         TorrentSpeedLimitDialog(
-            title = if (isDl) "Per-Torrent Download Limit" else "Per-Torrent Upload Limit",
+            title = if (isDl) tr("Per-Torrent Download Limit") else tr("Per-Torrent Upload Limit"),
             initialKbps = if (isDl) task.maxDownloadKbps else task.maxUploadKbps,
             onDismiss = { editingLimitKind = null },
             onSave = { newKbps ->
@@ -3523,7 +3511,7 @@ fun TorrentDetailsBottomSheet(
                 val added = onAddCustomTrackers(raw)
                 showAddTrackersDialog = false
                 if (added > 0) {
-                    Toast.makeText(context, "Added $added tracker(s) & re-announced", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Added {0} tracker(s) & re-announced", added), Toast.LENGTH_SHORT).show()
                     sheetScope.launch {
                         delay(350L)
                         liveTrackers = withContext(Dispatchers.IO) {
@@ -3531,7 +3519,7 @@ fun TorrentDetailsBottomSheet(
                         }
                     }
                 } else {
-                    Toast.makeText(context, "No valid udp:// or http(s):// tracker URLs found", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("No valid udp:// or http(s):// tracker URLs found"), Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -3552,21 +3540,21 @@ fun AddCustomTrackersDialog(
         modifier = Modifier
             .fillMaxWidth(0.92f)
             .widthIn(max = 520.dp),
-        title = { Text("Add Custom Trackers", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(tr("Add Custom Trackers"), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Paste one or more tracker URLs (udp://, http://, or https://), separated by new lines.",
+                    text = tr("Paste one or more tracker URLs (udp://, http://, or https://), separated by new lines."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = trackerText,
                     onValueChange = { trackerText = it },
-                    label = { Text("Tracker URLs") },
+                    label = { Text(tr("Tracker URLs")) },
                     placeholder = { Text("udp://tracker.opentrackr.org:1337/announce") },
                     minLines = 3,
                     maxLines = 6,
@@ -3585,7 +3573,7 @@ fun AddCustomTrackersDialog(
                 ) {
                     Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Paste from Clipboard", maxLines = 1, softWrap = false)
+                    Text(tr("Paste from Clipboard"), maxLines = 1, softWrap = false)
                 }
             }
         },
@@ -3594,12 +3582,12 @@ fun AddCustomTrackersDialog(
                 onClick = { onAddTrackers(trackerText) },
                 enabled = trackerText.isNotBlank()
             ) {
-                Text("Add Trackers", maxLines = 1, softWrap = false)
+                Text(tr("Add Trackers"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -3619,14 +3607,14 @@ fun TorrentBatchDeleteDialog(
         modifier = Modifier
             .fillMaxWidth(0.92f)
             .widthIn(max = 520.dp),
-        title = { Text("Remove $count Torrent${if (count == 1) "" else "s"}?", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(tr("Remove {0} Torrent{1}?", count, if (count == 1) "" else "s"), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Choose whether to remove the selected torrents from the list only or permanently delete their downloaded files too.",
+                    text = tr("Choose whether to remove the selected torrents from the list only or permanently delete their downloaded files too."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3657,12 +3645,12 @@ fun TorrentBatchDeleteDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Also delete files from storage",
+                                text = tr("Also delete files from storage"),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Permanently deletes downloaded torrent data from disk",
+                                text = tr("Permanently deletes downloaded torrent data from disk"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3684,7 +3672,7 @@ fun TorrentBatchDeleteDialog(
                 }
             ) {
                 Text(
-                    text = if (alsoDeleteFiles) "Delete Files" else "Remove from List",
+                    text = if (alsoDeleteFiles) tr("Delete Files") else tr("Remove from List"),
                     maxLines = 1,
                     softWrap = false
                 )
@@ -3692,7 +3680,7 @@ fun TorrentBatchDeleteDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -3712,7 +3700,7 @@ fun TorrentDeleteDialog(
         modifier = Modifier
             .fillMaxWidth(0.92f)
             .widthIn(max = 520.dp),
-        title = { Text("Remove Torrent?", style = MaterialTheme.typography.titleLarge) },
+        title = { Text(tr("Remove Torrent?"), style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -3752,12 +3740,12 @@ fun TorrentDeleteDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Also delete downloaded files from storage",
+                                text = tr("Also delete downloaded files from storage"),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Permanently removes downloaded data from disk",
+                                text = tr("Permanently removes downloaded data from disk"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3779,7 +3767,7 @@ fun TorrentDeleteDialog(
                 }
             ) {
                 Text(
-                    text = if (alsoDeleteFiles) "Delete Files" else "Remove",
+                    text = if (alsoDeleteFiles) tr("Delete Files") else tr("Remove"),
                     maxLines = 1,
                     softWrap = false
                 )
@@ -3787,7 +3775,7 @@ fun TorrentDeleteDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -3828,14 +3816,14 @@ fun TorrentSettingsCard(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var editingLimitKind by remember { mutableStateOf<String?>(null) } // "DL" or "UL"
+    var editingLimitKind by remember { mutableStateOf<String?>(null) }
     var isUpdatingTrackers by remember { mutableStateOf(false) }
 
     val formattedUpdatedAt = remember(trackersUpdatedAtMs) {
-        if (trackersUpdatedAtMs <= 0L) "Built-in defaults"
+        if (trackersUpdatedAtMs <= 0L) tr("Built-in defaults")
         else runCatching {
             SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(trackersUpdatedAtMs))
-        }.getOrDefault("Updated")
+        }.getOrDefault(tr("Updated"))
     }
 
     Card(
@@ -3856,7 +3844,7 @@ fun TorrentSettingsCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "BitTorrent Engine",
+                    text = tr("BitTorrent Engine"),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -3864,14 +3852,13 @@ fun TorrentSettingsCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Download & Upload Speed Limits
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Max Download Speed", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Max Download Speed"), style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = MdmFileUtils.formatSpeedLimitKbps(maxDownloadKbps),
                         style = MaterialTheme.typography.bodySmall,
@@ -3885,7 +3872,7 @@ fun TorrentSettingsCard(
                 ) {
                     Icon(Icons.Filled.Speed, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Set Limit", maxLines = 1, softWrap = false)
+                    Text(tr("Set Limit"), maxLines = 1, softWrap = false)
                 }
             }
 
@@ -3897,7 +3884,7 @@ fun TorrentSettingsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Max Upload Speed", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Max Upload Speed"), style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = MdmFileUtils.formatSpeedLimitKbps(maxUploadKbps),
                         style = MaterialTheme.typography.bodySmall,
@@ -3911,7 +3898,7 @@ fun TorrentSettingsCard(
                 ) {
                     Icon(Icons.Filled.Speed, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Set Limit", maxLines = 1, softWrap = false)
+                    Text(tr("Set Limit"), maxLines = 1, softWrap = false)
                 }
             }
 
@@ -3920,10 +3907,9 @@ fun TorrentSettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // Smart Seeding, Streaming & Auto-Export
             TorrentSettingSwitchRow(
-                title = "Stop Seeding at Ratio 1.0",
-                subtitle = "Automatically pause seeding once uploaded equals downloaded",
+                title = tr("Stop Seeding at Ratio 1.0"),
+                subtitle = tr("Automatically pause seeding once uploaded equals downloaded"),
                 checked = stopSeedingAtRatioOne,
                 onCheckedChange = onStopSeedingAtRatioOneChange
             )
@@ -3931,8 +3917,8 @@ fun TorrentSettingsCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             TorrentSettingSwitchRow(
-                title = "Stop Seeding on Mobile Data",
-                subtitle = "Pause seeding when switched away from Wi-Fi",
+                title = tr("Stop Seeding on Mobile Data"),
+                subtitle = tr("Pause seeding when switched away from Wi-Fi"),
                 checked = stopSeedingOnMobileData,
                 onCheckedChange = onStopSeedingOnMobileDataChange
             )
@@ -3940,8 +3926,8 @@ fun TorrentSettingsCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             TorrentSettingSwitchRow(
-                title = "Sequential Download by Default",
-                subtitle = "Download pieces in order for instant video streaming",
+                title = tr("Sequential Download by Default"),
+                subtitle = tr("Download pieces in order for instant video streaming"),
                 checked = defaultSequential,
                 onCheckedChange = onDefaultSequentialChange
             )
@@ -3949,8 +3935,8 @@ fun TorrentSettingsCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             TorrentSettingSwitchRow(
-                title = "Auto-Export to Public Downloads",
-                subtitle = "Copy finished torrents to Download/Getter and trigger MediaScanner for Gallery & Files",
+                title = tr("Auto-Export to Public Downloads"),
+                subtitle = tr("Copy finished torrents to Download/Getter and trigger MediaScanner for Gallery & Files"),
                 checked = autoExportToPublicDownloads,
                 onCheckedChange = onAutoExportToPublicDownloadsChange
             )
@@ -3960,17 +3946,15 @@ fun TorrentSettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // Public Trackers List Updater
             TorrentSettingSwitchRow(
-                title = "Auto-Inject Public Trackers",
-                subtitle = "Boost peer discovery on public magnets and .torrent files",
+                title = tr("Auto-Inject Public Trackers"),
+                subtitle = tr("Boost peer discovery on public magnets and .torrent files"),
                 checked = autoInjectPublicTrackers,
                 onCheckedChange = onAutoInjectPublicTrackersChange
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Button beside the text when there's room, below it on narrow screens
             InfoActionRow(modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Row(
@@ -3983,10 +3967,10 @@ fun TorrentSettingsCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text("Public Trackers List", style = MaterialTheme.typography.titleSmall)
+                        Text(tr("Public Trackers List"), style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
-                        text = "$publicTrackerCount trackers · $formattedUpdatedAt",
+                        text = tr("{0} trackers · {1}", publicTrackerCount, formattedUpdatedAt),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4001,13 +3985,13 @@ fun TorrentSettingsCard(
                             res.onSuccess { count ->
                                 Toast.makeText(
                                     context,
-                                    "Updated $count high-speed public trackers",
+                                    tr("Updated {0} high-speed public trackers", count),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }.onFailure { err ->
                                 Toast.makeText(
                                     context,
-                                    "Tracker update failed: ${err.message ?: "Network error"}",
+                                    tr("Tracker update failed: {0}", err.message ?: "Network error"),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -4025,7 +4009,7 @@ fun TorrentSettingsCard(
                     }
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isUpdatingTrackers) "Updating…" else "Update Trackers",
+                        text = if (isUpdatingTrackers) tr("Updating…") else tr("Update Trackers"),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -4037,10 +4021,9 @@ fun TorrentSettingsCard(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
 
-            // Peer Discovery & Persistent DHT State
             TorrentSettingSwitchRow(
-                title = "Trackerless Discovery (DHT)",
-                subtitle = "Discover peers without central trackers (required for most magnets)",
+                title = tr("Trackerless Discovery (DHT)"),
+                subtitle = tr("Discover peers without central trackers (required for most magnets)"),
                 checked = enableDht,
                 onCheckedChange = onEnableDhtChange
             )
@@ -4067,10 +4050,10 @@ fun TorrentSettingsCard(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text("Fast Startup Cache (DHT)", style = MaterialTheme.typography.titleSmall)
+                        Text(tr("Fast Startup Cache (DHT)"), style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
-                        text = "$dhtNodeCount live DHT nodes · ${if (hasSavedDhtState) "Routing table saved for instant startup" else "Will save automatically on exit"}",
+                        text = tr("{0} live DHT nodes · {1}", dhtNodeCount, if (hasSavedDhtState) "Routing table saved for instant startup" else "Will save automatically on exit"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4081,21 +4064,21 @@ fun TorrentSettingsCard(
                         OutlinedButton(
                             onClick = {
                                 onSaveDhtStateNow()
-                                Toast.makeText(context, "DHT routing table saved", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, tr("DHT routing table saved"), Toast.LENGTH_SHORT).show()
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("Save DHT Now", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                            Text(tr("Save DHT Now"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                         }
                         if (hasSavedDhtState) {
                             TextButton(
                                 onClick = {
                                     onClearDhtState()
-                                    Toast.makeText(context, "Saved DHT cache cleared", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Saved DHT cache cleared"), Toast.LENGTH_SHORT).show()
                                 },
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text("Clear Cache", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                Text(tr("Clear Cache"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -4105,8 +4088,8 @@ fun TorrentSettingsCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             TorrentSettingSwitchRow(
-                title = "Peer Exchange (PeX)",
-                subtitle = "Exchange peer lists directly with connected swarm peers",
+                title = tr("Peer Exchange (PeX)"),
+                subtitle = tr("Exchange peer lists directly with connected swarm peers"),
                 checked = enablePex,
                 onCheckedChange = onEnablePexChange
             )
@@ -4114,8 +4097,8 @@ fun TorrentSettingsCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             TorrentSettingSwitchRow(
-                title = "Local Network Peers (LSD)",
-                subtitle = "Find peers on the same Wi-Fi / LAN network",
+                title = tr("Local Network Peers (LSD)"),
+                subtitle = tr("Find peers on the same Wi-Fi / LAN network"),
                 checked = enableLsd,
                 onCheckedChange = onEnableLsdChange
             )
@@ -4135,7 +4118,7 @@ fun TorrentSettingsCard(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp)
                 )
-                Text("Protocol Encryption", style = MaterialTheme.typography.titleSmall)
+                Text(tr("Protocol Encryption"), style = MaterialTheme.typography.titleSmall)
             }
             Text(
                 text = encryptionMode.subtitle,
@@ -4163,7 +4146,7 @@ fun TorrentSettingsCard(
     editingLimitKind?.let { kind ->
         val isDl = kind == "DL"
         TorrentSpeedLimitDialog(
-            title = if (isDl) "Torrent Download Limit" else "Torrent Upload Limit",
+            title = if (isDl) tr("Torrent Download Limit") else tr("Torrent Upload Limit"),
             initialKbps = if (isDl) maxDownloadKbps else maxUploadKbps,
             onDismiss = { editingLimitKind = null },
             onSave = { newKbps ->
@@ -4209,7 +4192,7 @@ private fun TorrentSpeedLimitDialog(
 ) {
     var draft by rememberSaveable { mutableStateOf(if (initialKbps > 0) initialKbps.toString() else "") }
     val presets = listOf(
-        0 to "Unlimited",
+        0 to tr("Unlimited"),
         256 to "256 KB/s",
         512 to "512 KB/s",
         1024 to "1 MB/s",
@@ -4233,7 +4216,7 @@ private fun TorrentSpeedLimitDialog(
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { input -> draft = input.filter { it.isDigit() } },
-                    label = { Text("Limit in KB/s (0 or blank = Unlimited)") },
+                    label = { Text(tr("Limit in KB/s (0 or blank = Unlimited)")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -4255,12 +4238,12 @@ private fun TorrentSpeedLimitDialog(
         },
         confirmButton = {
             Button(onClick = { onSave((draft.toIntOrNull() ?: 0).coerceAtLeast(0)) }) {
-                Text("Save", maxLines = 1, softWrap = false)
+                Text(tr("Save"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -4280,7 +4263,7 @@ private fun isVlcPlayerInstalled(context: android.content.Context): Boolean {
 @Composable
 fun TorrentVlcStreamingTipDialog(
     fileName: String,
-    recommendationText: String = "For the smoothest playback and seeking while streaming torrents live, we recommend VLC Media Player.",
+    recommendationText: String = tr("For the smoothest playback and seeking while streaming torrents live, we recommend VLC Media Player."),
     onDismiss: () -> Unit,
     onStreamWithVlc: (dontShowAgain: Boolean) -> Unit,
     onContinueDefault: (dontShowAgain: Boolean) -> Unit
@@ -4313,7 +4296,7 @@ fun TorrentVlcStreamingTipDialog(
         },
         title = {
             Text(
-                text = "Recommended Player for Streaming",
+                text = tr("Recommended Player for Streaming"),
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center
             )
@@ -4360,7 +4343,7 @@ fun TorrentVlcStreamingTipDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Don't show this tip again",
+                        text = tr("Don't show this tip again"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4374,12 +4357,12 @@ fun TorrentVlcStreamingTipDialog(
             ) {
                 if (vlcInstalled) {
                     TextButton(onClick = { onContinueDefault(dontShowAgain) }) {
-                        Text("Other Player", maxLines = 1, softWrap = false)
+                        Text(tr("Other Player"), maxLines = 1, softWrap = false)
                     }
                     Button(onClick = { onStreamWithVlc(dontShowAgain) }) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Open in VLC", maxLines = 1, softWrap = false)
+                        Text(tr("Open in VLC"), maxLines = 1, softWrap = false)
                     }
                 } else {
                     OutlinedButton(
@@ -4400,12 +4383,12 @@ fun TorrentVlcStreamingTipDialog(
                             }
                         }
                     ) {
-                        Text("Get VLC", maxLines = 1, softWrap = false)
+                        Text(tr("Get VLC"), maxLines = 1, softWrap = false)
                     }
                     Button(onClick = { onContinueDefault(dontShowAgain) }) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Continue", maxLines = 1, softWrap = false)
+                        Text(tr("Continue"), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -4437,7 +4420,7 @@ fun TorrentStreamBufferingDialog(
         },
         title = {
             Text(
-                text = "Preparing Smooth Stream",
+                text = tr("Preparing Smooth Stream"),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -4451,7 +4434,7 @@ fun TorrentStreamBufferingDialog(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = state.statusText,
+                    text = trDynamic(state.statusText),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -4481,7 +4464,7 @@ fun TorrentStreamBufferingDialog(
                     )
                 }
                 Text(
-                    text = "VLC will open automatically as soon as the video header and seek index finish.",
+                    text = tr("VLC will open automatically as soon as the video header and seek index finish."),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -4491,12 +4474,12 @@ fun TorrentStreamBufferingDialog(
             TextButton(onClick = onOpenAnyway) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Open VLC Now", maxLines = 1, softWrap = false)
+                Text(tr("Open VLC Now"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             TextButton(onClick = onCancel) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )

@@ -8,26 +8,14 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 
-/**
- * What Getter keeps in its own storage (the "User data" figure in Android's app info), and a safe way to
- * clear the part that is only left over: temporary files from finished, failed or removed downloads,
- * downloaded app updates that were already installed, and the video tools' scratch files.
- *
- * Anything an unfinished download still needs (saved video pieces, cookies of a running extraction, an
- * update waiting to be installed) is kept.
- */
 object StorageCleaner {
     private const val TAG = "StorageCleaner"
     private const val BUSY_MIN_AGE_MS = 30 * 60 * 1000L
 
     data class Report(
-        /** yt-dlp, Python and FFmpeg, unpacked from the app on first use. Needed for video downloads. */
         val videoToolsBytes: Long,
-        /** WebView's data: sign-ins, site storage and the browser's cache. */
         val browserBytes: Long,
-        /** The downloads list, torrent info, ad-block lists and settings. */
         val appDataBytes: Long,
-        /** Safe to delete. */
         val leftoverBytes: Long,
         val totalBytes: Long
     )
@@ -51,7 +39,6 @@ object StorageCleaner {
         )
     }
 
-    /** Deletes the leftovers [measure] counted. Returns the bytes freed. */
     suspend fun cleanLeftovers(context: Context): Long = withContext(Dispatchers.IO) {
         val ctx = context.applicationContext
         val busy = isBusy()
@@ -60,7 +47,6 @@ object StorageCleaner {
             val size = sizeOf(f)
             if (f.deleteRecursively()) freed += size
         }
-        // Without the downloads list we can't tell which saved pieces are still needed
         if (DownloadManagerCore.tasksLoaded) {
             freed += MediaDownloader.sweepOrphans(ctx, unfinishedTaskIds(), minAgeMs = 0L)
         }
@@ -68,7 +54,6 @@ object StorageCleaner {
         freed
     }
 
-    /** At startup: an update APK that was downloaded earlier is either installed by now or stale. */
     fun dropOldUpdateFiles(context: Context) {
         if (updateInProgress()) return
         runCatching { File(context.applicationContext.cacheDir, "updates").deleteRecursively() }
@@ -80,14 +65,13 @@ object StorageCleaner {
         val out = ArrayList<File>()
         ctx.cacheDir.listFiles().orEmpty().forEach { f ->
             when {
-                f.name == "WebView" -> Unit // the browser's own cache, managed by the browser
+                f.name == "WebView" -> Unit
                 f.name == "updates" && keepUpdates -> Unit
-                f.lastModified() > cutoff -> Unit // may belong to a download that is running now
+                f.lastModified() > cutoff -> Unit
                 else -> out += f
             }
         }
         ctx.externalCacheDir?.listFiles().orEmpty().filterTo(out) { it.lastModified() <= cutoff }
-        // yt-dlp's own cache (HOME is the files folder): rebuilt as needed
         File(ctx.filesDir, ".cache").takeIf { it.exists() && !busy }?.let { out += it }
         return out
     }
@@ -99,7 +83,6 @@ object StorageCleaner {
         return root.listFiles().orEmpty().filter { it.isDirectory && it.name !in keep }.sumOf(::sizeOf)
     }
 
-    /** Tasks whose saved pieces must stay: everything that isn't finished. */
     private fun unfinishedTaskIds(): Set<String> =
         DownloadManagerCore.activeDownloads.value
             .filter { it.status != DownloadStatus.COMPLETED }
@@ -115,7 +98,6 @@ object StorageCleaner {
         else -> false
     }
 
-    /** Size on disk, without following links out of the folder. */
     private fun sizeOf(file: File): Long {
         return runCatching {
             if (Files.isSymbolicLink(file.toPath())) return 0L

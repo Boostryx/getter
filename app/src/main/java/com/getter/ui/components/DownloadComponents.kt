@@ -2,7 +2,6 @@ package com.getter.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -131,6 +130,8 @@ import com.getter.core.UserPreferencesManager
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import com.getter.core.tr
+import com.getter.core.trDynamic
 
 fun categoryIcon(category: DownloadCategory): ImageVector {
     return when (category) {
@@ -215,7 +216,7 @@ fun ClipboardGrabberBanner(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Clipboard Link Ready",
+                        text = tr("Clipboard Link Ready"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -228,7 +229,7 @@ fun ClipboardGrabberBanner(
                         modifier = Modifier.height(34.dp)
                     ) {
                         Text(
-                            text = "Inspect",
+                            text = tr("Inspect"),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             softWrap = false
@@ -241,7 +242,7 @@ fun ClipboardGrabberBanner(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "Dismiss",
+                            contentDescription = tr("Dismiss"),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(16.dp)
                         )
@@ -259,15 +260,9 @@ fun ClipboardGrabberBanner(
     }
 }
 
-/**
- * Whether an interrupted direct download can continue where it stopped, for the info line on its card.
- * Null while that isn't known yet (the server hasn't been asked) or when it no longer matters.
- */
 private fun resumeSupportInfo(item: DownloadTask): Boolean? {
     if (item.status == DownloadStatus.COMPLETED) return null
-    // Nothing is known about the server until the download has started
     if (item.downloadedBytes <= 0L && item.totalBytes <= 0L) return null
-    // Streams and merged videos keep the finished parts on disk, so they carry on from them
     if (com.getter.media.MediaDownloadMode.isMedia(item.downloadMode)) return true
     return item.supportsRanges
 }
@@ -347,11 +342,8 @@ fun DownloadTaskCard(
             )
     ) {
         Column(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .animateContentSize(animationSpec = tween(durationMillis = 220))
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            // Top Row: File/Media Preview (or compact badge) + Spacious Title + Primary/Delete Controls
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -415,7 +407,7 @@ fun DownloadTaskCard(
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                        contentDescription = "Open File",
+                                        contentDescription = tr("Open File"),
                                         tint = MaterialTheme.colorScheme.tertiary,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -431,7 +423,7 @@ fun DownloadTaskCard(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.HourglassTop,
-                                        contentDescription = "Pause Queued",
+                                        contentDescription = tr("Pause Queued"),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -444,7 +436,7 @@ fun DownloadTaskCard(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.HourglassTop,
-                                        contentDescription = "Finalizing download",
+                                        contentDescription = tr("Finalizing download"),
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -471,7 +463,7 @@ fun DownloadTaskCard(
                                             } else {
                                                 Icons.Filled.PlayArrow
                                             },
-                                            contentDescription = "Pause or Resume",
+                                            contentDescription = tr("Pause or Resume"),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
@@ -480,8 +472,6 @@ fun DownloadTaskCard(
                             }
                         }
 
-                        // Pause/Resume and the destructive Delete sit side by side: keep both at the 48 dp
-                        // minimum touch target with a gap, so a slightly-off tap on Pause cannot hit Delete.
                         Spacer(modifier = Modifier.width(6.dp))
                         IconButton(
                             onClick = {
@@ -492,7 +482,7 @@ fun DownloadTaskCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.DeleteOutline,
-                                contentDescription = "Remove",
+                                contentDescription = tr("Remove"),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -503,10 +493,9 @@ fun DownloadTaskCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Full-Width Telemetry Row: Size / Status on left, Speed / ETA / Cap on right
             val speedPart = "${MdmFileUtils.formatByteCount(item.speedBytesPerSec)}/s"
             val etaPart = MdmFileUtils.formatDuration(item.remainingSeconds)
-            val capTag = if (item.speedLimitKbps > 0) "Cap ${MdmFileUtils.formatSpeedLimitKbps(item.speedLimitKbps)}" else ""
+            val capTag = if (item.speedLimitKbps > 0) tr("Cap {0}", MdmFileUtils.formatSpeedLimitKbps(item.speedLimitKbps)) else ""
 
             val primaryInfoText = when (item.status) {
                 DownloadStatus.DOWNLOADING -> {
@@ -520,40 +509,40 @@ fun DownloadTaskCard(
                             stageHint.startsWith("Link refreshed", ignoreCase = true)
                         )
                     when {
-                        isTransientStage && stageHint != null -> stageHint
+                        isTransientStage && stageHint != null -> trDynamic(stageHint)
                         item.totalBytes > 0L ->
                             "${MdmFileUtils.formatByteCount(item.downloadedBytes)} / ${MdmFileUtils.formatByteCount(item.totalBytes)}"
                         item.downloadedBytes > 0L ->
                             "${MdmFileUtils.formatByteCount(item.downloadedBytes)} downloaded"
-                        else -> "Connecting…"
+                        else -> tr("Connecting…")
                     }
                 }
-                DownloadStatus.QUEUED -> item.errorMessage?.takeIf { it.isNotBlank() } ?: "Queued · Waiting for slot"
-                DownloadStatus.MERGING -> item.errorMessage ?: "Finalizing file…"
+                DownloadStatus.QUEUED -> item.errorMessage?.takeIf { it.isNotBlank() }?.let { trDynamic(it) } ?: tr("Queued · Waiting for slot")
+                DownloadStatus.MERGING -> item.errorMessage?.let { trDynamic(it) } ?: tr("Finalizing file…")
                 DownloadStatus.PAUSED -> {
                     if (item.errorMessage != null) {
                         if (item.totalBytes > 0L && item.errorMessage == DownloadManagerCore.DEFERRED_QUEUE_MESSAGE) {
-                            "Queued · ${MdmFileUtils.formatByteCount(item.totalBytes)}"
+                            tr("Queued · {0}", MdmFileUtils.formatByteCount(item.totalBytes))
                         } else if (item.downloadedBytes > 0L && item.totalBytes > 0L) {
-                            "${item.errorMessage} · ${item.progressPercent}%"
+                            "${trDynamic(item.errorMessage)} · ${item.progressPercent}%"
                         } else {
-                            item.errorMessage
+                            trDynamic(item.errorMessage)
                         }
                     } else if (item.totalBytes > 0L) {
-                        "Paused · ${MdmFileUtils.formatByteCount(item.downloadedBytes)} / ${MdmFileUtils.formatByteCount(item.totalBytes)}"
+                        tr("Paused · {0} / {1}", MdmFileUtils.formatByteCount(item.downloadedBytes), MdmFileUtils.formatByteCount(item.totalBytes))
                     } else {
-                        "Paused"
+                        tr("Paused")
                     }
                 }
                 DownloadStatus.COMPLETED -> {
                     "${MdmFileUtils.formatByteCount(item.totalBytes.coerceAtLeast(item.downloadedBytes))} · ${item.category.displayName}"
                 }
                 DownloadStatus.NEEDS_REFRESH -> if (nerdModeEnabled) {
-                    "Link expired (HTTP ${item.errorCode ?: 403})"
+                    tr("Link expired (HTTP {0})", item.errorCode ?: 403)
                 } else {
-                    "Download link expired"
+                    tr("Download link expired")
                 }
-                DownloadStatus.FAILED -> item.errorMessage ?: "Download failed"
+                DownloadStatus.FAILED -> item.errorMessage?.let { trDynamic(it) } ?: tr("Download failed")
             }
 
             val secondaryMetricsText = when (item.status) {
@@ -564,7 +553,7 @@ fun DownloadTaskCard(
                     val isWaiting = msg.startsWith("Waiting", ignoreCase = true) ||
                         msg.startsWith("Refreshing", ignoreCase = true)
                     when {
-                        isFinalizing -> "Finalizing"
+                        isFinalizing -> tr("Finalizing")
                         isWaiting -> if (item.totalBytes > 0L) "${item.progressPercent}%" else ""
                         item.downloadedBytes <= 0L && item.speedBytesPerSec == 0L -> capTag
                         else -> buildList {
@@ -574,43 +563,43 @@ fun DownloadTaskCard(
                         }.joinToString(" · ")
                     }
                 }
-                DownloadStatus.MERGING -> "Finalizing"
+                DownloadStatus.MERGING -> tr("Finalizing")
                 else -> capTag
             }
 
-            FlowRow(
+            val isLiveTransfer = item.status == DownloadStatus.DOWNLOADING
+            StableSplitRow(
+                resetKey = item.status,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = primaryInfoText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when (item.status) {
-                        DownloadStatus.FAILED, DownloadStatus.NEEDS_REFRESH -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .padding(end = if (secondaryMetricsText.isNotEmpty()) 10.dp else 0.dp)
-                )
-
-                if (secondaryMetricsText.isNotEmpty()) {
+                start = {
                     Text(
-                        text = secondaryMetricsText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (item.status == DownloadStatus.DOWNLOADING) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        text = primaryInfoText,
+                        style = MaterialTheme.typography.bodySmall.withTabularDigits(),
+                        color = when (item.status) {
+                            DownloadStatus.FAILED, DownloadStatus.NEEDS_REFRESH -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.align(Alignment.CenterVertically)
+                        maxLines = if (isLiveTransfer) 1 else Int.MAX_VALUE,
+                        overflow = TextOverflow.Ellipsis
                     )
+                },
+                end = {
+                    if (secondaryMetricsText.isNotEmpty()) {
+                        Text(
+                            text = secondaryMetricsText,
+                            style = MaterialTheme.typography.labelMedium.withTabularDigits(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isLiveTransfer) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
-            }
+            )
 
             val isScheduled = item.scheduledStartTime != null &&
                 item.scheduledStartTime > System.currentTimeMillis() &&
@@ -657,7 +646,6 @@ fun DownloadTaskCard(
                 }
             }
 
-            // Info only: whether an interrupted download can carry on where it stopped
             val resumeSupported = resumeSupportInfo(item)
             if (resumeSupported != null) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -673,9 +661,9 @@ fun DownloadTaskCard(
                     )
                     Text(
                         text = if (resumeSupported) {
-                            "Resume supported"
+                            tr("Resume supported")
                         } else {
-                            "Resume not supported · restarts from the beginning if interrupted"
+                            tr("Resume not supported · restarts from the beginning if interrupted")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -691,7 +679,6 @@ fun DownloadTaskCard(
                 )
             }
 
-            // Nerd Mode Telemetry Strip
             AnimatedVisibility(visible = nerdModeEnabled && hasTelemetry) {
                 Column {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -707,7 +694,6 @@ fun DownloadTaskCard(
                 }
             }
 
-            // Progress Bar OR Dynamic Chunk Visualizer Bar (in Nerd Mode)
             if (item.status != DownloadStatus.COMPLETED) {
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -723,14 +709,22 @@ fun DownloadTaskCard(
                             status = item.status,
                             modifier = Modifier.weight(1f)
                         )
+                        val percentStyle = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold
+                        )
                         Text(
                             text = "${item.progressPercent}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
+                            style = percentStyle,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.stableWidth(
+                                resetKey = item.status,
+                                template = "100%",
+                                style = percentStyle,
+                                alignEnd = true
+                            )
                         )
                     }
                 } else {
@@ -777,19 +771,25 @@ fun DownloadTaskCard(
                             }
                         }
 
+                        val percentStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                            .withTabularDigits()
                         Text(
                             text = if (item.totalBytes > 0L) "${item.progressPercent}%" else "...",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = percentStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.stableWidth(
+                                resetKey = item.status,
+                                template = "100%",
+                                style = percentStyle,
+                                alignEnd = true
+                            )
                         )
                     }
                 }
             }
 
-            // Nerd Mode Live Compact Per-Thread Socket Matrix (progress bars only, zero % numbers)
             AnimatedVisibility(
                 visible = nerdModeEnabled &&
                     item.status == DownloadStatus.DOWNLOADING &&
@@ -806,7 +806,6 @@ fun DownloadTaskCard(
                 }
             }
 
-            // Failed Retry / Expired Link Refresh Action Row (wraps gracefully if needed, never crushes text)
             if (isExpired || item.status == DownloadStatus.FAILED) {
                 Spacer(modifier = Modifier.height(12.dp))
                 FlowRow(
@@ -827,9 +826,9 @@ fun DownloadTaskCard(
                         )
                         Text(
                             text = if (item.downloadedBytes > 0L) {
-                                "Resume from ${MdmFileUtils.formatByteCount(item.downloadedBytes)}"
+                                tr("Resume from {0}", MdmFileUtils.formatByteCount(item.downloadedBytes))
                             } else {
-                                "Ready to retry"
+                                tr("Ready to retry")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -856,7 +855,7 @@ fun DownloadTaskCard(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Refresh Address",
+                                    text = tr("Refresh Address"),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -873,7 +872,7 @@ fun DownloadTaskCard(
                                     modifier = Modifier.height(34.dp)
                                 ) {
                                     Text(
-                                        text = "Refresh URL",
+                                        text = tr("Refresh URL"),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         softWrap = false
@@ -895,7 +894,7 @@ fun DownloadTaskCard(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Retry",
+                                    text = tr("Retry"),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -906,7 +905,6 @@ fun DownloadTaskCard(
                 }
             }
 
-            // Live Stream Now pill for in-progress / paused video & audio downloads
             if (DownloadManagerCore.isStreamableMediaTask(item)) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
@@ -931,7 +929,7 @@ fun DownloadTaskCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = "Stream Now",
+                            text = tr("Stream Now"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary,
@@ -942,7 +940,6 @@ fun DownloadTaskCard(
                 }
             }
 
-            // Spacious Completed Actions
             if (item.status == DownloadStatus.COMPLETED) {
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -969,7 +966,7 @@ fun DownloadTaskCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Open",
+                            text = tr("Open"),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             softWrap = false,
@@ -994,7 +991,7 @@ fun DownloadTaskCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Folder",
+                            text = tr("Folder"),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             softWrap = false,
@@ -1011,7 +1008,7 @@ fun DownloadTaskCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Share,
-                            contentDescription = "Share",
+                            contentDescription = tr("Share"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1111,7 +1108,6 @@ fun DownloadDetailsBottomSheet(
                 }
             }
 
-            // Server Telemetry & Raw Headers Button (Nerd Mode only)
             if (nerdModeEnabled) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1131,7 +1127,7 @@ fun DownloadDetailsBottomSheet(
                             ) {
                                 Icon(Icons.Filled.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("View Raw HTTP Headers", maxLines = 1, softWrap = false)
+                                Text(tr("View Raw HTTP Headers"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -1150,22 +1146,22 @@ fun DownloadDetailsBottomSheet(
                         modifier = Modifier.padding(14.dp)
                     ) {
                         DetailInfoRow(
-                            "Progress",
+                            tr("Progress"),
                             "${task.progressPercent}% (${MdmFileUtils.formatByteCount(task.downloadedBytes)} / ${if (task.totalBytes > 0) MdmFileUtils.formatByteCount(task.totalBytes) else "Unknown"})"
                         )
                         DetailInfoRow(
-                            "Connections",
+                            tr("Connections"),
                             when {
-                                nerdModeEnabled && task.supportsRanges -> "${task.requestedThreads} threads (Range supported)"
-                                nerdModeEnabled -> "Single stream"
-                                task.supportsRanges -> "Multi-part supported"
-                                else -> "Single connection"
+                                nerdModeEnabled && task.supportsRanges -> tr("{0} threads (Range supported)", task.requestedThreads)
+                                nerdModeEnabled -> tr("Single stream")
+                                task.supportsRanges -> tr("Multi-part supported")
+                                else -> tr("Single connection")
                             }
                         )
                         if (nerdModeEnabled && !task.serverETag.isNullOrBlank()) {
                             DetailInfoRow("ETag", task.serverETag)
                         }
-                        DetailInfoRow("Saved Path", task.destinationPath)
+                        DetailInfoRow(tr("Saved Path"), task.destinationPath)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1173,7 +1169,7 @@ fun DownloadDetailsBottomSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Source URL",
+                                    text = tr("Source URL"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1185,7 +1181,7 @@ fun DownloadDetailsBottomSheet(
                             IconButton(
                                 onClick = { SystemFileIntegration.copyToClipboard(context, "URL", task.url) }
                             ) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy URL", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.ContentCopy, contentDescription = tr("Copy URL"), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1222,7 +1218,7 @@ fun DownloadDetailsBottomSheet(
                             modifier = Modifier.padding(14.dp)
                         ) {
                             Text(
-                                text = "Per-Download Speed Limit",
+                                text = tr("Per-Download Speed Limit"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             SpeedLimitControlContent(
@@ -1239,12 +1235,12 @@ fun DownloadDetailsBottomSheet(
                     val displayThreadCount = minOf(task.requestedThreads.coerceIn(1, 32), segments.size)
                     val matrixHeader = if (nerdModeEnabled) {
                         if (segments.size > displayThreadCount) {
-                            "Download Progress Map ($displayThreadCount connections · ${segments.size} parts)"
+                            tr("Download Progress Map ({0} connections · {1} parts)", displayThreadCount, segments.size)
                         } else {
-                            "Download Progress Map ($displayThreadCount connections)"
+                            tr("Download Progress Map ({0} connections)", displayThreadCount)
                         }
                     } else {
-                        "Download Progress"
+                        tr("Download Progress")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -1294,7 +1290,7 @@ fun DownloadDetailsBottomSheet(
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Open",
+                                text = tr("Open"),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -1313,7 +1309,7 @@ fun DownloadDetailsBottomSheet(
                             Icon(Icons.Filled.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Folder",
+                                text = tr("Folder"),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
@@ -1327,7 +1323,7 @@ fun DownloadDetailsBottomSheet(
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier.heightIn(min = 40.dp)
                         ) {
-                            Icon(Icons.Filled.Share, contentDescription = "Share", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Share, contentDescription = tr("Share"), modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -1342,7 +1338,7 @@ fun DownloadDetailsBottomSheet(
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Refresh Download Address", maxLines = 1, softWrap = false)
+                        Text(tr("Refresh Download Address"), maxLines = 1, softWrap = false)
                     }
                 }
             } else if (task.status == DownloadStatus.FAILED) {
@@ -1357,7 +1353,7 @@ fun DownloadDetailsBottomSheet(
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Retry Download", maxLines = 1, softWrap = false)
+                            Text(tr("Retry Download"), maxLines = 1, softWrap = false)
                         }
                         if (!task.refererUrl.isNullOrBlank()) {
                             OutlinedButton(
@@ -1367,7 +1363,7 @@ fun DownloadDetailsBottomSheet(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Refresh Download Address", maxLines = 1, softWrap = false)
+                                Text(tr("Refresh Download Address"), maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -1389,7 +1385,7 @@ fun DownloadDetailsBottomSheet(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Stream While Downloading", maxLines = 1, softWrap = false)
+                                Text(tr("Stream While Downloading"), maxLines = 1, softWrap = false)
                             }
                         }
                         val isPaused = task.status == DownloadStatus.PAUSED
@@ -1406,7 +1402,7 @@ fun DownloadDetailsBottomSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isPaused) "Resume Download" else "Pause Download", maxLines = 1, softWrap = false)
+                            Text(if (isPaused) tr("Resume Download") else tr("Pause Download"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -1441,7 +1437,7 @@ fun DownloadDetailsBottomSheet(
                                     )
                                     Column {
                                         Text(
-                                            text = "Scheduled Start",
+                                            text = tr("Scheduled Start"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer
                                         )
@@ -1455,7 +1451,7 @@ fun DownloadDetailsBottomSheet(
                                 }
                                 if (onCancelSchedule != null) {
                                     TextButton(onClick = onCancelSchedule) {
-                                        Text("Cancel", color = MaterialTheme.colorScheme.error)
+                                        Text(tr("Cancel"), color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -1472,7 +1468,7 @@ fun DownloadDetailsBottomSheet(
                             Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (isScheduled) "Change Scheduled Time" else "Schedule Download",
+                                text = if (isScheduled) tr("Change Scheduled Time") else tr("Schedule Download"),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -1513,7 +1509,7 @@ fun DualOptionDeleteDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Remove Download",
+                text = tr("Remove Download"),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -1555,11 +1551,11 @@ fun DualOptionDeleteDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Text(
-                                text = "Remove from list only",
+                                text = tr("Remove from list only"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "Keeps file on storage",
+                                text = tr("Keeps file on storage"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1593,12 +1589,12 @@ fun DualOptionDeleteDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Text(
-                                text = "Also delete file from storage",
+                                text = tr("Also delete file from storage"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (deleteFromStorage) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Erases record and file permanently",
+                                text = tr("Erases record and file permanently"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1617,7 +1613,7 @@ fun DualOptionDeleteDialog(
                         onCheckedChange = { rememberChoice = it }
                     )
                     Text(
-                        text = "Remember my choice",
+                        text = tr("Remember my choice"),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -1627,12 +1623,12 @@ fun DualOptionDeleteDialog(
             Button(
                 onClick = { onConfirmDelete(deleteFromStorage, rememberChoice) }
             ) {
-                Text(if (deleteFromStorage) "Delete" else "Remove", maxLines = 1, softWrap = false)
+                Text(if (deleteFromStorage) tr("Delete") else tr("Remove"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -1662,7 +1658,7 @@ fun RenameDownloadDialog(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
-                Text("Rename Download", style = MaterialTheme.typography.titleLarge)
+                Text(tr("Rename Download"), style = MaterialTheme.typography.titleLarge)
             }
         },
         text = {
@@ -1675,7 +1671,7 @@ fun RenameDownloadDialog(
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    label = { Text("File Name") },
+                    label = { Text(tr("File Name")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1691,12 +1687,12 @@ fun RenameDownloadDialog(
                 },
                 enabled = nameInput.isNotBlank() && nameInput.trim() != currentName
             ) {
-                Text("Rename", maxLines = 1, softWrap = false)
+                Text(tr("Rename"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -1724,7 +1720,7 @@ fun MultiDeleteConfirmDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = if (count == 1) "Remove 1 Download" else "Remove $count Downloads",
+                    text = if (count == 1) tr("Remove 1 Download") else tr("Remove {0} Downloads", count),
                     style = MaterialTheme.typography.titleLarge
                 )
             }
@@ -1735,7 +1731,7 @@ fun MultiDeleteConfirmDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Are you sure you want to remove ${if (count == 1) "this download" else "these $count downloads"}?",
+                    text = tr("Are you sure you want to remove {0}?", if (count == 1) "this download" else "these $count downloads"),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Surface(
@@ -1763,8 +1759,8 @@ fun MultiDeleteConfirmDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
-                            Text("Remove from list only", style = MaterialTheme.typography.titleSmall)
-                            Text("Keeps files on storage", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Remove from list only"), style = MaterialTheme.typography.titleSmall)
+                            Text(tr("Keeps files on storage"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1795,11 +1791,11 @@ fun MultiDeleteConfirmDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
                             Text(
-                                "Also delete files from storage",
+                                tr("Also delete files from storage"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (deleteFromStorage) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
-                            Text("Erases records and files permanently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Erases records and files permanently"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -1809,12 +1805,12 @@ fun MultiDeleteConfirmDialog(
             Button(
                 onClick = { onConfirm(deleteFromStorage) }
             ) {
-                Text(if (deleteFromStorage) "Delete" else "Remove", maxLines = 1, softWrap = false)
+                Text(if (deleteFromStorage) tr("Delete") else tr("Remove"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -1844,7 +1840,7 @@ fun RedownloadConfirmDialog(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = if (count == 1) "Redownload file?" else "Redownload $count files?",
+                    text = if (count == 1) tr("Redownload file?") else tr("Redownload {0} files?", count),
                     style = MaterialTheme.typography.titleLarge
                 )
             }
@@ -1856,19 +1852,19 @@ fun RedownloadConfirmDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "This will restart ${if (count == 1) "this download" else "these $count downloads"} from 0%. Existing progress and partial files will be reset.",
+                    text = tr("This will restart {0} from 0%. Existing progress and partial files will be reset.", if (count == 1) "this download" else "these $count downloads"),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
         },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text("Redownload", maxLines = 1, softWrap = false)
+                Text(tr("Redownload"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -2021,7 +2017,7 @@ fun ScheduleDownloadDialog(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = if (taskCount <= 1) "Schedule Download" else "Schedule $taskCount Downloads",
+                    text = if (taskCount <= 1) tr("Schedule Download") else tr("Schedule {0} Downloads", taskCount),
                     style = MaterialTheme.typography.titleLarge
                 )
             }
@@ -2044,19 +2040,19 @@ fun ScheduleDownloadDialog(
                 }
 
                 Text(
-                    text = "Quick Presets",
+                    text = tr("Quick Presets"),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 val presets = listOf(
-                    "In 30 mins",
-                    "In 1 hour",
-                    "In 3 hours",
-                    "Tonight (2 AM)",
-                    "Tomorrow (8 AM)",
-                    "Custom"
+                    tr("In 30 mins"),
+                    tr("In 1 hour"),
+                    tr("In 3 hours"),
+                    tr("Tonight (2 AM)"),
+                    tr("Tomorrow (8 AM)"),
+                    tr("Custom")
                 )
 
                 @OptIn(ExperimentalLayoutApi::class)
@@ -2077,7 +2073,7 @@ fun ScheduleDownloadDialog(
                 if (selectedPresetIndex == 5) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
-                        text = "Choose Date",
+                        text = tr("Choose Date"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2095,7 +2091,7 @@ fun ScheduleDownloadDialog(
                                 customDateSelected = false
                                 customDayOffset = 0
                             },
-                            label = { Text("Today", maxLines = 1, softWrap = false) }
+                            label = { Text(tr("Today"), maxLines = 1, softWrap = false) }
                         )
 
                         FilterChip(
@@ -2104,7 +2100,7 @@ fun ScheduleDownloadDialog(
                                 customDateSelected = false
                                 customDayOffset = 1
                             },
-                            label = { Text("Tomorrow", maxLines = 1, softWrap = false) }
+                            label = { Text(tr("Tomorrow"), maxLines = 1, softWrap = false) }
                         )
 
                         FilterChip(
@@ -2113,7 +2109,7 @@ fun ScheduleDownloadDialog(
                                 customDateSelected = false
                                 customDayOffset = 2
                             },
-                            label = { Text("In 2 days", maxLines = 1, softWrap = false) }
+                            label = { Text(tr("In 2 days"), maxLines = 1, softWrap = false) }
                         )
 
                         val customDateLabel = remember(customDateSelected, customYear, customMonth, customDayOfMonth) {
@@ -2128,7 +2124,7 @@ fun ScheduleDownloadDialog(
                                 }
                                 SimpleDateFormat("MMM d, yyyy", Locale.US).format(c.time)
                             } else {
-                                "Pick date…"
+                                tr("Pick date…")
                             }
                         }
 
@@ -2149,7 +2145,7 @@ fun ScheduleDownloadDialog(
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = "Choose Time",
+                        text = tr("Choose Time"),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2173,7 +2169,7 @@ fun ScheduleDownloadDialog(
                                     onClick = { customHour12 = if (customHour12 <= 1) 12 else customHour12 - 1 },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Filled.Remove, contentDescription = "Decrease hour", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Remove, contentDescription = tr("Decrease hour"), modifier = Modifier.size(16.dp))
                                 }
                                 Text(
                                     text = String.format(Locale.US, "%02d", customHour12),
@@ -2186,7 +2182,7 @@ fun ScheduleDownloadDialog(
                                     onClick = { customHour12 = if (customHour12 >= 12) 1 else customHour12 + 1 },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Increase hour", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Add, contentDescription = tr("Increase hour"), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -2212,7 +2208,7 @@ fun ScheduleDownloadDialog(
                                     onClick = { customMinute = (customMinute - 5 + 60) % 60 },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Filled.Remove, contentDescription = "Decrease minute", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Remove, contentDescription = tr("Decrease minute"), modifier = Modifier.size(16.dp))
                                 }
                                 Text(
                                     text = String.format(Locale.US, "%02d", customMinute),
@@ -2225,7 +2221,7 @@ fun ScheduleDownloadDialog(
                                     onClick = { customMinute = (customMinute + 5) % 60 },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Increase minute", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Add, contentDescription = tr("Increase minute"), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -2296,7 +2292,7 @@ fun ScheduleDownloadDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Pick Time", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                            Text(tr("Pick Time"), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -2319,7 +2315,7 @@ fun ScheduleDownloadDialog(
                         )
                         Column {
                             Text(
-                                text = "Start Time",
+                                text = tr("Start Time"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2336,12 +2332,12 @@ fun ScheduleDownloadDialog(
         },
         confirmButton = {
             Button(onClick = { onSchedule(computedEpoch) }) {
-                Text("Schedule", maxLines = 1, softWrap = false)
+                Text(tr("Schedule"), maxLines = 1, softWrap = false)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )
@@ -2372,7 +2368,7 @@ fun DuplicateDownloadConfirmDialog(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp)
                 )
-                Text("File Already Exists", style = MaterialTheme.typography.titleLarge)
+                Text(tr("File Already Exists"), style = MaterialTheme.typography.titleLarge)
             }
         },
         text = {
@@ -2382,15 +2378,15 @@ fun DuplicateDownloadConfirmDialog(
             ) {
                 val description = when (duplicateMatch.matchType) {
                     DuplicateMatchType.SAME_URL ->
-                        "A download with this exact link already exists in your list: \"${duplicateMatch.matchedFileName}\"."
+                        tr("A download with this exact link already exists in your list: \"{0}\".", duplicateMatch.matchedFileName)
                     DuplicateMatchType.SAME_FILE_NAME ->
-                        "A download with the filename \"${duplicateMatch.matchedFileName}\" is already in your download list."
+                        tr("A download with the filename \"{0}\" is already in your download list.", duplicateMatch.matchedFileName)
                     DuplicateMatchType.FILE_ON_DISK ->
-                        "A file named \"${duplicateMatch.matchedFileName}\" already exists on your storage."
+                        tr("A file named \"{0}\" already exists on your storage.", duplicateMatch.matchedFileName)
                 }
                 Text(text = description, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    text = "Would you like to download a copy, or cancel?",
+                    text = tr("Would you like to download a copy, or cancel?"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2399,7 +2395,7 @@ fun DuplicateDownloadConfirmDialog(
         confirmButton = {
             Button(onClick = onDownloadAnyway) {
                 Text(
-                    text = "Download Anyway",
+                    text = tr("Download Anyway"),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -2414,7 +2410,7 @@ fun DuplicateDownloadConfirmDialog(
                 if (onRedownloadExisting != null && duplicateMatch.matchedTask != null) {
                     OutlinedButton(onClick = onRedownloadExisting) {
                         Text(
-                            text = "Restart Existing",
+                            text = tr("Restart Existing"),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -2423,7 +2419,7 @@ fun DuplicateDownloadConfirmDialog(
                 }
                 TextButton(onClick = onDismiss) {
                     Text(
-                        text = "Cancel",
+                        text = tr("Cancel"),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -2441,7 +2437,6 @@ fun AddDownloadUrlDialog(
     onContinueToPreFlight: (url: String, customFileName: String, refererUrl: String) -> Unit,
     onOpenTorrentSource: ((String) -> Unit)? = null,
     onOpenBatchImport: () -> Unit,
-    /** Looks for videos on the page (yt-dlp + stream detection) instead of downloading the link itself */
     onFindVideo: ((url: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -2458,7 +2453,6 @@ fun AddDownloadUrlDialog(
         val httpRegex = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
         httpRegex.find(trimmed)?.value?.trimEnd('.', ',', ')', ']', ';')?.let { return it }
 
-        // Support bare links pasted without scheme (e.g. www.site.com/videoId or site.com/watch/123)
         val bareDomainRegex = Regex(
             """(?:^|[\s(])((?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?::\d+)?(?:/[^\s"'<>)]*)?)""",
             RegexOption.IGNORE_CASE
@@ -2501,7 +2495,6 @@ fun AddDownloadUrlDialog(
     val previewCategory = remember(previewFileName, resolvedHttpUrl) {
         MdmFileUtils.classifyCategory(previewFileName, resolvedHttpUrl, null)
     }
-    // A video-site page or a stream playlist: "Find Video" becomes the main action
     val preferFindVideo = remember(resolvedHttpUrl, isValidHttpUrl, isTorrentLink) {
         onFindVideo != null && isValidHttpUrl && !isTorrentLink && com.getter.media.MediaSniffer.isVideoPageUrl(resolvedHttpUrl)
     }
@@ -2519,7 +2512,7 @@ fun AddDownloadUrlDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "New Download",
+                    text = tr("New Download"),
                     modifier = Modifier.align(Alignment.CenterVertically)
                 )
                 OutlinedButton(
@@ -2530,7 +2523,7 @@ fun AddDownloadUrlDialog(
                         .align(Alignment.CenterVertically)
                 ) {
                     Text(
-                        text = "Batch",
+                        text = tr("Batch"),
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         softWrap = false
@@ -2546,8 +2539,8 @@ fun AddDownloadUrlDialog(
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Download URL or Magnet") },
-                    placeholder = { Text("Paste any direct file URL or magnet link…") },
+                    label = { Text(tr("Download URL or Magnet")) },
+                    placeholder = { Text(tr("Paste any direct file URL or magnet link…")) },
                     singleLine = true,
                     trailingIcon = {
                         IconButton(
@@ -2558,7 +2551,7 @@ fun AddDownloadUrlDialog(
                                 }
                             }
                         ) {
-                            Icon(Icons.Filled.ContentPaste, contentDescription = "Paste URL")
+                            Icon(Icons.Filled.ContentPaste, contentDescription = tr("Paste URL"))
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -2593,7 +2586,7 @@ fun AddDownloadUrlDialog(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (preferFindVideo) "Video page · Find Video picks the quality" else "${previewCategory.displayName} file",
+                                    text = if (preferFindVideo) tr("Video page · Find Video picks the quality") else "${previewCategory.displayName} file",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -2616,12 +2609,12 @@ fun AddDownloadUrlDialog(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Text(
-                                text = if (resolvedMagnet != null) "Magnet Link Detected" else "Torrent File Link Detected",
+                                text = if (resolvedMagnet != null) tr("Magnet Link Detected") else tr("Torrent File Link Detected"),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "Tap Inspect Torrent to fetch metadata, choose files, and configure sequential streaming.",
+                                text = tr("Tap Inspect Torrent to fetch metadata, choose files, and configure sequential streaming."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2631,14 +2624,14 @@ fun AddDownloadUrlDialog(
                     OutlinedTextField(
                         value = fileName,
                         onValueChange = { fileName = it },
-                        label = { Text("File name (optional)") },
+                        label = { Text(tr("File name (optional)")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = refererUrl,
                         onValueChange = { refererUrl = it },
-                        label = { Text("Source Page URL (optional)") },
+                        label = { Text(tr("Source Page URL (optional)")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -2660,9 +2653,9 @@ fun AddDownloadUrlDialog(
             ) {
                 Text(
                     text = when {
-                        isTorrentLink && onOpenTorrentSource != null -> "Inspect Torrent"
-                        preferFindVideo -> "Find Video"
-                        else -> "Next"
+                        isTorrentLink && onOpenTorrentSource != null -> tr("Inspect Torrent")
+                        preferFindVideo -> tr("Find Video")
+                        else -> tr("Next")
                     },
                     maxLines = 1,
                     softWrap = false
@@ -2675,16 +2668,15 @@ fun AddDownloadUrlDialog(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel", maxLines = 1, softWrap = false)
+                    Text(tr("Cancel"), maxLines = 1, softWrap = false)
                 }
                 if (preferFindVideo) {
-                    // Still possible to fetch the link itself
                     TextButton(onClick = { onContinueToPreFlight(resolvedHttpUrl, fileName.trim(), refererUrl.trim()) }) {
-                        Text("Download Link", maxLines = 1, softWrap = false)
+                        Text(tr("Download Link"), maxLines = 1, softWrap = false)
                     }
                 } else if (onFindVideo != null && isValidHttpUrl && !isTorrentLink) {
                     TextButton(onClick = { onFindVideo(resolvedHttpUrl) }) {
-                        Text("Find Video", maxLines = 1, softWrap = false)
+                        Text(tr("Find Video"), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -2709,7 +2701,7 @@ fun DirectStreamPrepDialog(
         },
         title = {
             Text(
-                text = "Opening Live Stream",
+                text = tr("Opening Live Stream"),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -2723,7 +2715,7 @@ fun DirectStreamPrepDialog(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = state.statusText,
+                    text = trDynamic(state.statusText),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -2738,7 +2730,7 @@ fun DirectStreamPrepDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onCancel) {
-                Text("Cancel", maxLines = 1, softWrap = false)
+                Text(tr("Cancel"), maxLines = 1, softWrap = false)
             }
         }
     )

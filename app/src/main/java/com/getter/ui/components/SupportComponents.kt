@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.getter.core.SupporterManager
+import com.getter.core.tr
 
 @Composable
 fun SettingsTopSupportCard(
@@ -69,14 +70,14 @@ fun SettingsTopSupportCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Support Getter",
+                        text = tr("Support Getter"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Hey! I'm a solo student building Getter in my spare time. Everything here is free with no ads—if it's been useful to you, any support really helps me keep going.",
+                        text = tr("Hey! I'm a solo student building Getter in my spare time. Everything here is free with no ads—if it's been useful to you, any support really helps me keep going."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -96,7 +97,7 @@ fun SettingsTopSupportCard(
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Donate", maxLines = 1, softWrap = false)
+                Text(tr("Donate"), maxLines = 1, softWrap = false)
             }
         }
     }
@@ -119,7 +120,7 @@ fun SupportAndDonateDialog(
                 tint = MaterialTheme.colorScheme.primary
             )
         },
-        title = { Text("Support Getter") },
+        title = { Text(tr("Support Getter")) },
         text = {
             Column(
                 modifier = Modifier
@@ -128,12 +129,12 @@ fun SupportAndDonateDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Getter is free for everyone. If it helps you, a small donation keeps it going. Totally optional!",
+                    text = tr("Getter is free for everyone. If it helps you, a small donation keeps it going. Totally optional!"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Gumroad is a trusted, secure site. Pick any amount and pay by card or PayPal in a minute. No account needed.",
+                    text = tr("Gumroad is a trusted, secure site. Pick any amount and pay by card or PayPal in a minute. No account needed."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -149,11 +150,11 @@ fun SupportAndDonateDialog(
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Go to Gumroad to Donate", maxLines = 1, softWrap = false)
+                        Text(tr("Go to Gumroad to Donate"), maxLines = 1, softWrap = false)
                     }
                 } else {
                     Text(
-                        text = "Gumroad support link is not configured in this build yet.",
+                        text = tr("Gumroad support link is not configured in this build yet."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -162,7 +163,7 @@ fun SupportAndDonateDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close")
+                Text(tr("Close"))
             }
         }
     )

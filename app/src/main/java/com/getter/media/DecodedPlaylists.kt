@@ -5,13 +5,6 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
-/**
- * HLS playlists as the page's player decoded them. Some sites serve their playlists encrypted or scrambled
- * and decode them in the page before hls.js reads them, so fetching the playlist URL gives text that isn't
- * a playlist. media_sniffer.js reports the decoded text, and [MediaHttp.fetchText] uses it whenever the
- * server's copy is unreadable (or can't be fetched). Copies are kept on disk for a week, so a download that
- * resumes after the app restarts still finds them.
- */
 object DecodedPlaylists {
     private const val MAX_MEMORY_ENTRIES = 64
     private const val MAX_TEXT_CHARS = 4 * 1024 * 1024

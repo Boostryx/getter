@@ -1,4 +1,3 @@
-// WebExtension API Shim for Mister Download Manager Scripts in Getter
 (function() {
     if (window.__opdMdmBridge && window.__opdMdmBridge.runtime && window.__opdMdmBridge.runtime.id === "opd_bridge") return;
 
@@ -10,9 +9,6 @@
         sendMessage: function(message) {
             return new Promise(function(resolve) {
                 try {
-                    // A link may only be handed to the app while the user is actually interacting with the page
-                    // (transient user activation). Scripts and ad frames that run on their own cannot trigger
-                    // the download sheet this way.
                     if (message && message.type === 'link') {
                         var ua = navigator.userActivation;
                         if (!ua || !ua.isActive) {
@@ -64,7 +60,6 @@
         }
     };
 
-    // (Video-download UI strings were removed together with the media extractor.)
     var i18nShim = {
         getMessage: function(key) { return key; },
         getUILanguage: function() { return "en"; }
@@ -75,8 +70,6 @@
         storage: storageShim,
         i18n: i18nShim
     };
-    // Exposed only under a private name. Defining a global `window.browser` makes sites that sniff for it
-    // (to detect Firefox / WebExtensions) misbehave, and mdm_page.js looks up `__opdMdmBridge` first anyway.
     try {
         Object.defineProperty(window, '__opdMdmBridge', {
             value: bridgeObj,

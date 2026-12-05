@@ -64,7 +64,6 @@ class TabManager(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    // Dedicated single-threaded IO dispatcher serializes SharedPreferences writes off the Main thread cleanly
     private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     private val _tabs = MutableStateFlow<List<BrowserTab>>(emptyList())
@@ -305,7 +304,6 @@ class TabManager(context: Context) {
         val cleanTitle = title.trim().ifEmpty { deriveInitialTitle(cleanUrl, false) }
         val existing = _bookmarks.value
         if (existing.none { it.id == bookmarkId }) return false
-        // Merge duplicate URL if editing changed URL onto an already-bookmarked destination
         val updated = existing
             .filterNot { it.id != bookmarkId && normalizeBookmarkUrl(it.url) == targetNorm }
             .map { item ->

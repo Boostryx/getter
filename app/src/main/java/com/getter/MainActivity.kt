@@ -175,6 +175,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.core.AppIntegrityGuard
+import com.getter.core.AppLanguage
+import com.getter.core.I18n
 import com.getter.core.AppUpdateManager
 import com.getter.core.AppUpdateRelease
 import com.getter.core.AppUpdateState
@@ -205,6 +207,8 @@ import com.getter.torrent.TorrentParseState
 import com.getter.torrent.TorrentStatusState
 import com.getter.torrent.TorrentTask
 import com.getter.ui.components.AddDownloadUrlDialog
+import com.getter.ui.components.LanguagePickerDialog
+import com.getter.ui.components.LanguageSettingsRow
 import com.getter.ui.components.AddTorrentPreFlightDialog
 import com.getter.ui.components.AddTorrentSourceDialog
 import com.getter.ui.components.BackgroundReliabilitySettingsCard
@@ -263,9 +267,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.getter.core.tr
+import com.getter.core.trDynamic
 
 enum class AppDestination(
-    val label: String,
+    private val labelSource: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val iconSize: Dp = 24.dp
@@ -273,16 +279,40 @@ enum class AppDestination(
     DOWNLOADS("Downloads", Icons.Filled.Download, Icons.Outlined.Download, 24.dp),
     TORRENTS("Torrents", Icons.Filled.Hub, Icons.Outlined.Hub, 20.dp),
     BROWSER("Browser", Icons.Filled.Language, Icons.Outlined.Language, 24.dp),
-    SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings, 24.dp)
+    SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings, 24.dp);
+
+    val label: String get() = tr(labelSource)
 }
 
-enum class DownloadSortOrder(val label: String) {
+/**
+ * Material 3 sizes the selected-tab pill from the icon slot, so every destination gets the same 24dp slot
+ * and smaller glyphs are centred inside it. Without this the Torrents pill came out smaller than the rest.
+ */
+@Composable
+private fun NavDestinationIcon(destination: AppDestination, selected: Boolean) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(NAV_ICON_SLOT)
+    ) {
+        Icon(
+            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
+            contentDescription = destination.label,
+            modifier = Modifier.size(destination.iconSize)
+        )
+    }
+}
+
+private val NAV_ICON_SLOT = 24.dp
+
+enum class DownloadSortOrder(private val labelSource: String) {
     NEWEST("Newest first"),
     NAME("Name A–Z"),
     SIZE("Largest size"),
     PROGRESS("Progress"),
     PRIORITY_HIGH_FIRST("Priority: High to Low"),
-    PRIORITY_LOW_FIRST("Priority: Low to High")
+    PRIORITY_LOW_FIRST("Priority: Low to High");
+
+    val label: String get() = tr(labelSource)
 }
 
 data class PreFlightRequest(
@@ -308,7 +338,6 @@ private data class DuplicateConfirmationState(
     val onRedownloadExisting: (() -> Unit)? = null
 )
 
-/** A "Cancel" tap on the download notification, awaiting explicit confirmation before anything is deleted. */
 data class NotificationCancelRequest(val taskIds: List<String>)
 
 class MainActivity : ComponentActivity() {
@@ -318,15 +347,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Getter is open source, so anyone can build their own copy. An unofficial build still runs fully;
-        // we only show a dismissible notice so people installing from elsewhere know where it came from.
         val integrityVerdict = AppIntegrityGuard.verify(applicationContext)
         UserPreferencesManager.init(applicationContext)
+        I18n.init(applicationContext)
+        I18n.onSystemLocaleChanged(applicationContext)
 
         FileSafetyScanner.init(applicationContext)
         DownloadManagerCore.init(applicationContext)
         TorrentEngineManager.init(applicationContext)
-        // The browser tab follows the DNS chosen in Settings (WebView only uses the device's DNS otherwise)
         com.getter.browser.BrowserDnsProxy.start()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -370,17 +398,15 @@ class MainActivity : ComponentActivity() {
                 if (showUnofficialNotice) {
                     AlertDialog(
                         onDismissRequest = { showUnofficialNotice = false },
-                        title = { Text("Unofficial build") },
+                        title = { Text(tr("Unofficial build")) },
                         text = {
                             Text(
-                                "This copy of Getter wasn't signed with the official Getter key. " +
-                                    "That's fine if you built it yourself. If you got it from somewhere else, " +
-                                    "it may have been changed, so install the official version from the Getter releases page instead."
+                                tr("This copy of Getter wasn't signed with the official Getter key. That's fine if you built it yourself. If you got it from somewhere else, it may have been changed, so install the official version from the Getter releases page instead.")
                             )
                         },
                         confirmButton = {
                             Button(onClick = { showUnofficialNotice = false }) {
-                                Text("Got it")
+                                Text(tr("Got it"))
                             }
                         }
                     )
@@ -409,7 +435,6 @@ class MainActivity : ComponentActivity() {
                 if (ids.isNotEmpty()) {
                     _pendingCancelRequest.value = NotificationCancelRequest(ids)
                 }
-                // Consume so a recreated activity / process restore does not re-show the dialog
                 intent.action = null
             }
             Intent.ACTION_VIEW -> {
@@ -606,7 +631,6 @@ fun GetterAppShell(
     var taskForRawHeaders by remember { mutableStateOf<DownloadTask?>(null) }
     var detectedClipboardUrl by remember { mutableStateOf<String?>(null) }
     var pendingDuplicate by remember { mutableStateOf<DuplicateConfirmationState?>(null) }
-    // Duplicate File Alerts for torrents: the torrent that is already in the list
     var pendingTorrentDuplicate by remember { mutableStateOf<TorrentTask?>(null) }
     var torrentToSchedule by remember { mutableStateOf<TorrentTask?>(null) }
     var taskToSchedule by remember { mutableStateOf<DownloadTask?>(null) }
@@ -635,12 +659,12 @@ fun GetterAppShell(
             }
         }
         val label = when {
-            contentUri != null -> contentUri.lastPathSegment ?: "Local .torrent file"
+            contentUri != null -> contentUri.lastPathSegment ?: tr("Local .torrent file")
             !magnetOrUrl.isNullOrBlank() && TorrentFileHelper.isMagnetUri(magnetOrUrl) ->
                 TorrentFileHelper.extractDisplayNameFromMagnet(magnetOrUrl)
             !magnetOrUrl.isNullOrBlank() ->
-                magnetOrUrl.substringAfterLast('/').substringBefore('?').ifBlank { "Remote .torrent" }
-            else -> "Torrent"
+                magnetOrUrl.substringAfterLast('/').substringBefore('?').ifBlank { tr("Remote .torrent") }
+            else -> tr("Torrent")
         }
         torrentParseState = TorrentParseState.Parsing(
             sourceLabel = label,
@@ -674,8 +698,8 @@ fun GetterAppShell(
                 },
                 onFailure = { err ->
                     TorrentParseState.Error(
-                        message = err.message?.ifBlank { "Unable to parse torrent metadata" }
-                            ?: "Unable to parse torrent metadata",
+                        message = err.message?.ifBlank { tr("Unable to parse torrent metadata") }
+                            ?: tr("Unable to parse torrent metadata"),
                         rawMagnetUri = magnetOrUrl?.takeIf { TorrentFileHelper.isMagnetUri(it) }
                     )
                 }
@@ -697,7 +721,7 @@ fun GetterAppShell(
                 arrayOf("application/x-bittorrent", "application/octet-stream", "*/*")
             )
         }.onFailure {
-            Toast.makeText(context, "Unable to open file picker", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Unable to open file picker"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -741,7 +765,6 @@ fun GetterAppShell(
         }
     }
 
-    // One-time, non-annoying first-install onboarding for essential background running permissions.
     LaunchedEffect(Unit) {
         if (!UserPreferencesManager.backgroundOnboardingShown.value) {
             delay(1_200L)
@@ -777,15 +800,10 @@ fun GetterAppShell(
         torrentParseState = TorrentParseState.Idle
     }
 
-    // Registered before Scaffold so child BackHandlers (like BrowserScreen) always win first
     BackHandler(enabled = currentDestination != AppDestination.DOWNLOADS) {
         currentDestination = AppDestination.DOWNLOADS
     }
 
-    // Clipboard Link Grabber on app foreground
-    // `downloads` / `torrents` change every ~250 ms while anything transfers. They must NOT be effect keys:
-    // each re-registration of a lifecycle observer replays ON_RESUME, which re-read the clipboard (the
-    // Android 12+ "pasted from your clipboard" toast) and re-opened the link prompt up to 4x per second.
     val latestDownloadsForClipboard by rememberUpdatedState(downloads)
     val latestTorrentsForClipboard by rememberUpdatedState(torrents)
     DisposableEffect(lifecycleOwner, clipboardGrabberEnabled) {
@@ -812,7 +830,6 @@ fun GetterAppShell(
         }
     }
 
-    // Refresh OS background permission status on resume & persist torrent DHT state on stop
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -820,8 +837,6 @@ fun GetterAppShell(
                 canScheduleExactAlarms = BackgroundPermissionsHelper.canScheduleExactAlarms(context)
                 isDataUnrestricted = BackgroundPermissionsHelper.hasUnrestrictedDataAccess(context)
                 areNotificationsEnabled = BackgroundPermissionsHelper.areNotificationsEnabled(context)
-                // The app is visible again, so Android allows foreground-service starts: pick up any
-                // resume / scheduled start that was blocked while we were in the background.
                 com.getter.service.ForegroundServiceLauncher.clearActionNeededNotification(context)
                 DownloadManagerCore.resumePendingBackgroundWork()
             } else if (event == Lifecycle.Event.ON_STOP) {
@@ -872,8 +887,6 @@ fun GetterAppShell(
         openUrlInBrowser(url = targetReferer)
     }
 
-    // Choose the navigation by available *width*, not orientation: a tablet held in portrait is wide
-    // enough for a rail (and gets a proper two-pane-friendly layout), while a phone in landscape keeps one.
     val useNavigationRail = configuration.screenWidthDp >= 600
 
     Row(modifier = Modifier.fillMaxSize()) {
@@ -903,7 +916,7 @@ fun GetterAppShell(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
-                                contentDescription = if (isTorrentsTab) "Add Torrent" else "New Download",
+                                contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download"),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -924,11 +937,7 @@ fun GetterAppShell(
                         alwaysShowLabel = false,
                         label = null,
                         icon = {
-                            Icon(
-                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                                contentDescription = destination.label,
-                                modifier = Modifier.size(destination.iconSize)
-                            )
+                            NavDestinationIcon(destination = destination, selected = selected)
                         }
                     )
                 }
@@ -958,11 +967,7 @@ fun GetterAppShell(
                                 alwaysShowLabel = false,
                                 label = null,
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                                        contentDescription = destination.label,
-                                        modifier = Modifier.size(destination.iconSize)
-                                    )
+                                    NavDestinationIcon(destination = destination, selected = selected)
                                 }
                             )
                         }
@@ -998,10 +1003,10 @@ fun GetterAppShell(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
-                                contentDescription = if (isTorrentsTab) "Add Torrent" else "New Download"
+                                contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download")
                             )
                             Text(
-                                text = if (isTorrentsTab) "Add Torrent" else "New URL",
+                                text = if (isTorrentsTab) tr("Add Torrent") else tr("New URL"),
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 softWrap = false
@@ -1018,8 +1023,6 @@ fun GetterAppShell(
                     .consumeWindowInsets(innerPadding)
                     .displayCutoutPadding()
             ) {
-                // Keep BrowserScreen alive at full viewport size underneath non-browser tabs
-                // so WebViews preserve layout dimensions, media playback, and screenshots.
                 if (browserInitialized) {
                     val isBrowserActive = currentDestination == AppDestination.BROWSER
                     Box(
@@ -1060,7 +1063,7 @@ fun GetterAppShell(
                                 if (matchedExisting) {
                                     Toast.makeText(
                                         context,
-                                        "Link refreshed & resumed",
+                                        tr("Link refreshed & resumed"),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     currentDestination = AppDestination.DOWNLOADS
@@ -1173,7 +1176,7 @@ fun GetterAppShell(
                             TorrentEngineManager.toggleSequentialDownload(item.infoHash, enabled)
                             Toast.makeText(
                                 context,
-                                if (enabled) "Sequential streaming enabled" else "Sequential streaming off",
+                                if (enabled) tr("Sequential streaming enabled") else tr("Sequential streaming off"),
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -1184,11 +1187,11 @@ fun GetterAppShell(
                         onRequestDelete = { item -> torrentPendingDelete = item },
                         onPauseAll = {
                             TorrentEngineManager.pauseAllActive()
-                            Toast.makeText(context, "Paused all active torrents", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Paused all active torrents"), Toast.LENGTH_SHORT).show()
                         },
                         onResumeAll = {
                             TorrentEngineManager.resumeAllPaused()
-                            Toast.makeText(context, "Resumed paused torrents", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Resumed paused torrents"), Toast.LENGTH_SHORT).show()
                         },
                         onBatchPause = { hashes -> TorrentEngineManager.pauseTorrents(hashes) },
                         onBatchResume = { hashes -> TorrentEngineManager.resumeTorrents(hashes) },
@@ -1235,7 +1238,7 @@ fun GetterAppShell(
                         cachedSafetyReportsCount = safetyReports.size,
                         onClearSafetyReports = {
                             FileSafetyScanner.clearAllReports()
-                            Toast.makeText(context, "Cleared safety scan history", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Cleared safety scan history"), Toast.LENGTH_SHORT).show()
                         },
                         bandwidthPriorityMode = bandwidthPriorityMode,
                         isDataUnrestricted = isDataUnrestricted,
@@ -1246,7 +1249,7 @@ fun GetterAppShell(
                                 } else {
                                     UserPreferencesManager.setBandwidthPriorityMode(true)
                                     TorrentEngineManager.applyEngineSettings()
-                                    Toast.makeText(context, "Bandwidth Priority Mode enabled", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Bandwidth Priority Mode enabled"), Toast.LENGTH_SHORT).show()
                                 }
                             } else {
                                 UserPreferencesManager.setBandwidthPriorityMode(false)
@@ -1305,7 +1308,7 @@ fun GetterAppShell(
                             UserPreferencesManager.resetDailyCellularUsage()
                             DownloadManagerCore.onNetworkOrPolicyChanged()
                             TorrentEngineManager.onNetworkOrPolicyChanged()
-                            Toast.makeText(context, "Daily mobile counter reset", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Daily mobile counter reset"), Toast.LENGTH_SHORT).show()
                         },
                         perTaskCellularCapMb = perTaskCellularCapMb,
                         onPerTaskCapChange = { capMb ->
@@ -1331,7 +1334,7 @@ fun GetterAppShell(
                             DownloadScheduler.syncScheduleAlarms(context)
                             DownloadManagerCore.onNetworkOrPolicyChanged()
                             TorrentEngineManager.onNetworkOrPolicyChanged()
-                            Toast.makeText(context, "All mobile data limits turned off", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("All mobile data limits turned off"), Toast.LENGTH_SHORT).show()
                         },
                         downloadDirectory = downloadDirectory,
                         downloadDirectoryTreeUri = downloadDirectoryTreeUri,
@@ -1342,7 +1345,7 @@ fun GetterAppShell(
                         deletePreference = deletePref,
                         onResetDeletePreference = {
                             UserPreferencesManager.resetDeleteActionPreference()
-                            Toast.makeText(context, "Confirmation prompt restored", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Confirmation prompt restored"), Toast.LENGTH_SHORT).show()
                         },
                         clipboardGrabberEnabled = clipboardGrabberEnabled,
                         onClipboardGrabberChange = { UserPreferencesManager.setClipboardGrabberEnabled(it) },
@@ -1366,7 +1369,7 @@ fun GetterAppShell(
                         onDnsProviderChange = { provider ->
                             UserPreferencesManager.setDnsProvider(provider)
                             DnsOverHttpsResolver.clearCache()
-                            Toast.makeText(context, "DNS set to ${provider.displayName}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("DNS set to {0}", provider.displayName), Toast.LENGTH_SHORT).show()
                         },
                         proxyType = proxyType,
                         proxyHost = proxyHost,
@@ -1378,7 +1381,7 @@ fun GetterAppShell(
                             TorrentEngineManager.applyEngineSettings()
                             Toast.makeText(
                                 context,
-                                if (type == ProxyType.DIRECT) "Direct connection enabled" else "${type.displayName} proxy saved",
+                                if (type == ProxyType.DIRECT) tr("Direct connection enabled") else tr("{0} proxy saved", type.displayName),
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -1388,7 +1391,7 @@ fun GetterAppShell(
                             UserPreferencesManager.setRealDebridApiKey(key)
                             Toast.makeText(
                                 context,
-                                if (key.isBlank()) "Real-Debrid token cleared" else "Real-Debrid token saved",
+                                if (key.isBlank()) tr("Real-Debrid token cleared") else tr("Real-Debrid token saved"),
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -1396,7 +1399,7 @@ fun GetterAppShell(
                             UserPreferencesManager.setAllDebridApiKey(key)
                             Toast.makeText(
                                 context,
-                                if (key.isBlank()) "AllDebrid key cleared" else "AllDebrid key saved",
+                                if (key.isBlank()) tr("AllDebrid key cleared") else tr("AllDebrid key saved"),
                                 Toast.LENGTH_SHORT
                             ).show()
                         },
@@ -1478,7 +1481,7 @@ fun GetterAppShell(
                                     is AppUpdateState.UpToDate -> {
                                         Toast.makeText(
                                             context,
-                                            "Getter v${BuildConfig.VERSION_NAME} is up to date",
+                                            tr("Getter v{0} is up to date", BuildConfig.VERSION_NAME),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -1487,7 +1490,7 @@ fun GetterAppShell(
                                         showAppUpdateDialog = true
                                     }
                                     is AppUpdateState.Error -> {
-                                        Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, trDynamic(res.message), Toast.LENGTH_LONG).show()
                                     }
                                     else -> Unit
                                 }
@@ -1547,7 +1550,7 @@ fun GetterAppShell(
             onDismiss = { mediaFinderUrl = null },
             onQueued = { title ->
                 mediaFinderUrl = null
-                Toast.makeText(context, "Downloading \u201C$title\u201D", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1590,7 +1593,7 @@ fun GetterAppShell(
                     context = context
                 )
                 currentDestination = AppDestination.TORRENTS
-                Toast.makeText(context, "Added magnet — fetching metadata…", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Added magnet — fetching metadata…"), Toast.LENGTH_SHORT).show()
             },
             onRetryMetadata = { rawMagnet ->
                 launchTorrentParse(magnetOrUrl = rawMagnet)
@@ -1610,7 +1613,7 @@ fun GetterAppShell(
                 currentDestination = AppDestination.TORRENTS
                 Toast.makeText(
                     context,
-                    if (startNow) "Torrent started" else "Torrent added (paused)",
+                    if (startNow) tr("Torrent started") else tr("Torrent added (paused)"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1649,11 +1652,11 @@ fun GetterAppShell(
             onExportToPublicDownloads = {
                 TorrentEngineManager.exportTorrentToPublicDownloads(detailTorrent.infoHash) { exportedCount, err ->
                     val msg = when {
-                        err != null -> "Export failed: $err"
-                        exportedCount > 0 -> "Exported $exportedCount file(s) to Download/Getter"
-                        else -> "Already exporting…"
+                        err != null -> tr("Export failed: {0}", err)
+                        exportedCount > 0 -> tr("Exported {0} file(s) to Download/Getter", exportedCount)
+                        else -> tr("Already exporting…")
                     }
-                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, trDynamic(msg), Toast.LENGTH_SHORT).show()
                 }
             },
             onPlayOrOpenFile = { fileItem ->
@@ -1661,7 +1664,7 @@ fun GetterAppShell(
             },
             onForceRecheck = {
                 TorrentEngineManager.forceRecheck(detailTorrent.infoHash)
-                Toast.makeText(context, "Rechecking pieces…", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Rechecking pieces…"), Toast.LENGTH_SHORT).show()
             },
             onDelete = {
                 selectedTorrentForDetails = null
@@ -1670,7 +1673,7 @@ fun GetterAppShell(
             onSchedule = { torrentToSchedule = detailTorrent },
             onCancelSchedule = {
                 TorrentEngineManager.cancelTorrentSchedule(detailTorrent.infoHash, context)
-                Toast.makeText(context, "Schedule removed", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Schedule removed"), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1687,7 +1690,7 @@ fun GetterAppShell(
                 torrentPendingDelete = null
                 Toast.makeText(
                     context,
-                    if (deleteFiles) "Torrent and files deleted" else "Torrent removed from list",
+                    if (deleteFiles) tr("Torrent and files deleted") else tr("Torrent removed from list"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1724,7 +1727,7 @@ fun GetterAppShell(
                 if (count > 0) {
                     Toast.makeText(
                         context,
-                        if (startNow) "Added $count downloads" else "Queued $count downloads for later",
+                        if (startNow) tr("Added {0} downloads", count) else tr("Queued {0} downloads for later", count),
                         Toast.LENGTH_SHORT
                     ).show()
                     currentDestination = AppDestination.DOWNLOADS
@@ -1745,7 +1748,7 @@ fun GetterAppShell(
                 showSpeedLimitDialog = false
                 Toast.makeText(
                     context,
-                    if (limitKbps <= 0) "Speed limit disabled" else "Limit set to ${MdmFileUtils.formatSpeedLimitKbps(limitKbps)}",
+                    if (limitKbps <= 0) tr("Speed limit disabled") else tr("Limit set to {0}", MdmFileUtils.formatSpeedLimitKbps(limitKbps)),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1765,7 +1768,7 @@ fun GetterAppShell(
                 showSchedulerDialog = false
                 Toast.makeText(
                     context,
-                    if (enabled) "Overnight scheduler armed" else "Overnight scheduler paused",
+                    if (enabled) tr("Overnight scheduler armed") else tr("Overnight scheduler paused"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1789,14 +1792,13 @@ fun GetterAppShell(
                 showFreeNightDialog = false
                 Toast.makeText(
                     context,
-                    if (enabled) "Free Night Data hours saved" else "Free Night Data turned off",
+                    if (enabled) tr("Free Night Data hours saved") else tr("Free Night Data turned off"),
                     Toast.LENGTH_SHORT
                 ).show()
             }
         )
     }
 
-    // "Cancel" on the download notification: never delete without asking (it sits next to Pause/Resume)
     notificationCancelRequest?.let { request ->
         val targets = downloads.filter { it.id in request.taskIds && it.status != DownloadStatus.COMPLETED }
         if (targets.isEmpty()) {
@@ -1814,14 +1816,17 @@ fun GetterAppShell(
                 },
                 title = {
                     Text(
-                        text = if (targets.size == 1) "Cancel this download?" else "Cancel ${targets.size} downloads?"
+                        text = if (targets.size == 1) tr("Cancel this download?") else tr("Cancel {0} downloads?", targets.size)
                     )
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "This removes ${if (targets.size == 1) "the download" else "these downloads"} " +
-                                "and permanently deletes the data downloaded so far. Torrents are not affected."
+                            text = if (targets.size == 1) {
+                                tr("This removes the download and permanently deletes the data downloaded so far. Torrents are not affected.")
+                            } else {
+                                tr("This removes these downloads and permanently deletes the data downloaded so far. Torrents are not affected.")
+                            }
                         )
                         targets.take(4).forEach { task ->
                             Text(
@@ -1833,7 +1838,7 @@ fun GetterAppShell(
                         }
                         if (targets.size > 4) {
                             Text(
-                                text = "+ ${targets.size - 4} more",
+                                text = tr("+ {0} more", targets.size - 4),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -1850,12 +1855,12 @@ fun GetterAppShell(
                             contentColor = MaterialTheme.colorScheme.onError
                         )
                     ) {
-                        Text("Delete", maxLines = 1, softWrap = false)
+                        Text(tr("Delete"), maxLines = 1, softWrap = false)
                     }
                 },
                 dismissButton = {
                     OutlinedButton(onClick = { notificationCancelRequest = null }) {
-                        Text("Keep", maxLines = 1, softWrap = false)
+                        Text(tr("Keep"), maxLines = 1, softWrap = false)
                     }
                 }
             )
@@ -1874,11 +1879,11 @@ fun GetterAppShell(
                 )
             },
             title = {
-                Text(text = "Delete All Downloads?")
+                Text(text = tr("Delete All Downloads?"))
             },
             text = {
                 Text(
-                    text = "This will cancel any ongoing downloads and permanently delete all downloaded files from storage and the list."
+                    text = tr("This will cancel any ongoing downloads and permanently delete all downloaded files from storage and the list.")
                 )
             },
             confirmButton = {
@@ -1888,7 +1893,7 @@ fun GetterAppShell(
                         DownloadManagerCore.deleteAllDownloads(deleteFilesFromStorage = true)
                         Toast.makeText(
                             context,
-                            "All downloads and files deleted",
+                            tr("All downloads and files deleted"),
                             Toast.LENGTH_SHORT
                         ).show()
                     },
@@ -1897,14 +1902,14 @@ fun GetterAppShell(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Delete All", maxLines = 1, softWrap = false)
+                    Text(tr("Delete All"), maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
                 OutlinedButton(
                     onClick = { showDeleteAllConfirmDialog = false }
                 ) {
-                    Text("Cancel", maxLines = 1, softWrap = false)
+                    Text(tr("Cancel"), maxLines = 1, softWrap = false)
                 }
             }
         )
@@ -1939,10 +1944,10 @@ fun GetterAppShell(
                     )
                     pendingPreFlight = null
                     if (startImmediately) {
-                        Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Download started"), Toast.LENGTH_SHORT).show()
                         currentDestination = AppDestination.DOWNLOADS
                     } else {
-                        Toast.makeText(context, "Added to queue (Download Later)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Added to queue (Download Later)"), Toast.LENGTH_SHORT).show()
                     }
                 }
 
@@ -1968,7 +1973,7 @@ fun GetterAppShell(
                                 pendingPreFlight = null
                                 pendingDuplicate = null
                                 currentDestination = AppDestination.DOWNLOADS
-                                Toast.makeText(context, "Redownloading existing item", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, tr("Redownloading existing item"), Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -2061,7 +2066,7 @@ fun GetterAppShell(
                 isBatteryUnrestricted = true
                 isDataUnrestricted = true
                 showBandwidthPriorityPermissionDialog = false
-                Toast.makeText(context, "Bandwidth Priority Mode enabled", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Bandwidth Priority Mode enabled"), Toast.LENGTH_SHORT).show()
             },
             onDismiss = {
                 showBandwidthPriorityPermissionDialog = false
@@ -2135,7 +2140,7 @@ fun GetterAppShell(
             onSchedule = { taskToSchedule = detailTask },
             onCancelSchedule = {
                 DownloadManagerCore.cancelTaskSchedule(detailTask.id, context)
-                Toast.makeText(context, "Schedule cancelled", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Schedule cancelled"), Toast.LENGTH_SHORT).show()
             },
             onStreamMedia = { launchLiveStreamWithVlcTip(detailTask) }
         )
@@ -2144,7 +2149,7 @@ fun GetterAppShell(
     pendingDirectStreamVlcTipTask?.let { streamTask ->
         TorrentVlcStreamingTipDialog(
             fileName = streamTask.title,
-            recommendationText = "For the smoothest live playback and seeking while downloading videos, we recommend VLC Media Player.",
+            recommendationText = tr("For the smoothest live playback and seeking while downloading videos, we recommend VLC Media Player."),
             onDismiss = { pendingDirectStreamVlcTipTask = null },
             onStreamWithVlc = { dontShowAgain ->
                 if (dontShowAgain) UserPreferencesManager.setTorrentVlcTipDismissed(true)
@@ -2190,18 +2195,18 @@ fun GetterAppShell(
     pendingTorrentDuplicate?.let { existing ->
         AlertDialog(
             onDismissRequest = { pendingTorrentDuplicate = null },
-            title = { Text("Already added") },
-            text = { Text("\u201C${existing.name}\u201D is already in your torrents.") },
+            title = { Text(tr("Already added")) },
+            text = { Text(tr("\u201C{0}\u201D is already in your torrents.", existing.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingTorrentDuplicate = null
                     currentDestination = AppDestination.TORRENTS
                     selectedTorrentForDetails = existing
-                }) { Text("Show", maxLines = 1, softWrap = false) }
+                }) { Text(tr("Show"), maxLines = 1, softWrap = false) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingTorrentDuplicate = null }) {
-                    Text("Close", maxLines = 1, softWrap = false)
+                    Text(tr("Close"), maxLines = 1, softWrap = false)
                 }
             }
         )
@@ -2217,7 +2222,7 @@ fun GetterAppShell(
                 torrentToSchedule = null
                 Toast.makeText(
                     context,
-                    "Scheduled for ${DownloadScheduler.formatScheduledEpoch(epochMs)}",
+                    tr("Scheduled for {0}", DownloadScheduler.formatScheduledEpoch(epochMs)),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -2233,7 +2238,7 @@ fun GetterAppShell(
                 DownloadManagerCore.scheduleTasks(listOf(task.id), epochMs, context)
                 taskToSchedule = null
                 val friendlyTime = DownloadScheduler.formatScheduledEpoch(epochMs)
-                Toast.makeText(context, "Scheduled for $friendlyTime", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Scheduled for {0}", friendlyTime), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -2261,13 +2266,13 @@ fun GetterAppShell(
                     }
                     context.startActivity(intent)
                 }.onFailure {
-                    Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Unable to open browser"), Toast.LENGTH_SHORT).show()
                 }
             },
             onSkipRelease = { release ->
                 AppUpdateManager.skipRelease(release)
                 showAppUpdateDialog = false
-                Toast.makeText(context, "Skipped v${release.versionName}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Skipped v{0}", release.versionName), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -2421,7 +2426,6 @@ private fun DownloadsScreen(
         Spacer(modifier = Modifier.height(14.dp))
 
         if (isMultiSelectMode) {
-            // Contextual Action Bar
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(16.dp),
@@ -2437,7 +2441,6 @@ private fun DownloadsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Left: Exit (X) + Selection Count
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -2449,7 +2452,7 @@ private fun DownloadsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Exit Selection",
+                                contentDescription = tr("Exit Selection"),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -2465,7 +2468,6 @@ private fun DownloadsScreen(
                         )
                     }
 
-                    // Right: Contextual Action Buttons
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -2480,13 +2482,13 @@ private fun DownloadsScreen(
                                             it.status == DownloadStatus.MERGING
                                     }
                                     ongoingList.forEach { DownloadManagerCore.pauseDownload(it.id) }
-                                    Toast.makeText(context, "Paused ${ongoingList.size} download(s)", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Paused {0} download(s)", ongoingList.size), Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Pause,
-                                    contentDescription = "Pause",
+                                    contentDescription = tr("Pause"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -2503,13 +2505,13 @@ private fun DownloadsScreen(
                                             it.status == DownloadStatus.NEEDS_REFRESH
                                     }
                                     pausedList.forEach { DownloadManagerCore.resumeDownload(it.id) }
-                                    Toast.makeText(context, "Resumed ${pausedList.size} download(s)", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Resumed {0} download(s)", pausedList.size), Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.PlayArrow,
-                                    contentDescription = "Resume",
+                                    contentDescription = tr("Resume"),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -2526,7 +2528,7 @@ private fun DownloadsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Edit,
-                                    contentDescription = "Rename",
+                                    contentDescription = tr("Rename"),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -2546,7 +2548,7 @@ private fun DownloadsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Share,
-                                    contentDescription = "Share",
+                                    contentDescription = tr("Share"),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(19.dp)
                                 )
@@ -2562,7 +2564,7 @@ private fun DownloadsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Delete,
-                                contentDescription = "Delete",
+                                contentDescription = tr("Delete"),
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -2576,7 +2578,7 @@ private fun DownloadsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.MoreVert,
-                                    contentDescription = "More Actions",
+                                    contentDescription = tr("More Actions"),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -2586,7 +2588,7 @@ private fun DownloadsScreen(
                                 onDismissRequest = { multiSelectMenuExpanded = false }
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text(if (areAllFilteredSelected) "Deselect all" else "Select all") },
+                                    text = { Text(if (areAllFilteredSelected) tr("Deselect all") else tr("Select all")) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = if (areAllFilteredSelected) Icons.Filled.Deselect else Icons.Filled.SelectAll,
@@ -2600,7 +2602,7 @@ private fun DownloadsScreen(
                                 )
 
                                 DropdownMenuItem(
-                                    text = { Text("Invert selection") },
+                                    text = { Text(tr("Invert selection")) },
                                     leadingIcon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
@@ -2611,7 +2613,7 @@ private fun DownloadsScreen(
                                 HorizontalDivider()
 
                                 DropdownMenuItem(
-                                    text = { Text("Redownload") },
+                                    text = { Text(tr("Redownload")) },
                                     leadingIcon = { Icon(Icons.Filled.Replay, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
@@ -2620,7 +2622,7 @@ private fun DownloadsScreen(
                                 )
 
                                 DropdownMenuItem(
-                                    text = { Text("Schedule download") },
+                                    text = { Text(tr("Schedule download")) },
                                     leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
@@ -2630,7 +2632,7 @@ private fun DownloadsScreen(
 
                                 if (selectedTasks.any { it.status != DownloadStatus.COMPLETED }) {
                                     DropdownMenuItem(
-                                        text = { Text("Set priority") },
+                                        text = { Text(tr("Set priority")) },
                                         leadingIcon = { Icon(Icons.Filled.Speed, contentDescription = null) },
                                         onClick = {
                                             multiSelectMenuExpanded = false
@@ -2640,14 +2642,14 @@ private fun DownloadsScreen(
                                 }
 
                                 DropdownMenuItem(
-                                    text = { Text("Copy link(s)") },
+                                    text = { Text(tr("Copy link(s)")) },
                                     leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                                     onClick = {
                                         multiSelectMenuExpanded = false
                                         val links = selectedTasks.joinToString("\n") { it.url }
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                         cm?.setPrimaryClip(ClipData.newPlainText("download_links", links))
-                                        Toast.makeText(context, "Copied ${selectedTasks.size} link(s)", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, tr("Copied {0} link(s)", selectedTasks.size), Toast.LENGTH_SHORT).show()
                                     }
                                 )
 
@@ -2655,7 +2657,7 @@ private fun DownloadsScreen(
                                     HorizontalDivider()
 
                                     DropdownMenuItem(
-                                        text = { Text("Details") },
+                                        text = { Text(tr("Details")) },
                                         leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null) },
                                         onClick = {
                                             multiSelectMenuExpanded = false
@@ -2664,7 +2666,7 @@ private fun DownloadsScreen(
                                     )
 
                                     DropdownMenuItem(
-                                        text = { Text("HTTP Headers") },
+                                        text = { Text(tr("HTTP Headers")) },
                                         leadingIcon = { Icon(Icons.Filled.Dns, contentDescription = null) },
                                         onClick = {
                                             multiSelectMenuExpanded = false
@@ -2674,7 +2676,7 @@ private fun DownloadsScreen(
 
                                     if (singleSelected.status == DownloadStatus.COMPLETED) {
                                         DropdownMenuItem(
-                                            text = { Text("Open Folder") },
+                                            text = { Text(tr("Open Folder")) },
                                             leadingIcon = { Icon(Icons.Filled.FolderOpen, contentDescription = null) },
                                             onClick = {
                                                 multiSelectMenuExpanded = false
@@ -2689,8 +2691,6 @@ private fun DownloadsScreen(
                 }
             }
         } else {
-            // Row 1: Title + utility actions on one line. On narrow screens or with a wide font the title
-            // shrinks a little instead of pushing the buttons onto a second line.
             androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val roomyHeader = maxWidth >= 400.dp
             Row(
@@ -2698,7 +2698,7 @@ private fun DownloadsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 com.getter.ui.components.SingleLineFitText(
-                    text = "Downloads",
+                    text = tr("Downloads"),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     minFontSize = 20.sp,
@@ -2726,7 +2726,7 @@ private fun DownloadsScreen(
                     ) {
                         Icon(
                             imageVector = if (searchVisible) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = "Search Downloads",
+                            contentDescription = tr("Search Downloads"),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -2738,7 +2738,7 @@ private fun DownloadsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Sort,
-                                contentDescription = "Sort Downloads",
+                                contentDescription = tr("Sort Downloads"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2770,7 +2770,7 @@ private fun DownloadsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
-                                contentDescription = "Queue Actions",
+                                contentDescription = tr("Queue Actions"),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -2779,7 +2779,7 @@ private fun DownloadsScreen(
                             onDismissRequest = { queueMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Batch Add URLs") },
+                                text = { Text(tr("Batch Add URLs")) },
                                 leadingIcon = { Icon(Icons.Filled.PlaylistAdd, contentDescription = null) },
                                 onClick = {
                                     queueMenuExpanded = false
@@ -2787,7 +2787,7 @@ private fun DownloadsScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Speed Limiter") },
+                                text = { Text(tr("Speed Limiter")) },
                                 leadingIcon = { Icon(Icons.Filled.Speed, contentDescription = null) },
                                 onClick = {
                                     queueMenuExpanded = false
@@ -2795,7 +2795,7 @@ private fun DownloadsScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Night Scheduler") },
+                                text = { Text(tr("Night Scheduler")) },
                                 leadingIcon = { Icon(Icons.Filled.Bedtime, contentDescription = null) },
                                 onClick = {
                                     queueMenuExpanded = false
@@ -2804,7 +2804,7 @@ private fun DownloadsScreen(
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text("Pause all") },
+                                text = { Text(tr("Pause all")) },
                                 leadingIcon = { Icon(Icons.Filled.PauseCircleOutline, contentDescription = null) },
                                 onClick = {
                                     queueMenuExpanded = false
@@ -2812,7 +2812,7 @@ private fun DownloadsScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Resume all") },
+                                text = { Text(tr("Resume all")) },
                                 leadingIcon = { Icon(Icons.Filled.PlayCircleOutline, contentDescription = null) },
                                 onClick = {
                                     queueMenuExpanded = false
@@ -2821,7 +2821,7 @@ private fun DownloadsScreen(
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text("Clear completed") },
+                                text = { Text(tr("Clear completed")) },
                                 leadingIcon = { Icon(Icons.Filled.ClearAll, contentDescription = null) },
                                 onClick = {
                                     queueMenuExpanded = false
@@ -2832,7 +2832,7 @@ private fun DownloadsScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = "Delete all",
+                                        text = tr("Delete all"),
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 },
@@ -2855,7 +2855,6 @@ private fun DownloadsScreen(
             }
         }
 
-        // Row 2: Dedicated Status & Queue Action Strip (plenty of room, zero squishing)
         AnimatedVisibility(visible = !isMultiSelectMode && (downloads.isNotEmpty() || globalSpeedLimitKbps > 0)) {
             Row(
                 modifier = Modifier
@@ -2871,7 +2870,7 @@ private fun DownloadsScreen(
                 ) {
                     if (downloads.isNotEmpty()) {
                         Text(
-                            text = "$activeCount active · $completedCount done",
+                            text = tr("{0} active · {1} done", activeCount, completedCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.CenterVertically)
@@ -2927,7 +2926,7 @@ private fun DownloadsScreen(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "Offline · Auto-resume ready",
+                                    text = tr("Offline · Auto-resume ready"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onErrorContainer,
@@ -2948,7 +2947,7 @@ private fun DownloadsScreen(
                                 .clickable { onOpenSpeedLimitDialog() }
                         ) {
                             Text(
-                                text = "Cap ${MdmFileUtils.formatSpeedLimitKbps(globalSpeedLimitKbps)}",
+                                text = tr("Cap {0}", MdmFileUtils.formatSpeedLimitKbps(globalSpeedLimitKbps)),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -2977,7 +2976,7 @@ private fun DownloadsScreen(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "Battery Saver",
+                                    text = tr("Battery Saver"),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -3019,7 +3018,7 @@ private fun DownloadsScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = if (willPause) "Pause All" else "Resume All",
+                                text = if (willPause) tr("Pause All") else tr("Resume All"),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -3036,12 +3035,12 @@ private fun DownloadsScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Filter by filename or URL") },
+                placeholder = { Text(tr("Filter by filename or URL")) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Clear, contentDescription = tr("Clear"), modifier = Modifier.size(18.dp))
                         }
                     }
                 },
@@ -3055,7 +3054,6 @@ private fun DownloadsScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Overnight Night Scheduler Banner
         AnimatedVisibility(visible = !scheduleBannerText.isNullOrBlank()) {
             ScheduleStatusBanner(
                 statusText = scheduleBannerText.orEmpty(),
@@ -3063,7 +3061,6 @@ private fun DownloadsScreen(
             )
         }
 
-        // Clipboard Link Grabber Prompt Banner
         AnimatedVisibility(visible = !detectedClipboardUrl.isNullOrBlank()) {
             ClipboardGrabberBanner(
                 clipboardUrl = detectedClipboardUrl.orEmpty(),
@@ -3072,7 +3069,6 @@ private fun DownloadsScreen(
             )
         }
 
-        // Gentle, dismissible Battery Optimization Tip (only shown while active downloads run)
         AnimatedVisibility(visible = showBatteryTip && activeCount > 0) {
             BatteryOptimizationTipBanner(
                 onAllow = onRequestBatteryExemption,
@@ -3080,7 +3076,6 @@ private fun DownloadsScreen(
             )
         }
 
-        // Scrollable Category FilterChips
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
@@ -3094,7 +3089,7 @@ private fun DownloadsScreen(
                     "Completed" -> completedCount
                     else -> 0
                 }
-                val chipLabel = if (countBadge > 0) "$filter ($countBadge)" else filter
+                val chipLabel = if (countBadge > 0) "${tr(filter)} ($countBadge)" else tr(filter)
                 FilterChip(
                     selected = selectedFilter == filter,
                     onClick = {
@@ -3151,16 +3146,16 @@ private fun DownloadsScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (selectedFilter == "All" && searchQuery.isBlank()) "No downloads yet" else "No matching downloads",
+                                    text = if (selectedFilter == "All" && searchQuery.isBlank()) tr("No downloads yet") else tr("No matching downloads"),
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = if (selectedFilter == "All" && searchQuery.isBlank()) {
-                                        "Paste a download link, import in batch, or capture files from the built-in browser"
+                                        tr("Paste a download link, import in batch, or capture files from the built-in browser")
                                     } else {
-                                        "Try another filter or clear your search query"
+                                        tr("Try another filter or clear your search query")
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3179,7 +3174,7 @@ private fun DownloadsScreen(
                                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Add Download URL",
+                                    text = tr("Add Download URL"),
                                     style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false
@@ -3192,7 +3187,7 @@ private fun DownloadsScreen(
                                 ) {
                                     Icon(Icons.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Batch Add", maxLines = 1, softWrap = false)
+                                    Text(tr("Batch Add"), maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = onOpenBrowser,
@@ -3200,7 +3195,7 @@ private fun DownloadsScreen(
                                 ) {
                                     Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Browser", maxLines = 1, softWrap = false)
+                                    Text(tr("Browser"), maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -3228,7 +3223,7 @@ private fun DownloadsScreen(
                         }
                         Spacer(modifier = Modifier.height(18.dp))
                         Text(
-                            text = if (selectedFilter == "All" && searchQuery.isBlank()) "No downloads yet" else "No matching downloads",
+                            text = if (selectedFilter == "All" && searchQuery.isBlank()) tr("No downloads yet") else tr("No matching downloads"),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center
@@ -3236,9 +3231,9 @@ private fun DownloadsScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = if (selectedFilter == "All" && searchQuery.isBlank()) {
-                                "Paste a download link, import in batch, or capture files from the built-in browser"
+                                tr("Paste a download link, import in batch, or capture files from the built-in browser")
                             } else {
-                                "Try another filter or clear your search query"
+                                tr("Try another filter or clear your search query")
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3254,7 +3249,7 @@ private fun DownloadsScreen(
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Add Download URL",
+                                text = tr("Add Download URL"),
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 softWrap = false
@@ -3276,7 +3271,7 @@ private fun DownloadsScreen(
                                 Icon(Icons.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Batch Add",
+                                    text = tr("Batch Add"),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -3288,7 +3283,7 @@ private fun DownloadsScreen(
                                 Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Open Browser",
+                                    text = tr("Open Browser"),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -3387,7 +3382,7 @@ private fun DownloadsScreen(
                     val renamed = DownloadManagerCore.renameTask(task.id, newName)
                     taskToRename = null
                     if (renamed) {
-                        Toast.makeText(context, "Renamed to $newName", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Renamed to {0}", newName), Toast.LENGTH_SHORT).show()
                     }
                 }
             )
@@ -3402,7 +3397,7 @@ private fun DownloadsScreen(
                     toDelete.forEach { DownloadManagerCore.deleteDownload(it.id, deleteFromStorage) }
                     showMultiDeleteConfirm = false
                     selectedIds = emptySet()
-                    Toast.makeText(context, "Deleted ${toDelete.size} download(s)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Deleted {0} download(s)", toDelete.size), Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -3416,7 +3411,7 @@ private fun DownloadsScreen(
                     toRestart.forEach { DownloadManagerCore.redownloadTask(it.id) }
                     showRedownloadConfirm = false
                     selectedIds = emptySet()
-                    Toast.makeText(context, "Restarted ${toRestart.size} download(s)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Restarted {0} download(s)", toRestart.size), Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -3431,7 +3426,7 @@ private fun DownloadsScreen(
                     showPriorityPicker = false
                     DownloadManagerCore.setTaskPriority(targets.map { it.id }, priority)
                     selectedIds = emptySet()
-                    Toast.makeText(context, "${priority.label} priority for ${targets.size} download(s)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("{0} priority for {1} download(s)", priority.label, targets.size), Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -3448,7 +3443,7 @@ private fun DownloadsScreen(
                     DownloadManagerCore.scheduleTasks(selectedTasks.map { it.id }, epochMs, context)
                     selectedIds = emptySet()
                     val friendlyTime = DownloadScheduler.formatScheduledEpoch(epochMs)
-                    Toast.makeText(context, "Scheduled $count download(s) for $friendlyTime", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Scheduled {0} download(s) for {1}", count, friendlyTime), Toast.LENGTH_SHORT).show()
                 }
             )
         }
@@ -3579,6 +3574,19 @@ private fun SettingsScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var showCustomColorDialog by rememberSaveable { mutableStateOf(false) }
+    var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            onPick = { language ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                I18n.setLanguage(context, language)
+                DownloadForegroundService.ensureNotificationChannels(context)
+                showLanguageDialog = false
+            },
+            onDismiss = { showLanguageDialog = false }
+        )
+    }
     var expandedKeysCsv by rememberSaveable { mutableStateOf("") }
 
     val allSectionKeys = remember {
@@ -3625,7 +3633,7 @@ private fun SettingsScreen(
             onSelectDownloadFolder(picked.fileSystemPath, picked.treeUriString)
             Toast.makeText(
                 context,
-                "Default folder set to ${picked.displayLabel}",
+                tr("Default folder set to {0}", picked.displayLabel),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -3636,7 +3644,7 @@ private fun SettingsScreen(
 
     val speedLimitLabel = remember(globalSpeedLimitKbps) {
         when {
-            globalSpeedLimitKbps <= 0 -> "Unlimited"
+            globalSpeedLimitKbps <= 0 -> tr("Unlimited")
             globalSpeedLimitKbps >= 1024 -> String.format(java.util.Locale.US, "%.1f MB/s", globalSpeedLimitKbps / 1024.0)
             else -> "$globalSpeedLimitKbps KB/s"
         }
@@ -3650,12 +3658,12 @@ private fun SettingsScreen(
         freeNightDataEnabled
     ) {
         buildList {
-            if (wifiOnlyDownloads) add("Wi-Fi only")
-            else if (pauseOnMeteredData) add("Pause on metered")
-            if (dailyCellularCapMb > 0) add("${dailyCellularCapMb} MB/day cap")
-            if (freeNightDataEnabled) add("Free night window")
-            if (bandwidthPriorityMode) add("Turbo on")
-        }.ifEmpty { listOf("No data limits") }.joinToString(" · ")
+            if (wifiOnlyDownloads) add(tr("Wi-Fi only"))
+            else if (pauseOnMeteredData) add(tr("Pause on metered"))
+            if (dailyCellularCapMb > 0) add(tr("{0} MB/day cap", dailyCellularCapMb))
+            if (freeNightDataEnabled) add(tr("Free night window"))
+            if (bandwidthPriorityMode) add(tr("Turbo on"))
+        }.ifEmpty { listOf(tr("No data limits")) }.joinToString(" · ")
     }
 
     val backgroundSafetySummary = remember(
@@ -3664,9 +3672,9 @@ private fun SettingsScreen(
         nativeSafetyScanEnabled
     ) {
         buildList {
-            add(if (nativeSafetyScanEnabled) "Safety scan on" else "Safety scan off")
-            if (autoResumeOnReconnect) add("Auto-resume on")
-            if (!isBatteryUnrestricted) add("Battery restricted")
+            add(if (nativeSafetyScanEnabled) tr("Safety scan on") else tr("Safety scan off"))
+            if (autoResumeOnReconnect) add(tr("Auto-resume on"))
+            if (!isBatteryUnrestricted) add(tr("Battery restricted"))
         }.joinToString(" · ")
     }
 
@@ -3677,9 +3685,9 @@ private fun SettingsScreen(
         torrentDefaultSequential
     ) {
         buildList {
-            add(if (torrentEnableDht) "DHT on" else "DHT off")
-            if (torrentStopSeedingAtRatioOne) add("Auto-stop at 1.0 ratio")
-            if (torrentDefaultSequential) add("Sequential")
+            add(if (torrentEnableDht) tr("DHT on") else tr("DHT off"))
+            if (torrentStopSeedingAtRatioOne) add(tr("Auto-stop at 1.0 ratio"))
+            if (torrentDefaultSequential) add(tr("Sequential"))
         }.joinToString(" · ")
     }
 
@@ -3691,12 +3699,12 @@ private fun SettingsScreen(
         nerdModeEnabled
     ) {
         buildList {
-            if (globalSpeedLimitKbps > 0) add("Limit $speedLimitLabel")
-            if (schedulerEnabled) add("Schedule on")
-            if (dnsProvider != DnsProvider.SYSTEM) add("DNS: ${dnsProvider.displayName}")
-            if (proxyType != ProxyType.DIRECT) add("Proxy: ${proxyType.displayName}")
-            if (nerdModeEnabled) add("Nerd Mode")
-        }.ifEmpty { listOf("Speed cap, schedule, DNS & proxy") }.joinToString(" · ")
+            if (globalSpeedLimitKbps > 0) add(tr("Limit {0}", speedLimitLabel))
+            if (schedulerEnabled) add(tr("Schedule on"))
+            if (dnsProvider != DnsProvider.SYSTEM) add(tr("DNS: {0}", dnsProvider.displayName))
+            if (proxyType != ProxyType.DIRECT) add(tr("Proxy: {0}", proxyType.displayName))
+            if (nerdModeEnabled) add(tr("Nerd Mode"))
+        }.ifEmpty { listOf(tr("Speed cap, schedule, DNS & proxy")) }.joinToString(" · ")
     }
 
     Box(
@@ -3711,7 +3719,6 @@ private fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp)
         ) {
-            // Header
             item(key = "settings_header") {
                 Row(
                     modifier = Modifier
@@ -3722,7 +3729,7 @@ private fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Settings",
+                            text = tr("Settings"),
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -3735,7 +3742,7 @@ private fun SettingsScreen(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = if (allExpanded) "Collapse all" else "Expand all",
+                            text = if (allExpanded) tr("Collapse all") else tr("Expand all"),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -3745,12 +3752,10 @@ private fun SettingsScreen(
                 }
             }
 
-            // Support Developer (Top of Settings)
             item(key = "settings_support_card") {
                 SettingsTopSupportCard(onOpenDonateDialog = onOpenSupportDonateDialog)
             }
 
-            // Quick Access Card (Most Frequently Used Controls)
             item(key = "settings_quick_access") {
                 Card(
                     shape = RoundedCornerShape(18.dp),
@@ -3760,7 +3765,7 @@ private fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "QUICK ACCESS",
+                            text = tr("QUICK ACCESS"),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -3768,8 +3773,8 @@ private fun SettingsScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         SettingsQuickSwitchRow(
-                            title = "Wi-Fi Only Downloads",
-                            subtitle = "Pause downloads automatically on mobile data",
+                            title = tr("Wi-Fi Only Downloads"),
+                            subtitle = tr("Pause downloads automatically on mobile data"),
                             checked = wifiOnlyDownloads,
                             onCheckedChange = onWifiOnlyChange
                         )
@@ -3780,8 +3785,8 @@ private fun SettingsScreen(
                         )
 
                         SettingsQuickSwitchRow(
-                            title = "Battery Saver",
-                            subtitle = "Use fewer connections to save power",
+                            title = tr("Battery Saver"),
+                            subtitle = tr("Use fewer connections to save power"),
                             checked = batterySaverEnabled,
                             onCheckedChange = onBatterySaverChange
                         )
@@ -3802,12 +3807,12 @@ private fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Speed Limit",
+                                    text = tr("Speed Limit"),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Cap download speed to keep browsing smooth",
+                                    text = tr("Cap download speed to keep browsing smooth"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
@@ -3845,7 +3850,7 @@ private fun SettingsScreen(
                         )
 
                         Text(
-                            text = "Save Folder",
+                            text = tr("Save Folder"),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -3859,7 +3864,7 @@ private fun SettingsScreen(
                                     .onFailure {
                                         Toast.makeText(
                                             context,
-                                            "No system folder picker available",
+                                            tr("No system folder picker available"),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -3869,7 +3874,7 @@ private fun SettingsScreen(
                                     onResetDownloadDirectory()
                                     Toast.makeText(
                                         context,
-                                        "Restored default Downloads folder",
+                                        tr("Restored default Downloads folder"),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -3879,15 +3884,17 @@ private fun SettingsScreen(
                 }
             }
 
-            // General Category Label
             item(key = "label_general") {
-                SettingsSectionLabel("GENERAL")
+                SettingsSectionLabel(tr("GENERAL"))
             }
 
-            // 1. Appearance Accordion
+            item(key = "sec_language") {
+                LanguageSettingsRow(onClick = { showLanguageDialog = true })
+            }
+
             item(key = "sec_appearance") {
                 SettingsAccordionCard(
-                    title = "Appearance",
+                    title = tr("Appearance"),
                     subtitle = "${themeStyle.displayName} · ${fontChoice.displayName}",
                     icon = Icons.Default.Palette,
                     expanded = "appearance" in expandedSet,
@@ -3899,7 +3906,7 @@ private fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Color Palette",
+                            text = tr("Color Palette"),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3916,7 +3923,7 @@ private fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Customize",
+                                    text = tr("Customize"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold
@@ -3994,7 +4001,7 @@ private fun SettingsScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Palette,
-                                                    contentDescription = "Custom Palette",
+                                                    contentDescription = tr("Custom Palette"),
                                                     tint = Color.White,
                                                     modifier = Modifier.size(12.dp)
                                                 )
@@ -4010,7 +4017,7 @@ private fun SettingsScreen(
                                                 if (selected) {
                                                     Icon(
                                                         imageVector = Icons.Default.Check,
-                                                        contentDescription = "Selected",
+                                                        contentDescription = tr("Selected"),
                                                         tint = Color.White,
                                                         modifier = Modifier.size(10.dp)
                                                     )
@@ -4029,7 +4036,7 @@ private fun SettingsScreen(
                     )
 
                     Text(
-                        text = "Font Style",
+                        text = tr("Font Style"),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4074,19 +4081,18 @@ private fun SettingsScreen(
                     )
 
                     SettingsQuickSwitchRow(
-                        title = "File & Media Previews",
-                        subtitle = "Show thumbnails and icons on download cards",
+                        title = tr("File & Media Previews"),
+                        subtitle = tr("Show thumbnails and icons on download cards"),
                         checked = showFilePreviews,
                         onCheckedChange = onShowFilePreviewsChange
                     )
                 }
             }
 
-            // 2. Downloads & Queue Accordion
             item(key = "sec_downloads") {
                 SettingsAccordionCard(
-                    title = "Downloads & Queue",
-                    subtitle = "$maxConnections connections · $maxConcurrentDownloads at once",
+                    title = tr("Downloads & Queue"),
+                    subtitle = tr("{0} connections · {1} at once", maxConnections, maxConcurrentDownloads),
                     icon = Icons.Default.Download,
                     expanded = "downloads" in expandedSet,
                     onToggle = { toggleSection("downloads") }
@@ -4097,7 +4103,7 @@ private fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Connections per Download",
+                            text = tr("Connections per Download"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
@@ -4121,7 +4127,7 @@ private fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Simultaneous Downloads",
+                            text = tr("Simultaneous Downloads"),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
@@ -4143,8 +4149,8 @@ private fun SettingsScreen(
                     )
 
                     SettingsQuickSwitchRow(
-                        title = "Duplicate File Alerts",
-                        subtitle = "Warn before downloading a file or link twice",
+                        title = tr("Duplicate File Alerts"),
+                        subtitle = tr("Warn before downloading a file or link twice"),
                         checked = smartDuplicateDetection,
                         onCheckedChange = onSmartDuplicateDetectionChange
                     )
@@ -4155,8 +4161,8 @@ private fun SettingsScreen(
                     )
 
                     SettingsQuickSwitchRow(
-                        title = "Auto-Detect Copied Links",
-                        subtitle = "Offer to download when you copy a file link",
+                        title = tr("Auto-Detect Copied Links"),
+                        subtitle = tr("Offer to download when you copy a file link"),
                         checked = clipboardGrabberEnabled,
                         onCheckedChange = onClipboardGrabberChange
                     )
@@ -4173,14 +4179,14 @@ private fun SettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "When Deleting Downloads",
+                                text = tr("When Deleting Downloads"),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
                                 text = when (deletePreference) {
-                                    DeleteActionPreference.ASK_ALWAYS -> "Ask every time"
-                                    DeleteActionPreference.REMOVE_FROM_LIST_ONLY -> "Remove from list only"
-                                    DeleteActionPreference.DELETE_WITH_FILE -> "Delete record and file"
+                                    DeleteActionPreference.ASK_ALWAYS -> tr("Ask every time")
+                                    DeleteActionPreference.REMOVE_FROM_LIST_ONLY -> tr("Remove from list only")
+                                    DeleteActionPreference.DELETE_WITH_FILE -> tr("Delete record and file")
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -4191,16 +4197,15 @@ private fun SettingsScreen(
                             onClick = onResetDeletePreference,
                             enabled = deletePreference != DeleteActionPreference.ASK_ALWAYS
                         ) {
-                            Text("Reset", maxLines = 1, softWrap = false)
+                            Text(tr("Reset"), maxLines = 1, softWrap = false)
                         }
                     }
                 }
             }
 
-            // 3. Data & Speed Accordion
             item(key = "sec_data_speed") {
                 SettingsAccordionCard(
-                    title = "Data Saver & Turbo Speed",
+                    title = tr("Data Saver & Turbo Speed"),
                     subtitle = dataSpeedSummary,
                     icon = Icons.Default.Speed,
                     expanded = "data_speed" in expandedSet,
@@ -4239,10 +4244,9 @@ private fun SettingsScreen(
                 }
             }
 
-            // 4. Background & Safety Accordion
             item(key = "sec_background_safety") {
                 SettingsAccordionCard(
-                    title = "Background & Safety",
+                    title = tr("Background & Safety"),
                     subtitle = backgroundSafetySummary,
                     icon = Icons.Default.Shield,
                     expanded = "background_safety" in expandedSet,
@@ -4271,10 +4275,9 @@ private fun SettingsScreen(
                 }
             }
 
-            // Storage: what Getter keeps on the phone, and a clean-up for leftovers
             item(key = "sec_storage") {
                 SettingsAccordionCard(
-                    title = "Storage",
+                    title = tr("Storage"),
                     subtitle = com.getter.ui.components.storageSettingsSummary(),
                     icon = Icons.Default.Storage,
                     expanded = "storage" in expandedSet,
@@ -4284,15 +4287,13 @@ private fun SettingsScreen(
                 }
             }
 
-            // Power User Category Label
             item(key = "label_power_user") {
-                SettingsSectionLabel("POWER USER")
+                SettingsSectionLabel(tr("POWER USER"))
             }
 
-            // Media Downloads Accordion (yt-dlp, FFmpeg, video detection, formats)
             item(key = "sec_media") {
                 SettingsAccordionCard(
-                    title = "Media Downloads",
+                    title = tr("Media Downloads"),
                     subtitle = com.getter.ui.components.mediaSettingsSummary(),
                     icon = Icons.Default.VideoLibrary,
                     expanded = "media" in expandedSet,
@@ -4302,10 +4303,9 @@ private fun SettingsScreen(
                 }
             }
 
-            // Torrents Accordion
             item(key = "sec_torrents") {
                 SettingsAccordionCard(
-                    title = "Torrents",
+                    title = tr("Torrents"),
                     subtitle = torrentsSummary,
                     icon = Icons.Default.Hub,
                     expanded = "torrents" in expandedSet,
@@ -4345,10 +4345,9 @@ private fun SettingsScreen(
                 }
             }
 
-            // 7. Advanced Network, Schedule & Stats Accordion
             item(key = "sec_advanced") {
                 SettingsAccordionCard(
-                    title = "Network, Schedule & Advanced",
+                    title = tr("Network, Schedule & Advanced"),
                     subtitle = advancedSummary,
                     icon = Icons.Default.Tune,
                     expanded = "advanced" in expandedSet,
@@ -4363,8 +4362,8 @@ private fun SettingsScreen(
                         ) {
                             Box(modifier = Modifier.padding(14.dp)) {
                                 SettingsQuickSwitchRow(
-                                    title = "Advanced Stats (Nerd Mode)",
-                                    subtitle = "Live chunk & piece maps, active connections, server speed & CDN info",
+                                    title = tr("Advanced Stats (Nerd Mode)"),
+                                    subtitle = tr("Live chunk & piece maps, active connections, server speed & CDN info"),
                                     checked = nerdModeEnabled,
                                     onCheckedChange = onNerdModeChange
                                 )
@@ -4398,17 +4397,16 @@ private fun SettingsScreen(
                 }
             }
 
-            // 8. About & App Updates Accordion
             item(key = "sec_about_updates") {
                 val aboutSubtitle = when (appUpdateState) {
-                    is AppUpdateState.Available -> "Update ready: v${appUpdateState.release.versionName}"
-                    is AppUpdateState.ReadyToInstall -> "Ready to install: v${appUpdateState.release.versionName}"
-                    is AppUpdateState.Downloading -> "Downloading v${appUpdateState.release.versionName}…"
-                    is AppUpdateState.Checking -> "Checking for updates…"
-                    else -> "Version ${BuildConfig.VERSION_NAME}"
+                    is AppUpdateState.Available -> tr("Update ready: v{0}", appUpdateState.release.versionName)
+                    is AppUpdateState.ReadyToInstall -> tr("Ready to install: v{0}", appUpdateState.release.versionName)
+                    is AppUpdateState.Downloading -> tr("Downloading v{0}…", appUpdateState.release.versionName)
+                    is AppUpdateState.Checking -> tr("Checking for updates…")
+                    else -> tr("Version {0}", BuildConfig.VERSION_NAME)
                 }
                 SettingsAccordionCard(
-                    title = "About & App Updates",
+                    title = tr("About & App Updates"),
                     subtitle = aboutSubtitle,
                     icon = Icons.Default.SystemUpdate,
                     expanded = "about_updates" in expandedSet,
@@ -4547,7 +4545,7 @@ private fun SettingsAccordionCard(
                 }
                 Icon(
                     imageVector = Icons.Default.ExpandMore,
-                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    contentDescription = if (expanded) tr("Collapse {0}", title) else tr("Expand {0}", title),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(22.dp)
@@ -4591,22 +4589,22 @@ fun CustomColorPaletteDialog(
 
     val presetColors = remember {
         listOf(
-            "#00E5FF", // Cyberpunk Cyan
-            "#8B5CF6", // Electric Violet
-            "#EC4899", // Neon Pink
-            "#F97316", // Sunset Orange
-            "#10B981", // Mint Emerald
-            "#F59E0B", // Amber Gold
-            "#0284C7", // Sky Blue
-            "#84CC16", // Lime Green
-            "#EF4444", // Crimson Flame
-            "#AB47BC", // Royal Purple
-            "#6366F1", // Indigo Glow
-            "#14B8A6", // Teal
-            "#F43F5E", // Rose
-            "#EAB308", // Goldenrod
-            "#06B6D4", // Turquoise
-            "#D946EF"  // Fuchsia
+            "#00E5FF",
+            "#8B5CF6",
+            "#EC4899",
+            "#F97316",
+            "#10B981",
+            "#F59E0B",
+            "#0284C7",
+            "#84CC16",
+            "#EF4444",
+            "#AB47BC",
+            "#6366F1",
+            "#14B8A6",
+            "#F43F5E",
+            "#EAB308",
+            "#06B6D4",
+            "#D946EF"
         )
     }
 
@@ -4625,7 +4623,7 @@ fun CustomColorPaletteDialog(
                     tint = previewColor
                 )
                 Text(
-                    text = "Custom Color Palette",
+                    text = tr("Custom Color Palette"),
                     style = MaterialTheme.typography.titleLarge
                 )
             }
@@ -4637,9 +4635,8 @@ fun CustomColorPaletteDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Dark vs Light Mode Toggle
                 Text(
-                    text = "Base Theme Mode",
+                    text = tr("Base Theme Mode"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -4650,7 +4647,7 @@ fun CustomColorPaletteDialog(
                     FilterChip(
                         selected = isDark,
                         onClick = { isDark = true },
-                        label = { Text("Dark (OLED)") },
+                        label = { Text(tr("Dark (OLED)")) },
                         leadingIcon = if (isDark) {
                             { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
@@ -4659,7 +4656,7 @@ fun CustomColorPaletteDialog(
                     FilterChip(
                         selected = !isDark,
                         onClick = { isDark = false },
-                        label = { Text("Light") },
+                        label = { Text(tr("Light")) },
                         leadingIcon = if (!isDark) {
                             { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else null,
@@ -4667,9 +4664,8 @@ fun CustomColorPaletteDialog(
                     )
                 }
 
-                // 2. Preset Accents
                 Text(
-                    text = "Preset Accents",
+                    text = tr("Preset Accents"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -4701,7 +4697,7 @@ fun CustomColorPaletteDialog(
                             if (isCurrent) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription = tr("Selected"),
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -4710,9 +4706,8 @@ fun CustomColorPaletteDialog(
                     }
                 }
 
-                // 3. Custom Hex Code Input
                 Text(
-                    text = "Custom Hex Color",
+                    text = tr("Custom Hex Color"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -4733,11 +4728,11 @@ fun CustomColorPaletteDialog(
                                 hexError = filtered.isNotEmpty() && filtered.length < 6
                             }
                         },
-                        label = { Text("Hex Code") },
+                        label = { Text(tr("Hex Code")) },
                         prefix = { Text("#") },
                         isError = hexError,
                         supportingText = if (hexError) {
-                            { Text("Enter a 6-digit hex code (e.g. 00E5FF)") }
+                            { Text(tr("Enter a 6-digit hex code (e.g. 00E5FF)")) }
                         } else null,
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -4751,9 +4746,8 @@ fun CustomColorPaletteDialog(
                     )
                 }
 
-                // 4. Live Component Preview
                 Text(
-                    text = "Live Theme Preview",
+                    text = tr("Live Theme Preview"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -4773,7 +4767,7 @@ fun CustomColorPaletteDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Sample Card",
+                                text = tr("Sample Card"),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (isDark) Color(0xFFF0F6FC) else Color(0xFF0F172A)
                             )
@@ -4799,7 +4793,7 @@ fun CustomColorPaletteDialog(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Primary Button Preview")
+                            Text(tr("Primary Button Preview"))
                         }
                     }
                 }
@@ -4817,12 +4811,12 @@ fun CustomColorPaletteDialog(
                     contentColor = Color.White
                 )
             ) {
-                Text("Apply Palette")
+                Text(tr("Apply Palette"))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(tr("Cancel"))
             }
         }
     )
@@ -4843,23 +4837,23 @@ private fun AboutUpdatesSettingsCard(
 
     val lastCheckedLabel = remember(lastAppUpdateCheckAtMs, appUpdateState) {
         when (appUpdateState) {
-            is AppUpdateState.Checking -> "Contacting update server…"
-            is AppUpdateState.UpToDate -> "Up to date (v${BuildConfig.VERSION_NAME})"
-            is AppUpdateState.Available -> "Update available: v${appUpdateState.release.versionName}"
-            is AppUpdateState.Downloading -> "Downloading v${appUpdateState.release.versionName}…"
-            is AppUpdateState.ReadyToInstall -> "Downloaded v${appUpdateState.release.versionName} — ready to install"
+            is AppUpdateState.Checking -> tr("Contacting update server…")
+            is AppUpdateState.UpToDate -> tr("Up to date (v{0})", BuildConfig.VERSION_NAME)
+            is AppUpdateState.Available -> tr("Update available: v{0}", appUpdateState.release.versionName)
+            is AppUpdateState.Downloading -> tr("Downloading v{0}…", appUpdateState.release.versionName)
+            is AppUpdateState.ReadyToInstall -> tr("Downloaded v{0} — ready to install", appUpdateState.release.versionName)
             is AppUpdateState.Error -> appUpdateState.message
             AppUpdateState.Idle -> {
                 if (!AppUpdateManager.isUpdateFeedConfigured()) {
-                    "Update feed URL not configured in build yet"
+                    tr("Update feed URL not configured in build yet")
                 } else if (lastAppUpdateCheckAtMs > 0L) {
                     val fmt = java.text.DateFormat.getDateTimeInstance(
                         java.text.DateFormat.SHORT,
                         java.text.DateFormat.SHORT
                     )
-                    "Last checked: ${fmt.format(java.util.Date(lastAppUpdateCheckAtMs))}"
+                    tr("Last checked: {0}", fmt.format(java.util.Date(lastAppUpdateCheckAtMs)))
                 } else {
-                    "Never checked yet"
+                    tr("Never checked yet")
                 }
             }
         }
@@ -4882,13 +4876,13 @@ private fun AboutUpdatesSettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Getter v${BuildConfig.VERSION_NAME}",
+                        text = tr("Getter v{0}", BuildConfig.VERSION_NAME),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Build ${BuildConfig.VERSION_CODE} · ${AppUpdateManager.primaryDeviceAbi()}",
+                        text = tr("Build {0} · {1}", BuildConfig.VERSION_CODE, AppUpdateManager.primaryDeviceAbi()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -4898,7 +4892,7 @@ private fun AboutUpdatesSettingsCard(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = if (BuildConfig.DEBUG) "Debug" else "Release",
+                        text = if (BuildConfig.DEBUG) tr("Debug") else tr("Release"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -4910,8 +4904,8 @@ private fun AboutUpdatesSettingsCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             SettingsQuickSwitchRow(
-                title = "Auto-check for updates",
-                subtitle = "Check quietly once a day when app opens",
+                title = tr("Auto-check for updates"),
+                subtitle = tr("Check quietly once a day when app opens"),
                 checked = autoCheckAppUpdates,
                 onCheckedChange = onAutoCheckAppUpdatesChange
             )
@@ -4937,7 +4931,7 @@ private fun AboutUpdatesSettingsCard(
                         appUpdateState !is AppUpdateState.Downloading
                 ) {
                     Text(
-                        text = if (appUpdateState is AppUpdateState.Checking) "Checking…" else "Check for Updates",
+                        text = if (appUpdateState is AppUpdateState.Checking) tr("Checking…") else tr("Check for Updates"),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -4948,7 +4942,7 @@ private fun AboutUpdatesSettingsCard(
                         onClick = onOpenUpdateDialog
                     ) {
                         Text(
-                            text = if (appUpdateState is AppUpdateState.ReadyToInstall) "Install Now" else "View Update",
+                            text = if (appUpdateState is AppUpdateState.ReadyToInstall) tr("Install Now") else tr("View Update"),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -4960,24 +4954,24 @@ private fun AboutUpdatesSettingsCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Open-Source Credits",
+                    text = tr("Open-Source Credits"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Getter is built using these open-source libraries:",
+                    text = tr("Getter is built using these open-source libraries:"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 val credits = remember {
                     listOf(
-                        "libtorrent4j" to "BitTorrent & magnet engine (MIT)",
-                        "Jetpack Compose, Room & WebKit" to "Android UI, storage & browser (Apache-2.0)",
-                        "Kotlin Coroutines" to "Concurrency & background work (Apache-2.0)",
-                        "yt-dlp" to "Finds videos and qualities on supported sites (Unlicense)",
-                        "youtubedl-android" to "Runs yt-dlp and FFmpeg on Android (GPL-3.0)",
-                        "FFmpeg" to "Joins video and audio, converts to MP3 (LGPL-2.1+ / GPL)"
+                        "libtorrent4j" to tr("BitTorrent & magnet engine (MIT)"),
+                        "Jetpack Compose, Room & WebKit" to tr("Android UI, storage & browser (Apache-2.0)"),
+                        "Kotlin Coroutines" to tr("Concurrency & background work (Apache-2.0)"),
+                        "yt-dlp" to tr("Finds videos and qualities on supported sites (Unlicense)"),
+                        "youtubedl-android" to tr("Runs yt-dlp and FFmpeg on Android (GPL-3.0)"),
+                        "FFmpeg" to tr("Joins video and audio, converts to MP3 (LGPL-2.1+ / GPL)")
                     )
                 }
                 credits.forEach { (name, role) ->
@@ -5037,9 +5031,9 @@ private fun AppUpdateDialog(
         title = {
             Text(
                 text = when {
-                    isReady -> "Getter v${release.versionName} Ready"
-                    isDownloading -> "Downloading v${release.versionName}…"
-                    else -> "Update Available: v${release.versionName}"
+                    isReady -> tr("Getter v{0} Ready", release.versionName)
+                    isDownloading -> tr("Downloading v{0}…", release.versionName)
+                    else -> tr("Update Available: v{0}", release.versionName)
                 }
             )
         },
@@ -5051,7 +5045,7 @@ private fun AppUpdateDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Installed: v${BuildConfig.VERSION_NAME} → New: v${release.versionName}",
+                    text = tr("Installed: v{0} → New: v{1}", BuildConfig.VERSION_NAME, release.versionName),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
@@ -5108,7 +5102,7 @@ private fun AppUpdateDialog(
 
                 if (isReady) {
                     Text(
-                        text = "APK verified cleanly. Tap Install APK to upgrade Getter (all downloads & settings remain intact).",
+                        text = tr("APK verified cleanly. Tap Install APK to upgrade Getter (all downloads & settings remain intact)."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -5116,7 +5110,7 @@ private fun AppUpdateDialog(
 
                 if (updateState is AppUpdateState.Error) {
                     Text(
-                        text = updateState.message,
+                        text = trDynamic(updateState.message),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -5127,17 +5121,17 @@ private fun AppUpdateDialog(
             when (updateState) {
                 is AppUpdateState.ReadyToInstall -> {
                     Button(onClick = { onInstallApk(updateState.apkFile) }) {
-                        Text("Install APK", maxLines = 1, softWrap = false)
+                        Text(tr("Install APK"), maxLines = 1, softWrap = false)
                     }
                 }
                 is AppUpdateState.Downloading -> {
                     Button(onClick = {}, enabled = false) {
-                        Text("Downloading…", maxLines = 1, softWrap = false)
+                        Text(tr("Downloading…"), maxLines = 1, softWrap = false)
                     }
                 }
                 else -> {
                     Button(onClick = { onStartDownload(release) }) {
-                        Text(if (isError) "Retry Download" else "Update Now", maxLines = 1, softWrap = false)
+                        Text(if (isError) tr("Retry Download") else tr("Update Now"), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -5148,15 +5142,15 @@ private fun AppUpdateDialog(
                     val fallbackUrl = release.releasePageUrl ?: release.apkUrl
                     if (fallbackUrl.isNotBlank()) {
                         TextButton(onClick = { onOpenInBrowser(fallbackUrl) }) {
-                            Text("Browser", maxLines = 1, softWrap = false)
+                            Text(tr("Browser"), maxLines = 1, softWrap = false)
                         }
                     }
                     if (!release.mandatory) {
                         TextButton(onClick = { onSkipRelease(release) }) {
-                            Text("Skip", maxLines = 1, softWrap = false)
+                            Text(tr("Skip"), maxLines = 1, softWrap = false)
                         }
                         TextButton(onClick = onDismiss) {
-                            Text("Later", maxLines = 1, softWrap = false)
+                            Text(tr("Later"), maxLines = 1, softWrap = false)
                         }
                     }
                 }

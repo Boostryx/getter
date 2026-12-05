@@ -11,8 +11,10 @@ import android.os.Looper
 import android.widget.Toast
 import android.provider.MediaStore
 import android.util.Log
+import com.getter.core.BandwidthCoordinator
 import com.getter.core.DownloadManagerCore
 import com.getter.core.FairShareAllocator
+import com.getter.core.ShareBalancer
 import com.getter.core.TransferPriority
 import com.getter.core.NetworkMonitor
 import com.getter.core.ProxyType
@@ -118,9 +120,7 @@ enum class TorrentAutoPauseReason {
     METERED_DATA,
     DAILY_CAP,
     MOBILE_SEEDING,
-    /** Per-download mobile data limit (same rule as direct downloads) */
     TASK_CAP,
-    /** Overnight schedule window ended; resumes when the window starts again */
     SCHEDULE
 }
 
@@ -140,18 +140,8 @@ data class TorrentStreamBufferingState(
 object TorrentEngineManager {
 
     private const val TAG = "OPTorrentEngine"
-    /** Task ids for torrent alarms in the shared scheduler ("torrent:<infohash>"), as the notification uses. */
     const val SCHEDULE_ID_PREFIX = "torrent:"
-    /**
-     * Disk backend. libtorrent's posix backend reopens the file for every 16 KB block read/write and runs all disk
-     * I/O on the network thread. On Android's FUSE-backed shared storage every open/write/close is a round trip
-     * through MediaProvider: measured on a Xiaomi tablet (Android 16), a well-seeded 6 GB torrent ran at ~1 MB/s
-     * with MediaProvider at ~65-70% CPU, and the blocked network thread froze progress updates for seconds.
-     * The default (memory-mapped) backend keeps files open and does disk work on its own threads: the same
-     * torrent ran at 15-22 MB/s and passed an end-to-end SHA-256 check against Ubuntu's published checksum.
-     */
     private const val USE_POSIX_DISK_IO = false
-    // Pause a downloading torrent before the disk fills up (writes into a memory-mapped file can't fail softly)
     private const val STORAGE_RESERVE_BYTES = 128L * 1024L * 1024L
     private const val DHT_BOOTSTRAP_NODES =
         "router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881"
@@ -203,19 +193,12 @@ object TorrentEngineManager {
     val hasSavedDhtState: StateFlow<Boolean> = _hasSavedDhtState.asStateFlow()
 
     private val liveRuntimeMap = ConcurrentHashMap<String, LiveTorrentRuntime>()
-    /** Fair share (KB/s) per downloading torrent while two or more download at once, by priority weight */
     private val fairShareKbpsByHash = ConcurrentHashMap<String, Int>()
-    private val torrentFairShare = FairShareAllocator()
+    private val torrentFairShare = ShareBalancer()
     private val lastCellularSampledBytes = ConcurrentHashMap<String, Long>()
     private val autoPausedReasons = ConcurrentHashMap<String, TorrentAutoPauseReason>()
     private val lastDbPersistMs = ConcurrentHashMap<String, Long>()
 
-    /**
-     * When each torrent was first seen seeding in its current seeding session. Seeding never "finishes"
-     * on its own when the 1.0 ratio is not reachable, so it is capped to stay well below Android 15's
-     * 6-hour `dataSync` foreground-service limit instead of draining the battery until the system
-     * pauses everything.
-     */
     private val seedingSessionStartMs = ConcurrentHashMap<String, Long>()
     private val lastFileListKeyByHash = ConcurrentHashMap<String, String>()
     private val lastFileListBuildMsByHash = ConcurrentHashMap<String, Long>()
@@ -228,19 +211,12 @@ object TorrentEngineManager {
     private val lastCriticalDeadlineMsByHash = ConcurrentHashMap<String, Pair<Int, Long>>()
     private val lastAppliedPrioritiesByHash = ConcurrentHashMap<String, Array<Priority>>()
     private val piecePriorityLock = Any()
-    /**
-     * Live sequential setting per torrent. Set by the toggle immediately, so code holding a slightly stale
-     * Room snapshot (`latestDbEntities`) can't re-apply the sliding window right after it was switched off.
-     */
     private val sequentialModeByHash = ConcurrentHashMap<String, Boolean>()
     private val lastPriorityRepairMsByHash = ConcurrentHashMap<String, Long>()
     private val lastResumeSaveMsByHash = ConcurrentHashMap<String, Long>()
     private val lastStorageCheckMsByHash = ConcurrentHashMap<String, Long>()
-    /** "Download anyway": the user resumed while a data-saver rule blocked it. Rules stay off until they pause. */
     private val policyBypassHashes: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    /** Mobile data used per torrent since the app started (per-download mobile data limit). */
     private val cellularBytesByHash = ConcurrentHashMap<String, Long>()
-    /** Torrents that already got their "Download complete" notification in this session. */
     private val completionNotifiedHashes: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private fun isSequentialOn(entity: TorrentTaskEntity): Boolean =
@@ -276,6 +252,7 @@ object TorrentEngineManager {
         val ctx = context.applicationContext
         appContext = ctx
         UserPreferencesManager.init(ctx)
+        com.getter.core.I18n.init(ctx)
         NetworkMonitor.init(ctx)
 
         if (!initialized.compareAndSet(false, true)) return
@@ -288,7 +265,6 @@ object TorrentEngineManager {
         }.getOrDefault(false)
 
         scope.launch {
-            // Observe persisted Room torrent records
             launch {
                 dao.observeAllTorrents().collectLatest { entities ->
                     latestDbEntities = entities
@@ -296,7 +272,6 @@ object TorrentEngineManager {
                 }
             }
 
-            // Observe network transitions to enforce Wi-Fi only, mobile seeding pause, and daily caps
             launch {
                 var lastGen = -1L
                 NetworkMonitor.networkState.collectLatest { snap ->
@@ -309,7 +284,6 @@ object TorrentEngineManager {
             }
 
             try {
-                // Synchronize startup pause-recovery under operationMutex so early addTorrent() never races with it
                 operationMutex.withLock {
                     val stored = dao.getAllTorrentsOnce()
                     if (stored.isNotEmpty()) {
@@ -337,7 +311,6 @@ object TorrentEngineManager {
                 initComplete.complete(Unit)
             }
 
-            // Pre-warm native SessionManager asynchronously so saved DHT nodes connect in ~2s
             launch {
                 delay(300L)
                 ensureSessionStarted()
@@ -357,10 +330,6 @@ object TorrentEngineManager {
         return File(ctx.cacheDir, "torrent_magnet_fetch").apply { mkdirs() }
     }
 
-    /**
-     * Atomically saves the live libtorrent DHT routing table & session state to internal storage
-     * so future launches bootstrap peers in ~2 seconds instead of starting cold.
-     */
     fun saveDhtSessionState() {
         val sm = sessionManager ?: return
         if (!sm.isRunning) return
@@ -394,13 +363,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Proves via a real POSIX subfolder + file write/delete test that native C++ libtorrent
-     * can write torrent files into [preferredPath]. On Android 11-15 (targetSdk 35),
-     * Scoped Storage can block native POSIX writes into shared public Download subtrees;
-     * when that happens we transparently fall back to the app's external Downloads/Torrents
-     * folder which always permits full POSIX random-access I/O.
-     */
     private fun resolveWritableTorrentDir(preferredPath: String?): File {
         val ctx = requireNotNull(appContext) { "TorrentEngineManager not initialized" }
         val requested = preferredPath?.takeIf { it.isNotBlank() }
@@ -417,7 +379,6 @@ object TorrentEngineManager {
             TAG,
             "Native POSIX write unavailable for $requested; using writable torrent dir ${fallback.absolutePath}"
         )
-        // Never move user data into app-private storage silently
         Handler(Looper.getMainLooper()).post {
             Toast.makeText(
                 ctx,
@@ -428,7 +389,6 @@ object TorrentEngineManager {
         return fallback
     }
 
-    /** True when [path] lives under this app's private external storage (`Android/data/<pkg>/…`). */
     private fun isInAppPrivateStorage(ctx: Context, path: String): Boolean {
         if (path.isBlank()) return false
         val roots = listOfNotNull(ctx.getExternalFilesDir(null), ctx.filesDir)
@@ -509,7 +469,6 @@ object TorrentEngineManager {
 
     private enum class DeviceClass { LOW, MID, HIGH }
 
-    /** RAM/CPU class of this phone or tablet: decides how much buffering the session may use. */
     private val deviceClass: DeviceClass by lazy {
         val ctx = appContext
         val am = ctx?.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
@@ -525,16 +484,10 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Inputs to the network-adaptive part of the session settings. The monitor loop compares this
-     * with [appliedTransferTuning] and re-applies the settings when the network type, streaming
-     * state, or download activity changes.
-     */
     private data class TransferTuning(
         val onCellular: Boolean,
         val streaming: Boolean,
         val capCellularUpload: Boolean,
-        /** Effective torrent download cap: the torrent limit and the shared global limit, whichever is lower */
         val downloadLimitKbps: Int,
         val maxActiveDownloads: Int
     )
@@ -551,11 +504,10 @@ object TorrentEngineManager {
         }
         val capUpload = onCellular && snap.isMetered && downloading &&
             !UserPreferencesManager.isInFreeNightDataWindow()
-        // The global speed limit caps COMBINED bandwidth: while direct downloads run too, each engine gets half
         val torrentCapKbps = UserPreferencesManager.torrentMaxDownloadKbps.value.coerceAtLeast(0)
         val globalKbps = runCatching { DownloadManagerCore.effectiveGlobalSpeedLimitKbps() }.getOrDefault(0)
         val directActive = runCatching { DownloadManagerCore.hasActiveDirectDownloads() }.getOrDefault(false)
-        val sharedGlobalKbps = if (globalKbps > 0 && directActive) (globalKbps / 2).coerceAtLeast(1) else globalKbps
+        val sharedGlobalKbps = BandwidthCoordinator.torrentLimitKbps(globalKbps, directActive)
         val dlLimit = listOf(torrentCapKbps, sharedGlobalKbps).filter { it > 0 }.minOrNull() ?: 0
         return TransferTuning(
             onCellular = onCellular,
@@ -566,7 +518,6 @@ object TorrentEngineManager {
         )
     }
 
-    /** About half of the modem's own uplink estimate, between 64 KiB/s and 2 MiB/s (128 KiB/s if unknown). */
     private fun cellularUploadCapBytesPerSec(): Int {
         val upKbps = runCatching {
             val cm = appContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
@@ -585,7 +536,6 @@ object TorrentEngineManager {
         val lsdEnabled = UserPreferencesManager.torrentEnableLsd.value
         val encMode = UserPreferencesManager.torrentEncryptionMode.value
 
-        // Preserve SessionManager's alert_mask & bound listen sockets on runtime updates
         val sp = if (isInitialStart) SettingsPack.defaultSettings() else SettingsPack()
         if (isInitialStart) {
             sp.listenInterfaces("0.0.0.0:0,[::]:0")
@@ -598,7 +548,6 @@ object TorrentEngineManager {
         sp.setEnableDht(dhtEnabled)
         sp.setEnableLsd(lsdEnabled)
 
-        // Core Android & Mobile 4G+/5G reliability flags
         sp.setBoolean(settings_pack.bool_types.validate_https_trackers.swigValue(), false)
         sp.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
@@ -611,13 +560,11 @@ object TorrentEngineManager {
         sp.setBoolean(settings_pack.bool_types.enable_incoming_tcp.swigValue(), true)
         sp.setBoolean(settings_pack.bool_types.enable_outgoing_tcp.swigValue(), true)
 
-        // Prevent uTP LEDBAT from throttling TCP peers to ~0 B/s on high-jitter mobile LTE networks
         sp.setInteger(
             settings_pack.int_types.mixed_mode_algorithm.swigValue(),
             settings_pack.bandwidth_mixed_algo_t.prefer_tcp.swigValue()
         )
 
-        // Protocol Encryption policy (accept both plaintext & RC4 so we never stall on strict peers)
         val encSwig = when (encMode) {
             TorrentEncryptionMode.FORCED -> settings_pack.enc_policy.pe_forced.swigValue()
             TorrentEncryptionMode.PREFERRED -> settings_pack.enc_policy.pe_enabled.swigValue()
@@ -638,15 +585,10 @@ object TorrentEngineManager {
         appliedTransferTuning = tuning
         sp.downloadRateLimit(if (tuning.downloadLimitKbps > 0) tuning.downloadLimitKbps * 1024 else 0)
 
-        // Fast peer discovery, aggressive slow-peer recovery & collaborative 16 MB piece completion.
-        // On cellular the round-trip time balloons under load (often 0.5–2 s), so the Wi-Fi timeouts
-        // would keep cancelling requests that are merely queued behind others and snub healthy peers.
         sp.setInteger(settings_pack.int_types.auto_manage_interval.swigValue(), 5)
         sp.setInteger(settings_pack.int_types.request_timeout.swigValue(), if (tuning.onCellular) 15 else 6)
         sp.setInteger(settings_pack.int_types.piece_timeout.swigValue(), if (tuning.onCellular) 12 else 5)
         sp.setInteger(settings_pack.int_types.whole_pieces_threshold.swigValue(), 3)
-        // Seconds of data kept requested from each peer. Deeper pipelines keep high-latency links full;
-        // while an external player streams, a shallow queue lets urgent (deadline) pieces jump ahead.
         sp.setInteger(
             settings_pack.int_types.request_queue_time.swigValue(),
             when {
@@ -657,7 +599,6 @@ object TorrentEngineManager {
         )
         sp.setBoolean(settings_pack.bool_types.strict_end_game_mode.swigValue(), true)
 
-        // Battery-friendly vs High-Throughput tuning vs Bandwidth Priority Turbo Mode
         val isPriorityMode = UserPreferencesManager.bandwidthPriorityMode.value
         if (batterySaver && !isPriorityMode) {
             sp.connectionsLimit(60)
@@ -687,7 +628,6 @@ object TorrentEngineManager {
             sp.setInteger(settings_pack.int_types.unchoke_slots_limit.swigValue(), 64)
             sp.setInteger(settings_pack.int_types.aio_threads.swigValue(), 4)
         } else {
-            // "Downloads at once" (Settings) applies to torrents too; extra torrents wait in the queue
             val activeDl = tuning.maxActiveDownloads
             sp.connectionsLimit(180)
             sp.activeDownloads(activeDl)
@@ -699,33 +639,25 @@ object TorrentEngineManager {
             sp.setInteger(settings_pack.int_types.connection_speed.swigValue(), 40)
             sp.setInteger(settings_pack.int_types.torrent_connect_boost.swigValue(), 40)
             sp.setInteger(settings_pack.int_types.max_out_request_queue.swigValue(), 64)
+            sp.setInteger(settings_pack.int_types.unchoke_slots_limit.swigValue(), (4 * activeDl).coerceIn(8, 24))
             sp.setInteger(settings_pack.int_types.aio_threads.swigValue(), 4)
         }
 
         if (!batterySaver || isPriorityMode) {
-            // A cap of 64 outstanding 16 KiB blocks (1 MiB) per peer limits a single fast seed to
-            // ~1 MiB per round trip: about 2 MiB/s at a 500 ms cellular RTT. libtorrent's own default is 500.
             sp.setInteger(
                 settings_pack.int_types.max_out_request_queue.swigValue(),
                 if (deviceClass == DeviceClass.LOW) 250 else 500
             )
-            // Bigger write-back queue on phones/tablets with plenty of RAM, so a flash/FUSE write stall
-            // doesn't make libtorrent stop requesting data while the link is fast.
             if (deviceClass == DeviceClass.HIGH) {
                 sp.maxQueuedDiskBytes(if (isPriorityMode) 48 * 1024 * 1024 else 32 * 1024 * 1024)
             }
-            // Ask peers for neighbouring pieces in 4 MiB extents: much more sequential writes on mobile storage.
             sp.setBoolean(settings_pack.bool_types.piece_extent_affinity.swigValue(), true)
         }
 
-        // Uplink protection on cellular: a saturated mobile uplink delays the TCP ACKs of every download
-        // connection (bufferbloat) and download speed collapses. It also burns the data plan. Only applies
-        // while something is downloading, and only when the user has not set their own upload limit.
         if (ulKbps <= 0 && tuning.capCellularUpload) {
             sp.uploadRateLimit(cellularUploadCapBytesPerSec())
         }
 
-        // Apply configured proxy if active
         val proxyType = UserPreferencesManager.proxyType.value
         val proxyHost = UserPreferencesManager.proxyHost.value
         val proxyPort = UserPreferencesManager.proxyPort.value
@@ -764,7 +696,6 @@ object TorrentEngineManager {
             if (sm != null && sm.isRunning) {
                 runCatching {
                     sm.applySettings(buildSettingsPack(isInitialStart = false))
-                    // Apply PeX setting across all active handles
                     val pexEnabled = UserPreferencesManager.torrentEnablePex.value
                     for (entity in latestDbEntities) {
                         val handle = findHandle(sm, entity.infoHash) ?: continue
@@ -889,7 +820,6 @@ object TorrentEngineManager {
                     val hash = runCatching { handle?.infoHash()?.toHex()?.lowercase(Locale.ROOT) }.getOrNull()
                         ?: return
 
-                    // Check if a pre-flight magnet metadata fetch is waiting for bencoded .torrent bytes
                     val pendingDeferred = pendingMetadataSaveMap.remove(hash)
                     if (pendingDeferred != null) {
                         val torrentBytes = runCatching {
@@ -902,7 +832,6 @@ object TorrentEngineManager {
 
                     if (pendingMetadataFetchHashes.contains(hash) || deletedHashes.contains(hash)) return
 
-                    // Extract native buffers synchronously before alert() exits, then offload disk writes to Dispatchers.IO
                     val resumeBuf = runCatching {
                         AddTorrentParams.writeResumeDataBuf(a.params())
                     }.getOrNull()
@@ -961,15 +890,12 @@ object TorrentEngineManager {
     }
 
     private fun onMetadataReceived(hash: String) {
-        // Temporary pre-flight fetch handles are managed directly inside fetchMagnetMetadata()
         if (pendingMetadataFetchHashes.contains(hash) || deletedHashes.contains(hash)) return
 
         scope.launch {
             runCatching {
                 if (pendingMetadataFetchHashes.contains(hash) || deletedHashes.contains(hash)) return@launch
                 val entity = torrentDao?.getTorrentByHash(hash) ?: return@launch
-                // Re-acquire an owned TorrentHandle from SessionManager after suspending;
-                // alert.handle() is non-owning and freed as soon as alertsLoop() advances.
                 val sm = sessionManager?.takeIf { it.isRunning } ?: return@launch
                 val handle = findHandle(sm, hash) ?: return@launch
                 if (!handle.isValid) return@launch
@@ -987,7 +913,6 @@ object TorrentEngineManager {
                 }
                 applyPerTorrentSpeedLimitsToHandle(handle, entity.maxDownloadKbps, entity.maxUploadKbps)
 
-                // Guarantee active handles are not stuck in UPLOAD_MODE or STOP_WHEN_READY
                 val currentStatus = TorrentStatusState.fromName(entity.status)
                 if (currentStatus != TorrentStatusState.PAUSED) {
                     handle.unsetFlags(TorrentFlags.UPLOAD_MODE.or_(TorrentFlags.STOP_WHEN_READY))
@@ -1038,8 +963,6 @@ object TorrentEngineManager {
                 if (deletedHashes.contains(hash)) return@runCatching
                 val entity = torrentDao?.getTorrentByHash(hash)
                 if (deletedHashes.contains(hash)) return@runCatching
-                // Re-acquire an owned TorrentHandle from SessionManager after suspending;
-                // alert.handle() is non-owning and freed as soon as alertsLoop() advances.
                 val sm = sessionManager?.takeIf { it.isRunning } ?: return@runCatching
                 val handle = findHandle(sm, hash) ?: return@runCatching
                 if (!handle.isValid) return@runCatching
@@ -1048,9 +971,6 @@ object TorrentEngineManager {
                     val selectedSet = parseSelectedCsv(entity.selectedFileIndicesCsv)
                     val priorityMap = parseFilePrioritiesCsv(entity.filePrioritiesCsv)
                     if (hasIncompleteSelectedPieces(handle, ti, selectedSet, priorityMap)) {
-                        // libtorrent "finished" only the pieces it was told to want, but selected files still
-                        // have missing pieces. Sequential: slide the window open. Otherwise the piece
-                        // priorities are stale: re-derive them from the files. Either way, stay active.
                         if (isSequentialOn(entity)) {
                             reinforceSequentialHeaderAndTail(hash, handle, ti, selectedSet, priorityMap)
                         } else {
@@ -1069,9 +989,6 @@ object TorrentEngineManager {
                 saveDhtSessionState()
                 val ctx = appContext
                 if (ctx != null && entity != null) {
-                    // Torrents that had to be saved in app-private storage (public folder not writable) are
-                    // invisible to most file managers on Android 11+ and are wiped on uninstall, so they are
-                    // always copied to the public Downloads folder when they finish.
                     val savedInAppPrivateStorage = isInAppPrivateStorage(ctx, entity.savePath)
                     val shouldExport = !entity.exportedToPublic && (
                         UserPreferencesManager.torrentAutoExportToPublicDownloads.value ||
@@ -1118,11 +1035,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Parses either a local `.torrent` URI, remote `.torrent` HTTP URL, or a `magnet:` URI
-     * and returns full metadata (name, total size, piece count/length, and file list)
-     * for the Pre-Download Torrent Dialog.
-     */
     suspend fun parseTorrentSource(
         context: Context,
         magnetOrUrl: String? = null,
@@ -1134,7 +1046,6 @@ object TorrentEngineManager {
         runCatching {
             init(context)
 
-            // Case 1: Local .torrent file URI (Storage / File Manager / ACTION_VIEW)
             if (contentUri != null) {
                 onStageUpdate("Reading .torrent file…")
                 val rawBytes = context.contentResolver.openInputStream(contentUri)?.use {
@@ -1151,7 +1062,6 @@ object TorrentEngineManager {
             val raw = magnetOrUrl?.trim().orEmpty()
             if (raw.isBlank()) throw IllegalArgumentException("Empty torrent source")
 
-            // Case 2: Remote HTTP/HTTPS .torrent file URL
             if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
                 onStageUpdate("Downloading .torrent metadata…")
                 val conn = (URL(raw).openConnection() as HttpURLConnection).apply {
@@ -1181,7 +1091,6 @@ object TorrentEngineManager {
                 )
             }
 
-            // Case 3: Magnet link — fetch full metadata cooperatively via libtorrent4j swarm + DHT
             if (!TorrentFileHelper.isMagnetUri(raw)) {
                 throw IllegalArgumentException("Unsupported torrent link. Paste a magnet:? link or pick a .torrent file.")
             }
@@ -1200,7 +1109,6 @@ object TorrentEngineManager {
                 return@runCatching fetchedPreview
             }
 
-            // Fallback: Parse basic info from magnet URI itself so user can still add or retry
             val parsedParams = runCatching { AddTorrentParams.parseMagnetUri(raw) }.getOrNull()
             val hash = runCatching { parsedParams?.infoHashes?.best?.toHex()?.lowercase(Locale.ROOT) }.getOrNull()
                 ?: TorrentFileHelper.extractInfoHashFromMagnet(raw)
@@ -1222,15 +1130,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Cooperatively cancellable magnet metadata fetcher that:
-     * 1. Reuses cached `.torrent` metadata or an already-active handle if present.
-     * 2. Injects fallback public trackers when the magnet has few trackers.
-     * 3. Reads `TorrentInfo` directly (so the file checklist ALWAYS populates even if
-     *    `write_torrent_file_buf_ex` times out) and also captures raw `.torrent` bytes.
-     * 4. Cleanly removes the temporary `UPLOAD_MODE` handle and waits until libtorrent
-     *    completely purges it so `addTorrent()` never collides with a stale handle.
-     */
     private suspend fun fetchMagnetMetadata(
         sm: SessionManager,
         magnetUri: String,
@@ -1250,7 +1149,6 @@ object TorrentEngineManager {
             ?: TorrentFileHelper.extractInfoHashFromMagnet(magnetUri)
             ?: return null
 
-        // Fast path A: Cached .torrent file already exists locally
         val cachedMetaFile = File(metaDir(), "$hash.torrent")
         if (cachedMetaFile.exists() && cachedMetaFile.length() in 1L..MAX_TORRENT_FILE_BYTES) {
             val cachedBytes = runCatching {
@@ -1264,7 +1162,6 @@ object TorrentEngineManager {
             }
         }
 
-        // Fast path B: Already in active session with valid metadata
         val existingHandle = findHandle(sm, hash)
         if (existingHandle != null && existingHandle.isValid) {
             val existingTi = runCatching { existingHandle.torrentFile() }.getOrNull()
@@ -1276,7 +1173,6 @@ object TorrentEngineManager {
                     sourceLabel = "Magnet Link"
                 )
             }
-            // Wait briefly for existing handle's metadata without disturbing it
             val deadline = System.currentTimeMillis() + timeoutSeconds * 1000L
             while (coroutineContext.isActive && System.currentTimeMillis() < deadline) {
                 val ti = runCatching { existingHandle.torrentFile() }.getOrNull()
@@ -1295,7 +1191,6 @@ object TorrentEngineManager {
             return null
         }
 
-        // Add temporary metadata-only handle using explicit flags (no PAUSED, no AUTO_MANAGED)
         val mergedTrackers = mergeTrackersList(
             existingTrackers = parsed.getTrackers().toList(),
             magnetUri = magnetUri,
@@ -1319,6 +1214,7 @@ object TorrentEngineManager {
             }
             val handle = TorrentHandle(swigHandle)
             addedTempHandle = handle
+            stripWebTorrentTrackers(handle)
 
             runCatching {
                 handle.resume()
@@ -1334,7 +1230,6 @@ object TorrentEngineManager {
                 val ti = runCatching { handle.torrentFile() }.getOrNull()
                 if (ti != null && ti.isValid && ti.numFiles() > 0) {
                     onStageUpdate("Metadata received! Building file list…")
-                    // Capture full bencoded .torrent bytes via SAVE_INFO_DICT (bounded 2.5s wait)
                     val deferred = CompletableDeferred<ByteArray?>()
                     pendingMetadataSaveMap[hash] = deferred
                     runCatching { handle.saveResumeData(TorrentHandle.SAVE_INFO_DICT) }
@@ -1349,7 +1244,6 @@ object TorrentEngineManager {
                             return decoded
                         }
                     }
-                    // Even if raw bencode bytes timed out, ALWAYS return the full TorrentInfo file list!
                     return buildPreviewFromTorrentInfo(
                         ti = ti,
                         rawBytes = rawBytes,
@@ -1392,7 +1286,6 @@ object TorrentEngineManager {
                                 sm.swig().remove_torrent(toRemove.swig())
                             }
                         }
-                        // Wait until libtorrent fully drops the temporary UPLOAD_MODE handle before returning
                         val waitDeadline = System.currentTimeMillis() + 600L
                         while (System.currentTimeMillis() < waitDeadline) {
                             if (findHandle(sm, hash) == null) break
@@ -1476,14 +1369,24 @@ object TorrentEngineManager {
             .distinct()
     }
 
+    /**
+     * Only plain BitTorrent trackers are used. WebTorrent (wss:// / ws://) trackers make libtorrent open WebRTC
+     * connections, and the bundled WebRTC stack (libdatachannel / libjuice) corrupts the native heap and aborts
+     * the whole app when several such torrents run together.
+     */
+    private fun isSupportedTrackerUrl(url: String): Boolean {
+        val u = url.trim()
+        return u.startsWith("udp://", true) || u.startsWith("http://", true) || u.startsWith("https://", true)
+    }
+
     private fun mergeTrackersList(
         existingTrackers: List<String>,
         magnetUri: String?,
         includePublicFallbacks: Boolean
     ): List<String> {
         val merged = LinkedHashSet<String>()
-        existingTrackers.forEach { tr -> if (tr.isNotBlank()) merged.add(tr.trim()) }
-        extractTrackersFromMagnet(magnetUri).forEach { merged.add(it) }
+        existingTrackers.forEach { tr -> if (isSupportedTrackerUrl(tr)) merged.add(tr.trim()) }
+        extractTrackersFromMagnet(magnetUri).forEach { if (isSupportedTrackerUrl(it)) merged.add(it) }
         val shouldInjectPublic = includePublicFallbacks &&
             UserPreferencesManager.torrentAutoInjectPublicTrackers.value
         if (shouldInjectPublic) {
@@ -1491,16 +1394,22 @@ object TorrentEngineManager {
                 .ifEmpty { UserPreferencesManager.DEFAULT_PUBLIC_TRACKERS }
             for (tr in publicPool) {
                 if (merged.size >= 30) break
-                if (tr.isNotBlank()) merged.add(tr.trim())
+                if (isSupportedTrackerUrl(tr)) merged.add(tr.trim())
             }
         }
         return merged.toList()
     }
 
-    /**
-     * Fetches the freshest high-speed public trackers list from ngosang/trackerslist
-     * (with CDN fallbacks), saves it to preferences, and injects it into active non-private torrents.
-     */
+    /** Safety net: drops any WebTorrent tracker that still reached a live torrent. */
+    private fun stripWebTorrentTrackers(handle: TorrentHandle) {
+        runCatching {
+            val current = handle.trackers()
+            if (current.any { !isSupportedTrackerUrl(it.url()) }) {
+                handle.replaceTrackers(current.filter { isSupportedTrackerUrl(it.url()) })
+            }
+        }
+    }
+
     suspend fun refreshPublicTrackersList(): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             var fetched: List<String> = emptyList()
@@ -1549,7 +1458,6 @@ object TorrentEngineManager {
 
             UserPreferencesManager.setTorrentPublicTrackers(fetched)
 
-            // Inject newly fetched trackers into active non-private torrents and re-announce
             val sm = sessionManager
             if (sm != null && sm.isRunning) {
                 val topTrackers = fetched.take(20)
@@ -1571,10 +1479,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Synchronously adds a torrent to libtorrent4j with clean flags (no leftover PAUSED /
-     * UPLOAD_MODE / STOP_WHEN_READY), merged trackers, file priorities, speed limits, and sequential hints.
-     */
     private suspend fun addTorrentSync(
         sm: SessionManager,
         hash: String,
@@ -1591,7 +1495,6 @@ object TorrentEngineManager {
     ): TorrentHandle? {
         pendingMetadataFetchHashes.remove(hash)
         lastAppliedPrioritiesByHash.remove(hash)
-        // Remove any lingering stale handle (e.g. from an interrupted metadata fetch) before adding
         val existing = findHandle(sm, hash)
         if (existing != null && existing.isValid) {
             runCatching { sm.swig().remove_torrent(existing.swig()) }
@@ -1603,13 +1506,10 @@ object TorrentEngineManager {
         }
 
         val validTorrentFile = torrentFile?.takeIf { it.exists() && it.length() in 1L..MAX_TORRENT_FILE_BYTES }
-        // Construct an independent, self-owning TorrentInfo directly from disk so it never aliases
-        // AddTorrentParams's internal std::shared_ptr<torrent_info> (which setTorrentInfo() frees/replaces).
         val ownedTi: TorrentInfo? = validTorrentFile?.let { f ->
             runCatching { TorrentInfo(f) }.getOrNull()?.takeIf { info -> info.isValid }
         }
 
-        // Load full AddTorrentParams via libtorrent.load_torrent_file to preserve .torrent trackers & web seeds
         val torrentParams: AddTorrentParams? = validTorrentFile?.let { f ->
             runCatching {
                 val loadEc = error_code()
@@ -1652,8 +1552,6 @@ object TorrentEngineManager {
                         }
                     }
                 } else if (torrentParams != null) {
-                    // torrentParams already owns a valid torrent_info loaded by load_torrent_file;
-                    // do NOT reassign torrentInfo onto it (reassignment frees its internal shared_ptr).
                     torrentParams
                 } else {
                     AddTorrentParams().apply {
@@ -1674,7 +1572,6 @@ object TorrentEngineManager {
 
         atp.savePath = saveDir.absolutePath
 
-        // Merge trackers from magnet URI + fallback public trackers (only for non-private torrents)
         val isPrivate = ownedTi?.isPrivate() == true
         val existingTrackers = runCatching { atp.trackers.orEmpty() }.getOrDefault(emptyList())
         val mergedTrackers = mergeTrackersList(
@@ -1682,7 +1579,8 @@ object TorrentEngineManager {
             magnetUri = magnetUri,
             includePublicFallbacks = !isPrivate
         )
-        if (mergedTrackers.isNotEmpty()) {
+        // Always assign, so a torrent whose only trackers were WebTorrent ones ends up with none of them.
+        if (mergedTrackers != existingTrackers) {
             atp.trackers = mergedTrackers
         }
 
@@ -1693,7 +1591,6 @@ object TorrentEngineManager {
             }
         }
 
-        // Explicitly replace default_flags (which include PAUSED!) with our exact clean flags
         atp.flags = buildTorrentFlags(sequential = sequentialDownload, startPaused = startPaused)
 
         val addEc = error_code()
@@ -1704,12 +1601,12 @@ object TorrentEngineManager {
 
         val handle = TorrentHandle(swigHandle)
 
-        // Ensure extra trackers are registered on the active handle as well
         if (!isPrivate && mergedTrackers.isNotEmpty()) {
             for (trackerUrl in mergedTrackers) {
                 runCatching { handle.addTracker(AnnounceEntry(trackerUrl)) }
             }
         }
+        stripWebTorrentTrackers(handle)
 
         val liveTi = runCatching { handle.torrentFile() }.getOrNull()?.takeIf { it.isValid } ?: ownedTi
         if (liveTi != null) {
@@ -1723,7 +1620,6 @@ object TorrentEngineManager {
 
         applyPerTorrentSpeedLimitsToHandle(handle, maxDownloadKbps, maxUploadKbps)
 
-        // Explicitly strip any stray UPLOAD_MODE / STOP_WHEN_READY flags
         runCatching {
             handle.unsetFlags(TorrentFlags.UPLOAD_MODE.or_(TorrentFlags.STOP_WHEN_READY))
             if (sequentialDownload) {
@@ -1751,9 +1647,6 @@ object TorrentEngineManager {
         return handle
     }
 
-    /**
-     * Adds a torrent to libtorrent4j and persists it in Room.
-     */
     fun addTorrent(
         preview: TorrentMetadataPreview,
         selectedFileIndices: Set<Int>?,
@@ -1874,9 +1767,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Quick-add a magnet link directly without waiting for pre-flight metadata fetch.
-     */
     fun addMagnetDirectly(
         magnetUri: String,
         saveDirectoryPath: String? = null,
@@ -1911,7 +1801,6 @@ object TorrentEngineManager {
             operationMutex.withLock {
                 val hash = infoHash.lowercase(Locale.ROOT)
                 if (autoReason == null) {
-                    // An explicit pause ends "download anyway" and keeps the overnight schedule from resuming it
                     policyBypassHashes.remove(hash)
                     forgetSchedulePausedHash(hash)
                 }
@@ -1948,7 +1837,6 @@ object TorrentEngineManager {
 
     fun resumeTorrent(infoHash: String, bypassMobilePolicy: Boolean = false) {
         if (bypassMobilePolicy) {
-            // A tap on Resume: start now, not at the scheduled time / next schedule window
             val hash = infoHash.lowercase(Locale.ROOT)
             cancelTorrentSchedule(hash)
             forgetSchedulePausedHash(hash)
@@ -1969,7 +1857,6 @@ object TorrentEngineManager {
 
         val remainingForPolicy = (entity.selectedSizeBytes - entity.downloadedBytes).coerceAtLeast(0L)
         if (bypassMobilePolicy) {
-            // Same as direct downloads: tapping Resume while a data-saver rule blocks it = "download anyway"
             val blocking = evaluateTorrentPolicyBlock(hash, remainingForPolicy)
             if (blocking != null && blocking.first != TorrentAutoPauseReason.OFFLINE) policyBypassHashes.add(hash)
         }
@@ -2013,7 +1900,6 @@ object TorrentEngineManager {
                     }
                 } else {
                     handle.unsetFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
-                    // Pieces parked at IGNORE by an earlier sequential window must be wanted again
                     val ti = runCatching { handle.torrentFile() }.getOrNull()
                     if (ti != null && ti.isValid) {
                         applyFilePrioritiesToHandle(
@@ -2074,7 +1960,6 @@ object TorrentEngineManager {
         val hash = infoHash.lowercase(Locale.ROOT)
         val dao = torrentDao ?: return
         val entity = dao.getTorrentByHash(hash) ?: return
-        // Publish the new mode first: the monitor checks it before re-applying any sliding window
         sequentialModeByHash[hash] = enabled
         dao.updateSequentialDownload(hash, enabled)
 
@@ -2086,7 +1971,6 @@ object TorrentEngineManager {
                     val ti = runCatching { handle.torrentFile() }.getOrNull()
                     val selectedSet = parseSelectedCsv(entity.selectedFileIndicesCsv)
                     val priorityMap = parseFilePrioritiesCsv(entity.filePrioritiesCsv)
-                    // All piece-level changes go through the same lock as the monitor's sliding window
                     synchronized(piecePriorityLock) {
                         lastAppliedPrioritiesByHash.remove(hash)
                         if (enabled) {
@@ -2105,10 +1989,8 @@ object TorrentEngineManager {
                             handle.unsetFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
                             handle.clearPieceDeadlines()
                             if (ti != null && ti.isValid) {
-                                // Restores every piece the window had parked at IGNORE (not just file priorities)
                                 applyFilePrioritiesToHandle(handle, ti, selectedSet, priorityMap)
                             }
-                            // If libtorrent already declared the torrent finished, get it downloading again
                             if (TorrentStatusState.fromName(entity.status) != TorrentStatusState.PAUSED) {
                                 handle.unsetFlags(TorrentFlags.UPLOAD_MODE.or_(TorrentFlags.STOP_WHEN_READY))
                                 handle.setFlags(TorrentFlags.AUTO_MANAGED)
@@ -2354,7 +2236,6 @@ object TorrentEngineManager {
             .distinct()
         if (urls.isEmpty()) return 0
 
-        // Execute native handle updates, saveResumeData(), and Room persistence off the Main thread
         scope.launch {
             val sm = sessionManager
             if (sm != null && sm.isRunning) {
@@ -2504,7 +2385,6 @@ object TorrentEngineManager {
                     conn.disconnect()
                 }
             } catch (_: Throwable) {
-                // Non-critical enrichment; silently ignore offline/rate-limit errors
             } finally {
                 fresh.forEach { pendingGeoIpSet.remove(it) }
             }
@@ -2526,8 +2406,6 @@ object TorrentEngineManager {
 
     fun deleteTorrent(infoHash: String, deleteFilesFromDisk: Boolean) {
         val hash = infoHash.lowercase(Locale.ROOT)
-        // Immediately hide from UI, stop local streaming, and cancel buffering so Delete never appears frozen
-        // even if another operation or large-file disk removal is in flight.
         deletedHashes.add(hash)
         pendingMetadataFetchHashes.remove(hash)
         pendingMetadataSaveMap.remove(hash)?.cancel()
@@ -2585,14 +2463,12 @@ object TorrentEngineManager {
                     deleteTorrentDataFromDiskFallback(entity)
                 }
 
-                // Clean up cached metadata & resume files
                 entity?.torrentFilePath?.let { runCatching { File(it).delete() } }
                 entity?.resumeDataPath?.let { runCatching { File(it).delete() } }
                 runCatching { File(metaDir(), "$hash.torrent").delete() }
                 runCatching { File(metaDir(), "$hash.resume").delete() }
             }
 
-            // Avoid waiting indefinitely if operationMutex is occupied during engine startup or reattach
             val acquired = withTimeoutOrNull(3_000L) {
                 operationMutex.withLock {
                     performEngineAndDiskCleanup()
@@ -2625,7 +2501,6 @@ object TorrentEngineManager {
         hashes.distinct().forEach { toggleSequentialDownload(it, enabled) }
     }
 
-    /** Waiting in the session queue: pausing the running torrents would otherwise let these start. */
     private fun isQueued(task: TorrentTask): Boolean =
         task.status == TorrentStatusState.PAUSED && task.errorMessage == QUEUED_NOTICE
 
@@ -2643,9 +2518,6 @@ object TorrentEngineManager {
         pausedHashes.forEach { resumeTorrent(it) }
     }
 
-    /**
-     * Piece readiness check used by [TorrentStreamServer] to coordinate smooth playback & seeking.
-     */
     fun isPieceReady(infoHash: String, pieceIndex: Int): Boolean {
         val hash = infoHash.lowercase(Locale.ROOT)
         val sm = sessionManager
@@ -2682,10 +2554,6 @@ object TorrentEngineManager {
             task.status == TorrentStatusState.SEEDING
     }
 
-    /**
-     * Prioritizes a sliding window of pieces starting at [currentPiece] so external video players
-     * (VLC, MX Player, etc.) can seek smoothly through in-progress torrents without freezing.
-     */
     fun clearActiveStreamPlayhead(infoHash: String) {
         val hash = infoHash.lowercase(Locale.ROOT)
         activeStreamPieceByHash.remove(hash)
@@ -2728,8 +2596,6 @@ object TorrentEngineManager {
             val safeFirst = fileFirstPiece.coerceIn(0, safeLast)
             val safeCurrent = currentPiece.coerceIn(safeFirst, safeLast)
 
-            // Record playhead for non-EOF reads so the monitor loop keeps the strict sliding window
-            // locked directly onto the next missing pieces ahead of VLC.
             val tailPieces = ((4L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong()).toInt().coerceIn(1, 3)
             val isEofProbe = safeCurrent >= (safeLast - tailPieces)
             if (!isEofProbe) {
@@ -2748,10 +2614,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Streams an in-progress media torrent file through the local HTTP/1.1 streaming bridge
-     * (`http://127.0.0.1:<port>/stream/...`) or opens completed files directly.
-     */
     fun streamOrOpenTorrentFile(
         context: Context,
         infoHash: String,
@@ -2772,7 +2634,6 @@ object TorrentEngineManager {
         scope.launch {
             val file = File(fileItem.fullPath)
 
-            // If already 100% downloaded on disk, open directly via FileProvider (fallback to stream bridge)
             if (fileItem.progressPercent >= 100 && file.exists() && file.length() > 0L) {
                 if (!preferredPlayerPackage.isNullOrBlank()) {
                     val contentUri = runCatching {
@@ -2810,8 +2671,6 @@ object TorrentEngineManager {
                 return@launch
             }
 
-            // Ensure active download & sequential mode BEFORE launching VLC so the handle is active
-            // and streaming pieces are prioritized before the first HTTP Range request arrives.
             val task = _torrents.value.firstOrNull { it.infoHash == hash }
             if (task != null) {
                 val needsResume = task.status == TorrentStatusState.PAUSED || task.status == TorrentStatusState.ERROR
@@ -2884,8 +2743,6 @@ object TorrentEngineManager {
                 return@launch
             }
 
-            // Wait for the initial ~8 MB header + ~4 MB EOF container index (MKV Cues / MP4 moov) before
-            // starting VLC so libVLC never hits an empty-body HTTP read timeout at 0-2%.
             val headCount = ((8L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong()).toInt().coerceIn(1, 4)
             val headEnd = minOf(lastPiece, firstPiece + headCount - 1)
             val tailCount = ((4L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong()).toInt().coerceIn(1, 3)
@@ -3058,11 +2915,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Exports a completed torrent's selected files into the public `Download/Getter/` folder
-     * using Scoped Storage (`MediaStore.Downloads` on API 29+) and triggers MediaScanner so files
-     * immediately appear in Gallery, Files, and Video players.
-     */
     fun exportTorrentToPublicDownloads(
         infoHash: String,
         onResult: ((exportedCount: Int, error: String?) -> Unit)? = null
@@ -3098,7 +2950,7 @@ object TorrentEngineManager {
         if (!exportingHashes.add(hash)) return 0 to null
         return try {
             val selectedSet = parseSelectedCsv(entity.selectedFileIndicesCsv)
-            val sourceEntries = mutableListOf<Pair<File, String>>() // (sourceFile, relativeSubPath)
+            val sourceEntries = mutableListOf<Pair<File, String>>()
 
             val safeBaseDir = runCatching { File(entity.savePath).canonicalFile }.getOrNull()
             if (ti != null && ti.isValid) {
@@ -3136,7 +2988,6 @@ object TorrentEngineManager {
             val customTreeUri = entity.destinationTreeUri?.takeIf { it.startsWith("content://", ignoreCase = true) }
 
             if (customTreeUri != null) {
-                // Export directly into user-chosen SAF folder (preserving sanitized subfolder structure)
                 val safeTorrentFolder = sanitizePathSegment(entity.name).ifBlank { "Torrent" }
                 for ((src, relPath) in sourceEntries) {
                     val parentSegments = sanitizeRelativeSegments(relPath.substringBeforeLast('/', ""))
@@ -3157,7 +3008,6 @@ object TorrentEngineManager {
                     if (ok) exportedCount++
                 }
             } else {
-                // If savePath is already inside public Downloads, just run MediaScanner!
                 val publicDownloadPath = Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOWNLOADS
                 ).absolutePath
@@ -3300,12 +3150,10 @@ object TorrentEngineManager {
         return _torrents.value.any { it.status.isActiveTransfer }
     }
 
-    /** True while a paused torrent will be resumed automatically (reconnect, Wi-Fi, caps rolling over). */
     fun hasAutoResumePending(): Boolean {
         return _torrents.value.any { task ->
             if (task.status != TorrentStatusState.PAUSED) return@any false
             when (autoPausedReasons[task.infoHash]) {
-                // SCHEDULE: the schedule's own alarm resumes it, so the service may stop overnight (like direct)
                 null, TorrentAutoPauseReason.MOBILE_SEEDING, TorrentAutoPauseReason.SCHEDULE -> false
                 TorrentAutoPauseReason.OFFLINE -> UserPreferencesManager.autoResumeOnReconnect.value
                 else -> true
@@ -3350,7 +3198,6 @@ object TorrentEngineManager {
                         if (dir.listFiles().isNullOrEmpty()) {
                             dir.delete()
                         } else {
-                            // Only delete recursively if no unrelated sibling torrent lives here
                             val otherUses = latestDbEntities.any { other ->
                                 other.infoHash != entity.infoHash &&
                                     other.savePath == entity.savePath &&
@@ -3459,10 +3306,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Piece priorities implied by per-file priorities (a piece gets the highest priority of the files it
-     * belongs to; pieces of skipped/pad files only are IGNORE).
-     */
     private fun piecePrioritiesFromFiles(ti: TorrentInfo, filePriorities: Array<Priority>): Array<Priority>? {
         val numPieces = ti.numPieces()
         if (numPieces <= 0) return null
@@ -3481,16 +3324,6 @@ object TorrentEngineManager {
         return out
     }
 
-    /**
-     * Applies per-file priorities AND the piece priorities they imply.
-     *
-     * Setting file priorities alone is not enough: libtorrent only re-derives piece priorities when the file
-     * priorities *change*. After the sequential sliding window had parked most pieces at IGNORE, re-applying
-     * the same (unchanged) file priorities left those pieces at IGNORE. libtorrent then finished the ~48 MB
-     * window, decided nothing else was wanted and reported the torrent as finished: the "Completed after
-     * 30-70 MB" bug when sequential download was turned off. Piece priorities are therefore always written
-     * explicitly. Skipped when identical to what was last applied, so it's cheap to call every tick.
-     */
     private fun applyFilePrioritiesToHandle(
         handle: TorrentHandle,
         ti: TorrentInfo,
@@ -3514,12 +3347,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Which pieces are complete, from ONE status query. The previous code asked `handle.havePiece(p)` per
-     * piece: every call is a blocking round trip into libtorrent's network thread, and a 6 GB torrent with
-     * 256 KB pieces has ~25,000 of them, so a single pass cost tens of thousands of round trips per second,
-     * starving the thread that moves the data. Returns null when the bitfield isn't reliable (no metadata yet).
-     */
     private fun snapshotHavePieces(status: TorrentStatus?, numPieces: Int): BooleanArray? {
         if (status == null || numPieces <= 0) return null
         val bits = runCatching { status.pieces() }.getOrNull() ?: return null
@@ -3527,7 +3354,6 @@ object TorrentEngineManager {
         val out = BooleanArray(numPieces)
         val size = runCatching { bits.size() }.getOrDefault(0)
         if (size < numPieces) {
-            // libtorrent leaves the bitfield empty in some states; only trust the two unambiguous cases
             return when (haveCount) {
                 0 -> out
                 numPieces -> out.apply { fill(true) }
@@ -3560,7 +3386,6 @@ object TorrentEngineManager {
         }
     }
 
-    /** The lower of the user's own download limit and the fair share (0 = no limit). */
     private fun combinedDownloadLimitKbps(userKbps: Int, shareKbps: Int): Int = when {
         userKbps > 0 && shareKbps > 0 -> minOf(userKbps, shareKbps)
         userKbps > 0 -> userKbps
@@ -3572,19 +3397,13 @@ object TorrentEngineManager {
             ?: latestDbEntities.firstOrNull { it.infoHash == hash }?.maxDownloadKbps
             ?: 0
 
-    /**
-     * Weighted fair sharing between downloading torrents (same allocator as direct downloads). libtorrent
-     * shares bandwidth per peer connection, so a torrent with many peers would crowd out the others; each
-     * torrent instead gets a share by its priority, enforced as its download limit (together with the
-     * user's own per-torrent limit, whichever is lower). With one torrent downloading, no share applies.
-     */
     private fun applyTorrentFairShares(
         sm: SessionManager,
         inputs: List<FairShareAllocator.Input>,
         handles: Map<String, TorrentHandle>
     ) {
         val hardKbps = appliedTransferTuning?.downloadLimitKbps ?: 0
-        val shares = torrentFairShare.allocate(inputs, hardCapacityBps = hardKbps.toLong() * 1024L)
+        val shares = torrentFairShare.tick(inputs, hardCapBps = hardKbps.toLong() * 1024L)
         for (hash in fairShareKbpsByHash.keys.toList()) {
             if (shares.containsKey(hash)) continue
             fairShareKbpsByHash.remove(hash)
@@ -3605,7 +3424,21 @@ object TorrentEngineManager {
         }
     }
 
-    /** Sets the bandwidth priority of one or more torrents; takes effect within a second or two. */
+    private fun reportTorrentDemand(inputs: List<FairShareAllocator.Input>) {
+        val engineCapBps = UserPreferencesManager.torrentMaxDownloadKbps.value.coerceAtLeast(0).toLong() * 1024L
+        val perTorrentCapBps = if (inputs.isNotEmpty() && inputs.all { it.ownCapBps > 0L }) {
+            inputs.sumOf { it.ownCapBps }
+        } else {
+            0L
+        }
+        val ownCapBps = listOf(engineCapBps, perTorrentCapBps).filter { it > 0L }.minOrNull() ?: 0L
+        BandwidthCoordinator.reportTorrent(
+            weight = inputs.sumOf { it.weight.coerceAtLeast(1) },
+            measuredBps = inputs.sumOf { it.measuredBps.coerceAtLeast(0L) },
+            ownCapBps = ownCapBps
+        )
+    }
+
     fun setTorrentPriority(infoHashes: Collection<String>, priority: TransferPriority) {
         val hashes = infoHashes.map { it.lowercase(Locale.ROOT) }.distinct()
         if (hashes.isEmpty()) return
@@ -3621,11 +3454,6 @@ object TorrentEngineManager {
         }
     }
 
-    /**
-     * Checks whether any selected non-pad file in the torrent still has un-downloaded pieces.
-     * Used to prevent premature FINISHED/SEEDING transitions when sequential streaming keeps
-     * future pieces outside the active sliding window temporarily set to Priority.IGNORE.
-     */
     private fun hasIncompleteSelectedPieces(
         have: BooleanArray,
         ti: TorrentInfo,
@@ -3649,7 +3477,6 @@ object TorrentEngineManager {
         return false
     }
 
-    /** Convenience overload for one-off callers outside the monitor tick (one status query). */
     private fun hasIncompleteSelectedPieces(
         handle: TorrentHandle,
         ti: TorrentInfo,
@@ -3660,10 +3487,6 @@ object TorrentEngineManager {
         return hasIncompleteSelectedPieces(have, ti, selectedIndices, priorityMap)
     }
 
-    /**
-     * For smooth stream-while-downloading (MP4 moov atom & MKV header/cues),
-     * enforces our strict sliding piece window from piece 0 + EOF index pieces immediately.
-     */
     private fun applySequentialStreamingHints(
         handle: TorrentHandle,
         ti: TorrentInfo,
@@ -3680,15 +3503,6 @@ object TorrentEngineManager {
         )
     }
 
-    /**
-     * Enforces a strict sliding window of non-IGNORE pieces for sequential media streaming so all
-     * connected seeds and peers collaborate strictly on the header/EOF bootstrap pieces first,
-     * then slide sequentially in a tight ~48 MB lookahead buffer (3 pieces on 16 MB torrents)
-     * without wasting a single byte on random middle pieces (#20..#200).
-     *
-     * CRITICAL INVARIANT: Completed pieces (`havePiece(p) == true`) are ALWAYS preserved at non-IGNORE
-     * priority so `totalWantedDone()`, progress fraction, and piece maps stay 100% accurate.
-     */
     private fun reinforceSequentialHeaderAndTail(
         hash: String,
         handle: TorrentHandle,
@@ -3700,20 +3514,16 @@ object TorrentEngineManager {
     ) {
         synchronized(piecePriorityLock) {
             if (deletedHashes.contains(hash) || !handle.isValid) return
-            // Sequential was just switched off: a monitor tick that started earlier must not re-park pieces
             if (sequentialModeByHash[hash] == false) return
             runCatching {
                 val fs = ti.files()
                 val numPieces = ti.numPieces()
                 if (numPieces <= 0) return@runCatching
                 val pieceLen = ti.pieceLength().coerceAtLeast(16 * 1024)
-                // One status query for the whole pass (see snapshotHavePieces)
                 val pieceHave = have?.takeIf { it.size == numPieces }
                     ?: snapshotHavePieces(handle, numPieces)
                     ?: return@runCatching
 
-                // Pick the largest selected playable media file that still has missing pieces;
-                // fall back to the first selected media file if all are already done.
                 var primaryIdx = -1
                 var primaryIncompleteSize = -1L
                 var fallbackMediaIdx = -1
@@ -3754,8 +3564,6 @@ object TorrentEngineManager {
 
                 if (primaryIdx < 0) primaryIdx = fallbackMediaIdx
                 if (primaryIdx < 0) {
-                    // Primary media files are complete (or there are none, e.g. an ISO): plain selected-file priorities,
-                    // pieces included, so the remaining files finish. A no-op when already applied.
                     applyFilePrioritiesToHandle(handle, ti, selectedIndices, priorityMap)
                     return@runCatching
                 }
@@ -3771,21 +3579,17 @@ object TorrentEngineManager {
                 val headCount = ((8L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong()).toInt().coerceIn(1, 4)
                 val cursorHeadEnd = minOf(lastPiece, cursor + headCount - 1)
 
-                // Build the exact desired priority for every piece inside the primary media file (plus any
-                // other large un-selected/deferred files so they don't siphon bandwidth during streaming).
                 val allowedPieces = BooleanArray(numPieces)
                 val deadlineCandidates = ArrayList<Int>(8)
                 var criticalPiece = -1
                 var frontierPiece = -1
 
-                // Keep tiny selected support files (.srt/.nfo) + already-completed pieces always enabled
                 for (p in 0 until numPieces) {
                     if (tinySupportAllowedPieces[p] || pieceHave[p]) {
                         allowedPieces[p] = true
                     }
                 }
 
-                // Always include any missing EOF container index pieces (MKV Cues / MP4 moov)
                 var tailIncomplete = false
                 for (p in tailStart..lastPiece) {
                     if (!pieceHave[p]) {
@@ -3795,7 +3599,6 @@ object TorrentEngineManager {
                     }
                 }
 
-                // Check whether the exact cursor/playhead piece(s) are missing (initial bootstrap OR urgent seek)
                 var headIncomplete = false
                 for (p in cursor..cursorHeadEnd) {
                     if (!pieceHave[p]) {
@@ -3807,9 +3610,6 @@ object TorrentEngineManager {
                 }
 
                 if (headIncomplete || tailIncomplete) {
-                    // BOOTSTRAP / SEEK MODE: Focus peer bandwidth on cursor header + EOF index at TOP_PRIORITY,
-                    // while keeping ONE immediate next sequential frontier piece at Priority.LOW so libtorrent
-                    // never hits 0 wanted pieces and never fires premature TORRENT_FINISHED mid-movie.
                     for (p in (cursorHeadEnd + 1)..lastPiece) {
                         if (!pieceHave[p] && !allowedPieces[p]) {
                             allowedPieces[p] = true
@@ -3827,11 +3627,6 @@ object TorrentEngineManager {
                         }
                     }
                 } else {
-                    // STEADY STREAMING MODE: Start header and EOF index are both finished!
-                    // Open a ~64 MB sliding sequential window ahead of cursor, wrapping to fill earlier skipped gaps
-                    // only after cursor..lastPiece is complete. Sized in BYTES: the old 12-piece cap shrank it to
-                    // 1.5-3 MB on the 128-256 KB pieces most video torrents use, so only a handful of peers could
-                    // contribute and sequential downloads crawled.
                     val steadyWindowCount = ((64L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong())
                         .toInt()
                         .coerceIn(3, 1024)
@@ -3859,7 +3654,6 @@ object TorrentEngineManager {
                     }
                 }
 
-                // Build per-piece selected flags so unselected files stay Priority.IGNORE too
                 val selectedFilePiece = BooleanArray(numPieces)
                 for (i in 0 until fs.numFiles()) {
                     if (fs.padFileAt(i)) continue
@@ -3870,7 +3664,6 @@ object TorrentEngineManager {
                     for (p in fp..lp) selectedFilePiece[p] = true
                 }
 
-                // Apply strict priorities in a single batched JNI call only when the priority map changed
                 val desiredPriorities = Array(numPieces) { p ->
                     when {
                         pieceHave[p] -> if (selectedFilePiece[p]) Priority.DEFAULT else Priority.IGNORE
@@ -3887,7 +3680,6 @@ object TorrentEngineManager {
                     lastAppliedPrioritiesByHash[hash] = desiredPriorities
                 }
 
-                // Throttle setPieceDeadline(0) calls to avoid resetting libtorrent endgame clocks every 1s tick
                 val nowMs = System.currentTimeMillis()
                 val prevDeadline = lastCriticalDeadlineMsByHash[hash]
                 val leadPiece = criticalPiece.takeIf { it >= 0 } ?: deadlineCandidates.firstOrNull() ?: -1
@@ -3913,8 +3705,6 @@ object TorrentEngineManager {
         monitorJob = scope.launch {
             var consecutiveFailures = 0
             while (isActive) {
-                // A single failing tick (native handle gone, DB hiccup, ...) must never kill the loop:
-                // progress, ratio enforcement and data-cap enforcement all depend on it.
                 val nextDelayMs = try {
                     val d = runMonitorTick()
                     consecutiveFailures = 0
@@ -3924,7 +3714,6 @@ object TorrentEngineManager {
                 } catch (t: Throwable) {
                     consecutiveFailures++
                     android.util.Log.e("GetterTorrent", "Monitor tick failed (#$consecutiveFailures)", t)
-                    // Back off a little on repeated failures, but always keep ticking
                     (2_000L * consecutiveFailures.coerceAtMost(5)).coerceAtLeast(2_000L)
                 }
                 delay(nextDelayMs)
@@ -3932,7 +3721,6 @@ object TorrentEngineManager {
         }
     }
 
-    /** One monitor iteration. Returns the delay (ms) before the next tick. */
     private suspend fun runMonitorTick(): Long {
         val batterySaver = UserPreferencesManager.batterySaverEnabled.value
         val sm = sessionManager
@@ -3947,16 +3735,24 @@ object TorrentEngineManager {
             }
         }
 
-        // Network type, streaming state or download activity changed: re-apply the adaptive settings
         if (sm != null && sm.isRunning) {
             val applied = appliedTransferTuning
             val desired = currentTransferTuning()
             if (applied != null && applied != desired) {
-                runCatching { sm.applySettings(buildSettingsPack(isInitialStart = false)) }
+                if (applied.copy(downloadLimitKbps = desired.downloadLimitKbps) == desired) {
+                    if (BandwidthCoordinator.shouldApplyLimit(applied.downloadLimitKbps, desired.downloadLimitKbps)) {
+                        val limitBytes = if (desired.downloadLimitKbps > 0) desired.downloadLimitKbps * 1024 else 0
+                        runCatching { sm.applySettings(SettingsPack().downloadRateLimit(limitBytes)) }
+                            .onSuccess { appliedTransferTuning = desired }
+                    }
+                } else {
+                    runCatching { sm.applySettings(buildSettingsPack(isInitialStart = false)) }
+                }
             }
         }
 
         if (sm == null || !sm.isRunning || entities.isEmpty()) {
+            BandwidthCoordinator.reportTorrent(0, 0L, 0L)
             return if (batterySaver) 3_000L else 1_500L
         }
 
@@ -3964,6 +3760,7 @@ object TorrentEngineManager {
             liveRuntimeMap.values.any { it.statusOverride?.isActiveTransfer == true }
 
         if (!hasActive) {
+            BandwidthCoordinator.reportTorrent(0, 0L, 0L)
             return if (batterySaver) 3_500L else 2_000L
         }
 
@@ -3985,7 +3782,6 @@ object TorrentEngineManager {
         val fairHandles = HashMap<String, TorrentHandle>()
 
         for (entity in entities) {
-            // Isolate each torrent: a failure on one handle must not starve the rest of the tick
             try {
             val hash = entity.infoHash
             if (deletedHashes.contains(hash) || pendingMetadataFetchHashes.contains(hash)) continue
@@ -3997,7 +3793,6 @@ object TorrentEngineManager {
             val currentFlags = status.flags()
             val isPausedFlag = currentFlags.and_(TorrentFlags.PAUSED).non_zero()
 
-            // Self-heal any active torrent that somehow retained UPLOAD_MODE or STOP_WHEN_READY
             if (!isPausedFlag && (
                     currentFlags.and_(TorrentFlags.UPLOAD_MODE).non_zero() ||
                         currentFlags.and_(TorrentFlags.STOP_WHEN_READY).non_zero()
@@ -4017,7 +3812,6 @@ object TorrentEngineManager {
             val priorityMapForPoll = if (hasMeta) parseFilePrioritiesCsv(entity.filePrioritiesCsv) else emptyMap()
             val seqOn = isSequentialOn(entity)
             val numPiecesForPoll = if (hasMeta && ti != null && ti.isValid) ti.numPieces() else 0
-            // One piece snapshot per tick, taken from the status already fetched with QUERY_PIECES
             val haveSnapshot = if (numPiecesForPoll > 0) snapshotHavePieces(status, numPiecesForPoll) else null
 
             val isFinishedOrSeeding = status.state() == TorrentStatus.State.SEEDING ||
@@ -4026,8 +3820,6 @@ object TorrentEngineManager {
                 status.isFinished
             val prevState = TorrentStatusState.fromName(entity.status)
 
-            // Do the selected files still miss pieces? Only asked when it matters: libtorrent claims "done",
-            // the sliding window is active, or a paused torrent is shown as completed.
             val selectedHasRemaining = haveSnapshot != null && ti != null &&
                 (isFinishedOrSeeding || seqOn || (isPausedFlag && prevState == TorrentStatusState.COMPLETED)) &&
                 hasIncompleteSelectedPieces(haveSnapshot, ti, selectedSetForPoll, priorityMapForPoll)
@@ -4053,13 +3845,10 @@ object TorrentEngineManager {
 
             if (isFinishedOrSeeding && selectedHasRemaining && !isPausedFlag && ti != null) {
                 if (seqOn) {
-                    // Sequential sliding window finished its current active pieces; slide open immediately
                     reinforceSequentialHeaderAndTail(
                         hash, handle, ti, selectedSetForPoll, priorityMapForPoll, have = haveSnapshot
                     )
                 } else if (nowMs - (lastPriorityRepairMsByHash[hash] ?: 0L) >= 10_000L) {
-                    // "Finished" with selected pieces still missing = stale IGNORE piece priorities. Re-derive them
-                    // from the files instead of reporting a half-downloaded torrent as complete.
                     lastPriorityRepairMsByHash[hash] = nowMs
                     lastAppliedPrioritiesByHash.remove(hash)
                     applyFilePrioritiesToHandle(handle, ti, selectedSetForPoll, priorityMapForPoll)
@@ -4078,7 +3867,6 @@ object TorrentEngineManager {
             val allTimeUp = status.allTimeUpload().coerceAtLeast(status.totalPayloadUpload()).coerceAtLeast(entity.uploadedBytes)
             val allTimeDown = status.allTimeDownload().coerceAtLeast(wantedDone).coerceAtLeast(entity.downloadedBytes)
 
-            // Track daily cellular usage accurately
             if (deletedHashes.contains(hash)) continue
             val totalTransfer = allTimeDown + allTimeUp
             val prevSample = lastCellularSampledBytes.put(hash, totalTransfer)
@@ -4095,7 +3883,6 @@ object TorrentEngineManager {
                 existingRuntime.downloadedBytes == wantedDone &&
                 existingRuntime.files.isNotEmpty()
 
-            // Build piece map (skip redundant work for unchanged paused/completed torrents)
             val totalPieces = ti?.numPieces() ?: entity.pieceCount
             val pieceLen = ti?.pieceLength() ?: entity.pieceLength
             val pieceMap = if (canReusePausedSnapshot) {
@@ -4104,10 +3891,6 @@ object TorrentEngineManager {
                 buildPieceMap(status, totalPieces, pieceLen, seqOn, haveSnapshot)
             } else null
 
-            // Build live file progress (piece-granularity avoids full-torrent disk hashing in JNI)
-            // Rebuilding the per-file list for a torrent with thousands of files every second allocates
-            // heavily and recomposes the whole file tree. Reuse the last list unless the selection /
-            // priorities changed or it is older than a few seconds.
             val fileListKey = "${entity.selectedFileIndicesCsv}|${entity.filePrioritiesCsv}"
             val fileListRefreshMs = if (UserPreferencesManager.batterySaverEnabled.value) 6_000L else 3_000L
             val canReuseRecentFileList = existingRuntime != null &&
@@ -4125,8 +3908,6 @@ object TorrentEngineManager {
                 existingRuntime?.files.orEmpty()
             }
 
-            // Under sequential sliding-window IGNORE mode, status.totalWanted() shrinks to the active window;
-            // keep true selected file size so percentage and total displayed bytes remain accurate.
             val trueSelectedSize = if (liveFiles.isNotEmpty()) {
                 liveFiles.filter { it.selected }.sumOf { it.sizeBytes }
             } else {
@@ -4138,7 +3919,6 @@ object TorrentEngineManager {
                 status.totalWanted().takeIf { it > 0L } ?: entity.selectedSizeBytes
             }
 
-            // Paused by libtorrent's own queue (more torrents than "downloads at once"), not by the user
             val queuedBySession = mappedState == TorrentStatusState.PAUSED &&
                 isPausedFlag &&
                 currentFlags.and_(TorrentFlags.AUTO_MANAGED).non_zero()
@@ -4178,7 +3958,6 @@ object TorrentEngineManager {
             }
             anyStateChanged = true
 
-            // Enforce Smart Seeding limits (Ratio >= 1.0 or Mobile Data) without clobbering COMPLETED back to SEEDING
             var finalStateToPersist = mappedState
             if (mappedState != TorrentStatusState.SEEDING) {
                 seedingSessionStartMs.remove(hash)
@@ -4206,7 +3985,6 @@ object TorrentEngineManager {
                     continue
                 }
                 if (mappedState == TorrentStatusState.DOWNLOADING) {
-                    // Storage guard (every ~10 s): the bytes still to come must fit on the save volume
                     if (nowMs - (lastStorageCheckMsByHash[hash] ?: 0L) >= 10_000L) {
                         lastStorageCheckMsByHash[hash] = nowMs
                         val remaining = (status.totalWanted() - status.totalWantedDone()).coerceAtLeast(0L)
@@ -4217,16 +3995,12 @@ object TorrentEngineManager {
                             continue
                         }
                     }
-                    // Checkpoint resume data every minute, so a crash or force-stop doesn't force a full
-                    // recheck of a multi-GB file (or re-downloading everything since the last pause)
                     if (nowMs - (lastResumeSaveMsByHash[hash] ?: 0L) >= 60_000L) {
                         lastResumeSaveMsByHash[hash] = nowMs
                         val needsSave = runCatching { status.needSaveResumeData().non_zero() }.getOrDefault(true)
                         if (needsSave) runCatching { handle.saveResumeData() }
                     }
                 }
-                // Keep critical head & EOF container pieces (MP4 moov / MKV Cues) at deadline=0
-                // until downloaded so VLC can start playing at 2-5% instead of waiting until 70-80%.
                 if (mappedState == TorrentStatusState.DOWNLOADING &&
                     seqOn &&
                     ti != null && ti.isValid
@@ -4246,7 +4020,6 @@ object TorrentEngineManager {
 
             if (finalStateToPersist == TorrentStatusState.DOWNLOADING && !isPausedFlag) {
                 val priority = TransferPriority.fromCode(liveRuntimeMap[hash]?.priorityOverride ?: entity.priority)
-                // A torrent being streamed gets twice its normal weight, so playback keeps up
                 val streaming = activeStreamPieceByHash.containsKey(hash)
                 fairInputs += FairShareAllocator.Input(
                     id = hash,
@@ -4257,7 +4030,6 @@ object TorrentEngineManager {
                 fairHandles[hash] = handle
             }
 
-            // "Download complete" notification, like direct downloads (once, on the downloading -> done step)
             if (prevState == TorrentStatusState.DOWNLOADING &&
                 (finalStateToPersist == TorrentStatusState.SEEDING || finalStateToPersist == TorrentStatusState.COMPLETED) &&
                 completionNotifiedHashes.add(hash)
@@ -4265,7 +4037,6 @@ object TorrentEngineManager {
                 notifyTorrentComplete(entity, liveFiles, wantedTotal)
             }
 
-            // Throttled Room persistence (every 4 seconds)
             val lastSave = lastDbPersistMs[hash] ?: 0L
             if (finalStateToPersist != TorrentStatusState.COMPLETED &&
                 (nowMs - lastSave >= 4_000L || finalStateToPersist.name != entity.status)
@@ -4293,6 +4064,7 @@ object TorrentEngineManager {
 
         runCatching { applyTorrentFairShares(sm, fairInputs, fairHandles) }
             .onFailure { Log.w(TAG, "Fair-share update failed", it) }
+        reportTorrentDemand(fairInputs)
 
         if (anyStateChanged) {
             rebuildTorrentList()
@@ -4338,8 +4110,6 @@ object TorrentEngineManager {
             return true
         }
 
-        // Cap each seeding session so a ratio that is never reached cannot hold the service,
-        // wake lock and Wi-Fi lock forever (and burn the Android 15 dataSync time budget).
         val sessionStart = seedingSessionStartMs.getOrPut(hash) { System.currentTimeMillis() }
         if (System.currentTimeMillis() - sessionStart >= SEEDING_MAX_SESSION_MS) {
             runCatching {
@@ -4586,15 +4356,8 @@ object TorrentEngineManager {
         }.getOrNull()
     }
 
-    // ---- Feature parity with direct downloads: data saver, schedules, notifications -------------------------
-
     private const val QUEUED_NOTICE = "Queued · Starts when a download slot is free"
 
-    /**
-     * Data-saver verdict for one torrent: the shared rules (offline, Wi-Fi only, metered, daily cap) plus the
-     * per-download mobile data limit, exactly as direct downloads get them. "Download anyway" skips the data
-     * rules (never the offline check) until the user pauses the torrent.
-     */
     private fun evaluateTorrentPolicyBlock(
         hash: String,
         remainingBytes: Long,
@@ -4638,7 +4401,6 @@ object TorrentEngineManager {
         )
     }
 
-    // Persisted: the schedule alarms may fire in a fresh process (overnight, after a reboot)
     private const val SCHEDULE_PREFS = "getter_torrent_schedule"
     private const val KEY_SCHEDULE_PAUSED = "schedule_paused_hashes"
     private const val KEY_START_AT = "start_at_entries"
@@ -4682,7 +4444,6 @@ object TorrentEngineManager {
             ?.apply()
     }
 
-    /** Overnight schedule ended: pause downloading torrents and remember them for the next window. */
     fun pauseDownloadingForSchedule() {
         val toPause = _torrents.value.filter {
             it.status == TorrentStatusState.DOWNLOADING ||
@@ -4696,7 +4457,6 @@ object TorrentEngineManager {
         toPause.forEach { pauseTorrent(it, autoReason = TorrentAutoPauseReason.SCHEDULE, notice = "Paused by schedule · Resumes at $resumesAt") }
     }
 
-    /** Overnight schedule started: resume exactly the torrents the schedule paused (never ones the user paused). */
     fun resumeAfterSchedule() {
         val hashes = readSchedulePausedHashes()
         if (hashes.isEmpty()) return
@@ -4706,7 +4466,6 @@ object TorrentEngineManager {
         }
     }
 
-    /** "Start later" for one torrent, like scheduling a direct download. */
     fun scheduleTorrentStart(infoHash: String, triggerEpochMs: Long, context: Context? = null) {
         val hash = infoHash.lowercase(Locale.ROOT)
         val ctx = context?.applicationContext ?: appContext
@@ -4737,14 +4496,12 @@ object TorrentEngineManager {
         rebuildTorrentList()
     }
 
-    /** Alarm for a torrent's "start later" time fired. Data-saver rules still apply (no "download anyway"). */
     fun startScheduledTorrent(infoHash: String) {
         val hash = infoHash.lowercase(Locale.ROOT)
         writeStartTimes(startTimesCache() - hash)
         resumeTorrent(hash, bypassMobilePolicy = false)
     }
 
-    /** Catches up on "start later" times that passed while no alarm could fire (reboot, killed process). */
     fun checkAndStartScheduledTorrents() {
         val now = System.currentTimeMillis()
         startTimesCache().filter { it.value <= now }.keys.forEach { startScheduledTorrent(it) }
@@ -4759,7 +4516,6 @@ object TorrentEngineManager {
 
     private fun notifyTorrentComplete(entity: TorrentTaskEntity, files: List<TorrentFileItem>, sizeBytes: Long) {
         val ctx = appContext ?: return
-        // One selected file: Open/Share it straight from the notification. Several: open the app.
         val single = files.filter { it.selected }.singleOrNull()
         val filePath = single?.fullPath?.takeIf { File(it).exists() }
         val mime = single?.name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
@@ -4817,8 +4573,6 @@ object TorrentEngineManager {
         val ctx = appContext ?: return
         val activeTorrents = hasAnyActiveTorrents()
         if (activeTorrents) {
-            // A refused background start is surfaced to the user (tap-to-continue notification) rather
-            // than swallowed, so torrents resumed from the background never run silently unprotected.
             ForegroundServiceLauncher.start(ctx, DownloadForegroundService.ACTION_SYNC_STATE)
         } else {
             val intent = Intent(ctx, DownloadForegroundService::class.java).apply {

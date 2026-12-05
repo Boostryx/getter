@@ -7,14 +7,6 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.util.Locale
 
-/**
- * Collects the media streams each browser tab loads: playlists (HLS / DASH) and plain video files, with
- * the request headers the page's player sent. Fed from two places:
- *  - the WebView's network hook (every request, with its real Referer / Origin / custom headers);
- *  - media_sniffer.js, which reads fetch / XHR responses so playlists hidden behind odd URLs or content
- *    types (".txt", ".png", JSON APIs) are still recognized, and reports the page's <video> elements.
- * A tab's list is cleared when it navigates to another page.
- */
 object MediaSniffer {
     private const val MAX_PER_TAB = 40
     private const val MAX_PLAYLIST_REPORT = 6 * 1024 * 1024
@@ -22,7 +14,6 @@ object MediaSniffer {
     data class TabMedia(
         val pageUrl: String = "",
         val items: List<SniffedMedia> = emptyList(),
-        /** The page plays video through a player (MediaSource / blob), even if no stream URL was seen yet */
         val hasPlayer: Boolean = false
     )
 
@@ -45,23 +36,16 @@ object MediaSniffer {
 
     fun forTab(tabId: String): TabMedia = _tabs.value[tabId] ?: TabMedia()
 
-    /**
-     * The tab's streams for the page it shows now. Sites that switch videos without loading a new page
-     * (one-page apps) keep the earlier video's streams in the tab; those belong to another address, so they
-     * are left out when the current page has streams of its own.
-     */
     fun streamsFor(tabId: String, pageUrl: String): List<SniffedMedia> {
         val all = forTab(tabId).items
         if (pageUrl.isBlank()) return all
         return all.filter { samePage(it.pageUrl, pageUrl) }.ifEmpty { all }
     }
 
-    /** Streams seen on [pageUrl] in any open tab (used to refresh an expired link without a new search). */
     fun streamsForPage(pageUrl: String): List<SniffedMedia> =
         if (pageUrl.isBlank()) emptyList()
         else _tabs.value.values.flatMap { it.items }.filter { samePage(it.pageUrl, pageUrl) }.distinctBy { it.key }
 
-    /** The tab moved to [pageUrl]: forget what the previous page loaded. */
     fun onPageStarted(tabId: String, pageUrl: String) {
         _tabs.update { map ->
             val cur = map[tabId]
@@ -73,12 +57,10 @@ object MediaSniffer {
         _tabs.update { it - tabId }
     }
 
-    /** Drops the media of tabs that no longer exist. */
     fun retainTabs(tabIds: Set<String>) {
         _tabs.update { map -> if (map.keys.all { it in tabIds }) map else map.filterKeys { it in tabIds } }
     }
 
-    /** Classifies a URL by its path and content type; null when it is not a whole media stream. */
     fun classify(url: String, mimeType: String?): StreamKind? {
         val lowerMime = mimeType?.lowercase(Locale.ROOT).orEmpty()
         if ("mpegurl" in lowerMime) return StreamKind.HLS
@@ -90,7 +72,6 @@ object MediaSniffer {
         val ext = path.substringAfterLast('/').substringAfterLast('.', "")
         if (ext == "m3u8" || ext == "m3u" || "format=m3u8" in query || path.endsWith("/m3u8")) return StreamKind.HLS
         if (ext == "mpd" || "format=mpd" in query) return StreamKind.DASH
-        // Pieces of a stream (and YouTube's ranged chunks, which yt-dlp handles from the page itself)
         if ("videoplayback" in path || "range=" in query || "bytestart=" in query) return null
         if (segmentPathHints.any { it in path }) return null
         if (ext in segmentExtensions) return null
@@ -99,7 +80,6 @@ object MediaSniffer {
         return null
     }
 
-    /** From the WebView network hook. Returns true when the request was recorded as media. */
     fun onNetworkRequest(
         tabId: String,
         url: String,
@@ -113,9 +93,7 @@ object MediaSniffer {
         return true
     }
 
-    /** From media_sniffer.js (JSON: url, kind, mime, frame, title, duration). */
     fun onScriptReport(tabId: String, rawJson: String, pageUrl: String, pageTitle: String) {
-        // Decoded playlist text (see DecodedPlaylists) is the only report that may be large
         val isPlaylistText = rawJson.startsWith("{\"kind\":\"hls-text\"")
         if (rawJson.length > (if (isPlaylistText) MAX_PLAYLIST_REPORT else 16_384)) return
         val o = runCatching { JSONObject(rawJson) }.getOrNull() ?: return
@@ -124,8 +102,6 @@ object MediaSniffer {
         if (kindRaw == "hls-text") {
             if (url.length > 4096 || (!url.startsWith("http://", true) && !url.startsWith("https://", true))) return
             DecodedPlaylists.put(url, o.optString("text"))
-            // The playlists themselves are listed by the network hook; a master is also listed from here in
-            // case the player loaded it in a way the hook didn't see
             if (o.optString("role") == "master") {
                 val frame = o.optString("frame").takeIf { it.startsWith("http", true) }
                 val headers = if (frame != null) mapOf("Referer" to frame) else emptyMap()
@@ -145,7 +121,6 @@ object MediaSniffer {
         val kind = when (kindRaw) {
             "hls" -> StreamKind.HLS
             "dash" -> StreamKind.DASH
-            // A <video> element's own source is a whole file whatever its URL looks like
             "file" -> classify(url, mime) ?: StreamKind.PROGRESSIVE
             else -> return
         }
@@ -171,7 +146,6 @@ object MediaSniffer {
             val existing = cur.items.indexOfFirst { it.key == key }
             val items = if (existing >= 0) {
                 val old = cur.items[existing]
-                // The newest address (fresh access tokens); learn headers / duration / a better title too
                 val merged = old.copy(
                     url = url,
                     pageUrl = pageUrl.ifBlank { old.pageUrl },
@@ -213,10 +187,6 @@ object MediaSniffer {
         "threads.net", "pinterest.com", "9gag.com", "imgur.com", "loom.com", "ted.com", "archive.org"
     )
 
-    /**
-     * A link that should go through "Find Video" rather than a plain download: a page on a well-known video
-     * site (downloading it would save the HTML), or a stream playlist (which would save the playlist text).
-     */
     fun isVideoPageUrl(url: String): Boolean {
         val kind = classify(url, null)
         if (kind == StreamKind.HLS || kind == StreamKind.DASH) return true
@@ -225,11 +195,9 @@ object MediaSniffer {
         return videoSiteDomains.any { host == it || host.endsWith(".$it") }
     }
 
-    /** Same stream with different tokens / cache-busters counts once. */
     fun dedupeKey(url: String): String {
         val noFrag = url.substringBefore('#')
         val base = noFrag.substringBefore('?').lowercase(Locale.ROOT)
-        // Query-addressed streams (".../play?id=123") keep their query
         val ext = base.substringAfterLast('/').substringAfterLast('.', "")
         return if (ext.isEmpty() || ext == "php") noFrag else base
     }

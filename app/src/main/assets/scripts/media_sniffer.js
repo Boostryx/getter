@@ -1,9 +1,3 @@
-// Getter media sniffer (every page and frame, at document start).
-// Tells the app about media streams the page's player loads, so they can be downloaded:
-//  - fetch / XHR responses that are HLS or DASH playlists, recognized by content type or by their first
-//    bytes, so playlists behind odd URLs ("/api/source", ".txt", ".png") are found too;
-//  - <video> / <audio> elements playing a plain file, and whether the page plays through MediaSource.
-// It only reads (clones of) responses; nothing the page does is changed or delayed.
 (() => {
   if (window.__getterMediaSniffer) return;
   window.__getterMediaSniffer = true;
@@ -65,10 +59,8 @@
     if (/dash\+xml/i.test(ct)) return "dash";
     return null;
   };
-  // Plain media bodies are never playlists: don't peek into them
   const isBinaryMedia = (ct) => /^(video|audio)\//i.test(ct) && !/mpegurl/i.test(ct);
 
-  // ---- fetch
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
     const wrapped = function (input) {
@@ -85,7 +77,6 @@
             if (isBinaryMedia(ct) || !res.body) return;
             const len = parseInt(res.headers.get("content-length") || "0", 10);
             if (len > 8 * 1024 * 1024) return;
-            // First chunk of a clone only, then let it go
             const reader = res.clone().body.getReader();
             reader
               .read()
@@ -106,7 +97,6 @@
     window.fetch = wrapped;
   }
 
-  // ---- XMLHttpRequest
   const XHR = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
   if (XHR) {
     const origOpen = XHR.open;
@@ -139,7 +129,6 @@
     };
   }
 
-  // ---- <video> / <audio>
   const onMedia = (e) => {
     try {
       const el = e.target;
@@ -153,11 +142,6 @@
   };
   ["loadedmetadata", "play", "playing"].forEach((t) => document.addEventListener(t, onMedia, true));
 
-  // ---- hls.js players whose playlists only make sense after the page decodes them
-  // Some players fetch playlists that are encrypted or scrambled and decode them in the page before hls.js
-  // parses them, so the playlist URL alone is useless to the app. hls.js keeps the decoded text of every
-  // playlist it loads (details.m3u8) and the parsed master (levels / tracks); those are reported so the app
-  // can use them when the server's copy is not a readable playlist. Plain playlists are not reported.
   const sentPlaylists = new Set();
   let textBytes = 0;
   const sendPlaylist = (url, text, role, variant) => {
@@ -172,7 +156,6 @@
       send({ kind: "hls-text", url: url, role: role, text: text, frame: location.href, title: (document.title || "").slice(0, 300) });
     } catch (e) {}
   };
-  // What the server sent, when hls.js's loader kept it (XHR loader: the XHR; fetch loader: nothing)
   const rawBody = (details) => {
     try {
       if (details && typeof details.responseText === "string" && (details.responseType === "" || details.responseType === "text")) return details.responseText;
@@ -184,8 +167,6 @@
     return raw != null && raw.replace(/^﻿/, "").trimStart().startsWith("#EXTM3U");
   };
   const q = (v) => '"' + String(v).replace(/"/g, "'") + '"';
-  // A master playlist rebuilt from what hls.js parsed (it keeps no text of the master). [audioUrl]: the
-  // audio track the player switched to (a dub, say), marked as the default so downloads pair it.
   const masterText = (data, audioUrl) => {
     const lines = ["#EXTM3U"];
     const tracks = [].concat(
@@ -219,7 +200,6 @@
     });
     return lines.length > 1 ? lines.join("\n") + "\n" : null;
   };
-  // url -> resolve(), for playlists the helper below asked for
   const awaited = new Map();
   const settle = (url) => {
     const done = awaited.get(url);
@@ -229,8 +209,6 @@
     }
   };
   const playlistUrl = (u) => (Array.isArray(u) ? u[0] : u);
-  // The player only loads the qualities / audio tracks it plays. The others are loaded (playlists only, no
-  // video) by a second hls.js instance with the player's settings, so its decoding applies to them too.
   const fetchOtherPlaylists = (H, player, masterUrl) => {
     let helper = null;
     try {
@@ -285,7 +263,6 @@
       finish();
     }
   };
-  // hls.js instance -> its parsed master, when the master had to be decoded in the page
   const decodedMasters = new WeakMap();
   const onHlsEvent = (H, hls, event, data) => {
     if (!data) return;
@@ -304,13 +281,11 @@
       }
       if (serverSentPlaylist(data)) return;
       const levels = data.levels || [];
-      // A single media playlist given as the source: its own text arrives with hlsLevelLoaded
       if (!levels.length || (levels.length === 1 && playlistUrl(levels[0].url) === data.url && !(data.audioTracks || []).length)) return;
       sendPlaylist(data.url, masterText(data), "master");
       if (hls && !hls.__getterHelper) decodedMasters.set(hls, data);
       if (hls && !hls.__getterHelper && !hls.__getterFilled) {
         hls.__getterFilled = true;
-        // After the player has started, so it is not slowed down
         setTimeout(() => fetchOtherPlaylists(H, hls, data.url), 4000);
       }
     } else if (event === "hlsLevelLoaded" || event === "hlsAudioTrackLoaded" || event === "hlsSubtitleTrackLoaded") {
@@ -354,7 +329,6 @@
     }
   } catch (e) {}
 
-  // ---- MediaSource players (hls.js, dash.js, Shaka, Video.js …)
   try {
     const MS = window.MediaSource || window.ManagedMediaSource;
     if (MS && MS.prototype && MS.prototype.addSourceBuffer) {

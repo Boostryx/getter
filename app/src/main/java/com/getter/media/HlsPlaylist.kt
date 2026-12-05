@@ -31,7 +31,6 @@ data class HlsMaster(
 ) {
     val audioRenditions: List<HlsRendition> get() = renditions.filter { it.type == "AUDIO" }
 
-    /** The audio rendition to pair with [variant]: the group's default (or first) one with its own playlist. */
     fun audioFor(variant: HlsVariant): HlsRendition? {
         val group = variant.audioGroup ?: return null
         val inGroup = audioRenditions.filter { it.groupId == group && it.uri != null }
@@ -40,7 +39,6 @@ data class HlsMaster(
 }
 
 data class HlsKey(val method: String, val uri: String?, val iv: ByteArray?, val keyFormat: String?) {
-    /** Encrypted with a DRM system (Widevine / FairPlay / PlayReady, or sample-level encryption). */
     val isDrm: Boolean
         get() = method.startsWith("SAMPLE-AES", ignoreCase = true) ||
             (keyFormat != null && !keyFormat.equals("identity", ignoreCase = true))
@@ -76,7 +74,6 @@ data class HlsMediaPlaylist(
     val isFragmentedMp4: Boolean get() = segments.any { it.init != null }
 }
 
-/** Parser for HLS (m3u8) master and media playlists, tolerant of the variations seen in the wild. */
 object HlsParser {
 
     fun isPlaylist(text: String): Boolean = text.trimStart('﻿', ' ', '\t', '\r', '\n').startsWith("#EXTM3U")
@@ -122,7 +119,6 @@ object HlsParser {
                 }
             }
         }
-        // The same stream listed twice (backup CDNs): keep the first of each URL
         return HlsMaster(variants.distinctBy { it.uri }, renditions)
     }
 
@@ -137,7 +133,6 @@ object HlsParser {
         var currentKey: HlsKey? = null
         var currentInit: HlsInit? = null
         var discontinuity = 0
-        // Byte ranges without an offset continue where the previous range of the same resource ended
         val nextOffsetByUri = HashMap<String, Long>()
         var pendingRangeRaw: Pair<Long, Long?>? = null
 
@@ -215,7 +210,6 @@ object HlsParser {
         return HlsMediaPlaylist(segments, targetDuration, ended, playlistType)
     }
 
-    /** KEY=VALUE,KEY="quoted, with commas" */
     fun parseAttributes(s: String): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         var i = 0
@@ -248,7 +242,6 @@ object HlsParser {
         return runCatching { ByteArray(16) { padded.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }.getOrNull()
     }
 
-    /** Resolves a playlist reference against the playlist's own URL. */
     fun resolve(base: String, ref: String): String {
         val r = ref.trim()
         if (r.startsWith("http://", true) || r.startsWith("https://", true)) return r
@@ -257,7 +250,6 @@ object HlsParser {
         }
     }
 
-    /** IV for a segment without an explicit one: its media sequence number, big-endian. */
     fun sequenceIv(sequence: Long): ByteArray {
         val iv = ByteArray(16)
         var v = sequence

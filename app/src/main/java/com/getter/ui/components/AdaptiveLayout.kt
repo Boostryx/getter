@@ -20,10 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 
-/**
- * One line of text that shrinks its font (down to [minFontSize]) instead of wrapping or clipping when the
- * space is narrow: small phones, large system font, or a wide font picked in Appearance.
- */
 @Composable
 fun SingleLineFitText(
     text: String,
@@ -65,10 +61,6 @@ fun SingleLineFitText(
     }
 }
 
-/**
- * Buttons side by side with equal widths when every label fits; stacked full-width otherwise, so a label is
- * never cut in half on a narrow screen or with a large font.
- */
 @Composable
 fun AdaptiveButtonRow(
     modifier: Modifier = Modifier,
@@ -107,12 +99,6 @@ fun AdaptiveButtonRow(
     }
 }
 
-/**
- * Text on the left and one button on the right. When the button would squeeze the text (narrow screens,
- * large fonts), the button moves under the text instead, so words never break mid-way.
- *
- * Expects exactly two children: the text block first, then the button.
- */
 @Composable
 fun InfoActionRow(
     modifier: Modifier = Modifier,

@@ -8,22 +8,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
 
-/** A request was refused because the link expired or needs a fresh session (401 / 403 / 410). */
 class MediaLinkExpiredException(val httpCode: Int, message: String) : IOException(message)
 
-/**
- * A media download problem that trying again won't fix (DRM, a live stream, a video the site removed…).
- * Not an IOException, so the engine doesn't keep retrying it; the message is already worded for the user.
- */
 class MediaFailure(message: String) : Exception(message)
 
-/** HTTP for the media engines, through the app's connection factory (proxy, DNS-over-HTTPS, keep-alive). */
 object MediaHttp {
     private const val MAX_TEXT_BYTES = 16 * 1024 * 1024
 
     data class Session(
         val cookies: String?,
-        /** Host the [cookies] belong to; other hosts get their own cookies from the browser */
         val cookieHost: String?,
         val userAgent: String?,
         val referer: String?,
@@ -61,7 +54,6 @@ object MediaHttp {
         runCatching { conn.disconnect() }
     }
 
-    /** Throws the right exception for a non-success response. */
     fun checkResponse(conn: HttpURLConnection, what: String) {
         val code = conn.responseCode
         if (code in 200..299) return
@@ -71,11 +63,6 @@ object MediaHttp {
         throw IOException("HTTP $code for $what")
     }
 
-    /**
-     * Downloads a small text resource (a playlist). Returns its text and final URL after redirects. When the
-     * server's copy isn't a readable playlist (sites that encrypt playlists and decode them in the page) or
-     * can't be fetched, the copy the page's player decoded is used instead, if the browser saw one.
-     */
     fun fetchText(url: String, session: Session, taskId: String? = null): Pair<String, String> {
         val decoded = DecodedPlaylists.get(url)
         val fetched = try {
@@ -93,7 +80,6 @@ object MediaHttp {
             throw e
         }
         if (HlsParser.isPlaylist(fetched.first)) return fetched
-        // Relative addresses in the decoded text are relative to the address the page loaded it from
         decoded?.let { return it to url }
         DecodedPlaylists.get(fetched.second)?.let { return it to fetched.second }
         return fetched
@@ -109,10 +95,6 @@ object MediaHttp {
         }
     }
 
-    /**
-     * What a one-byte range request tells about a resource: its size (-1 when unknown), type, whether the
-     * server serves parts of it (206), and the response code (0 when the request itself failed).
-     */
     data class Probe(val size: Long, val type: String?, val ranges: Boolean, val code: Int)
 
     fun probe(url: String, session: Session): Probe {
@@ -134,7 +116,6 @@ object MediaHttp {
         }
     }
 
-    /** Size and type of a resource without downloading it (one-byte range request, which every CDN allows). */
     fun probeSize(url: String, session: Session): Pair<Long, String?> = probe(url, session).let { it.size to it.type }
 
     private fun readAll(conn: HttpURLConnection, limit: Int): ByteArray {
@@ -159,7 +140,6 @@ object MediaHttp {
         if (own != null && (host == own || host.endsWith(".$own") || own.endsWith(".$host"))) {
             return session.cookies?.takeIf { it.isNotBlank() }
         }
-        // A CDN or player host: the cookies the browser holds for it, if any
         return runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
