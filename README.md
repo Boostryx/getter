@@ -16,6 +16,7 @@ No ads. No tracking. No paywalls.
 <br />
 
 <a href="https://github.com/Boostryx/getter/releases/latest"><img src="https://img.shields.io/badge/Download_APK-7C83FD?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" height="40" /></a>&nbsp;
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.getter%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FBoostryx%2Fgetter%22%2C%22author%22%3A%22Boostryx%22%2C%22name%22%3A%22Getter%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D"><img src="https://img.shields.io/badge/Get_it_on_Obtainium-6438B5?style=for-the-badge&logo=obtainium&logoColor=white" alt="Get it on Obtainium" height="40" /></a>&nbsp;
 <a href="https://boostryx.gumroad.com/l/getter"><img src="https://img.shields.io/badge/Support_Getter-FF90E8?style=for-the-badge&logo=gumroad&logoColor=black" alt="Support Getter" height="40" /></a>
 
 <br />
@@ -82,6 +83,8 @@ No ads. No tracking. No paywalls.
 
 > [!NOTE]
 > Getter isn't on Google Play, so Play Protect may say the developer is unrecognized. Make sure the APK came from this page, then tap **More details > Install anyway**.
+
+**With Obtainium:** [Obtainium](https://github.com/ImranR98/Obtainium) installs apps straight from their GitHub releases and tells you about new versions. With it installed, open [this link](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.getter%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FBoostryx%2Fgetter%22%2C%22author%22%3A%22Boostryx%22%2C%22name%22%3A%22Getter%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D) on your phone and confirm. Getter is added with the right settings, and you get the smaller APK for your device. You can also paste `https://github.com/Boostryx/getter` into Obtainium's **Add App** page.
 
 **Requirements:** Android 8.0 or newer. The universal APK works on all phones and tablets. Smaller per-CPU files (`arm64-v8a`, `armeabi-v7a`, `x86_64`) are listed under each release.
 
