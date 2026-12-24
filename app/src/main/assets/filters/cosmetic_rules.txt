@@ -1,0 +1,76 @@
+! Getter cosmetic filters. Applied only while the Shield is on for the page's site; turning the
+! Shield off or allowing ads on a site removes them.
+!
+! One CSS selector per line hides the matching elements. A line containing "{" is a full CSS rule
+! and is used as written. Lines starting with "!" are comments.
+!
+! Keep every selector tied to a named ad network, consent tool or app-banner script. Never add
+! generic names (.modal, .popup, .overlay, .banner, [class*="cookie"], [role="dialog"]): those also
+! match real site dialogs, sign-in forms, players and checkout steps.
+
+! ---- Empty or unfilled ad slots ----
+ins.adsbygoogle[data-ad-status="unfilled"]
+[data-google-query-id]:empty
+.GoogleActiveViewElement:empty
+[id^="ezoic-pub-ad-placeholder"]
+.ezoic-ad
+.adthrive-ad
+.mv-ad-box
+.taboola-placeholder:empty
+
+! ---- Sticky and anchored ad bars ----
+#ad_position_box
+ins.adsbygoogle[data-anchor-status]
+ins.adsbygoogle[data-anchor-shown]
+ins.adsbygoogle[data-vignette-loaded]
+amp-sticky-ad
+.adthrive-footer
+#ezmobfooter
+.ezmob-footer
+
+! ---- Cookie consent banners (named consent tools only) ----
+#onetrust-consent-sdk
+#CybotCookiebotDialog
+#CybotCookiebotDialogBodyUnderlay
+#qc-cmp2-container
+#didomi-host
+#usercentrics-root
+#usercentrics-cmp-ui
+[id^="sp_message_container_"]
+.cc-window.cc-banner
+.cc-window.cc-floating
+.cc-revoke
+#cookie-law-info-bar
+#cookie-law-info-again
+#cookie-notice
+#cmplz-cookiebanner-container
+#moove_gdpr_cookie_info_bar
+#gdpr-cookie-message
+#truste-consent-track
+#consent_blackbar
+#cmpbox
+#cmpbox2
+.cky-consent-container
+.cky-overlay
+#iubenda-cs-banner
+#BorlabsCookieBox
+#hs-eu-cookie-confirmation
+.osano-cm-window
+#axeptio_overlay
+#tarteaucitronRoot
+#_evidon_banner
+.evidon-banner
+.fc-consent-root
+
+! Consent tools that lock page scrolling while their banner shows: let the page scroll again.
+html.sp-message-open, body.sp-message-open { overflow: auto !important; }
+body.didomi-popup-open { overflow: auto !important; }
+body.qc-cmp-showing { overflow: auto !important; }
+
+! ---- "Open in app" banners ----
+.smartbanner
+#smartbanner
+#branch-banner-iframe
+xpromo-app-selector
+html.smartbanner-show { margin-top: 0 !important; }
+body.branch-banner-is-active { margin-top: 0 !important; }

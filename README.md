@@ -1,0 +1,166 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="112" alt="Getter logo" />
+
+# Getter
+
+**A fast, free download manager for Android, with a built-in torrent client, ad-blocking browser and video downloader.**
+
+No ads. No tracking. No paywalls.
+
+[![Latest release](https://img.shields.io/github/v/release/Boostryx/getter?style=flat-square&label=latest&color=7C83FD)](https://github.com/Boostryx/getter/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Boostryx/getter/total?style=flat-square&color=2D87FF)](https://github.com/Boostryx/getter/releases)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#install)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
+
+<br />
+
+<a href="https://github.com/Boostryx/getter/releases/latest"><img src="https://img.shields.io/badge/Download_APK-7C83FD?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" height="40" /></a>&nbsp;
+<a href="https://boostryx.gumroad.com/l/getter"><img src="https://img.shields.io/badge/Support_Getter-FF90E8?style=for-the-badge&logo=gumroad&logoColor=black" alt="Support Getter" height="40" /></a>
+
+<br />
+
+[Screenshots](#screenshots) · [Features](#features) · [Install](#install) · [Verify](#verify-your-download) · [Build](#building-from-source) · [Report a bug](#report-a-bug) · [Credits](#credits)
+
+</div>
+
+---
+
+## Screenshots
+
+<div align="center">
+
+<img src="docs/screenshots/downloads.jpg" width="200" alt="Downloads list with live progress" />
+<img src="docs/screenshots/torrents.jpg" width="200" alt="Torrents downloading and seeding" />
+<img src="docs/screenshots/details.jpg" width="200" alt="Per-connection download map" />
+<img src="docs/screenshots/browser.jpg" width="200" alt="Ad and popup shield in the built-in browser" />
+<img src="docs/screenshots/settings.jpg" width="200" alt="Settings screen" />
+
+<sub>Screenshots show public-domain films (Sintel, Big Buck Bunny, Tears of Steel) and open-source software downloads.</sub>
+
+</div>
+
+---
+
+## Features
+
+**Fast downloads**
+- Splits each file into up to 32 connections
+- Pause and resume anytime, even after closing the app
+- Stream videos in VLC while they download
+- Queue, batch import, scheduler and per-download speed limits
+
+**Torrents and magnet links**
+- Built-in BitTorrent client with DHT, PEX and encryption
+- Stream torrent videos as they download, with sequential mode
+- Stop seeding automatically at a set ratio or on mobile data
+
+**Browser and video downloader**
+- Blocks ads, popups and invisible click traps
+- Finds videos and playlists on a page and downloads them in the quality you pick, using yt-dlp and FFmpeg
+- Incognito tabs and bookmarks
+
+**Private and safe**
+- No ads, no analytics, no tracking
+- Scans downloaded files and warns about risky ones
+- Encrypted DNS (Cloudflare, Google, AdGuard, Quad9), HTTP and SOCKS5 proxies
+- Wi-Fi-only mode and daily mobile data caps
+
+**Customisable**
+- Material 3 design with 13 dark, light and AMOLED themes, or your own colour
+- Choice of fonts, phone and tablet layouts, 9 languages
+- Nerd Mode for live connection stats, latency, CDN and raw HTTP headers
+
+---
+
+## Install
+
+1. Download `Getter-vX.Y.Z.apk` from the [latest release](https://github.com/Boostryx/getter/releases/latest).
+2. Open the file. If Android asks, allow **Install unknown apps** for your browser or file manager.
+3. Tap **Install**.
+
+> [!NOTE]
+> Getter isn't on Google Play, so Play Protect may say the developer is unrecognized. Make sure the APK came from this page, then tap **More details > Install anyway**.
+
+**Requirements:** Android 8.0 or newer. The universal APK works on all phones and tablets. Smaller per-CPU files (`arm64-v8a`, `armeabi-v7a`, `x86_64`) are listed under each release.
+
+**Updating:** Getter checks for new versions and offers them in the app (**Settings > About & App Updates**). Updates install over the old version and keep your downloads and settings.
+
+**Recommended:** [VLC for Android](https://play.google.com/store/apps/details?id=org.videolan.vlc) for streaming videos while they download.
+
+---
+
+## Verify your download
+
+Every release lists the SHA-256 of each APK in its notes. To check your copy:
+
+```powershell
+# Windows
+certutil -hashfile Getter-vX.Y.Z.apk SHA256
+```
+
+```bash
+# macOS / Linux
+sha256sum Getter-vX.Y.Z.apk
+```
+
+All official releases are signed with the same key. Check an APK with `apksigner verify --print-certs Getter-vX.Y.Z.apk`. The certificate SHA-256 is:
+
+```
+b54c2520283b1e205c5637656ff322e58364caa2151fd9294c9275d74fa012ee
+```
+
+---
+
+## Building from source
+
+1. Install Android Studio, or JDK 17+ and the Android SDK.
+2. Clone this repository and open its root folder.
+3. Debug build:
+   ```
+   ./gradlew assembleDebug
+   ```
+4. Release build (optional): copy `keystore.properties.example` to `keystore.properties`, fill in your own keystore, then run `./gradlew assembleRelease`.
+
+Builds you make yourself show a one-time "Unofficial build" notice, because they aren't signed with the official Getter key. Everything still works.
+
+To prepare release files (per-CPU and universal APKs, `version.json`, checksums and notes) run `./gradlew prepareGitHubRelease`.
+
+---
+
+## Report a bug
+
+Found a bug, stall or layout glitch? [Open an issue](https://github.com/Boostryx/getter/issues/new) and include:
+
+1. Your phone model and Android version
+2. Your Getter version (shown in **Settings > About & App Updates**)
+3. Steps to reproduce, plus screenshots if you can
+
+Feature ideas are welcome too.
+
+---
+
+## Supporters
+
+Getter is built and maintained by one developer in their spare time. It is free, and every feature is available to everyone. If it helps you, you can [support it on Gumroad](https://boostryx.gumroad.com/l/getter). Donations are optional and unlock nothing.
+
+Thank you to everyone who chose to be listed:
+
+<!-- SUPPORTERS:START -->
+_No names yet. You could be the first!_
+<!-- SUPPORTERS:END -->
+
+---
+
+## Credits
+
+| Project | Used for | License |
+| --- | --- | --- |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [youtubedl-android](https://github.com/yausername/youtubedl-android) | Video extraction | Unlicense / GPL-3.0 |
+| [FFmpeg](https://ffmpeg.org/) | Merging audio and video, MP3 conversion | LGPL-2.1+ / GPL |
+| [libtorrent4j](https://github.com/aldenml/libtorrent4j) | Torrent engine | MIT |
+| Jetpack Compose, Room, WebKit and Kotlin Coroutines | UI, storage, browser and concurrency | Apache-2.0 |
+
+## License
+
+Getter is free software under the [GNU General Public License v3.0](LICENSE). You can use, study, change and share it. Any version you distribute must also be open source under GPL-3.0, keep the original copyright notices, and credit this project.

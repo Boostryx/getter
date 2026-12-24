@@ -1,0 +1,29 @@
+# Secrets and signing keys: never commit
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.dev.vars
+local.properties
+
+# Build output
+.gradle/
+.kotlin/
+build/
+captures/
+app/release/
+*.apk
+*.aab
+*.hprof
+
+# Supporters worker
+.wrangler/
+node_modules/
+
+# IDE, OS and local tool files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

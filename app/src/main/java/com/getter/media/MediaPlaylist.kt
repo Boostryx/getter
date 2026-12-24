@@ -1,0 +1,192 @@
+package com.getter.media
+
+import org.json.JSONObject
+import java.net.URI
+import java.util.Locale
+
+/** One video (or a nested list, such as a channel's Videos tab) in a playlist read by the video tools. */
+data class MediaPlaylistEntry(
+    val url: String,
+    val title: String,
+    // 1-based position in the playlist, used to number files.
+    val index: Int,
+    val durationSec: Double,
+    val thumbnailUrl: String?,
+    // A list inside the list: it is opened, not downloaded.
+    val isPlaylist: Boolean,
+    // Private or deleted videos are listed but can't be picked.
+    val available: Boolean
+)
+
+data class MediaPlaylist(
+    val title: String,
+    val pageUrl: String,
+    val uploader: String?,
+    val entries: List<MediaPlaylistEntry>,
+    // The site has more entries than Getter has listed so far.
+    val truncated: Boolean,
+    // How many entries the site says the playlist has (0 when it doesn't say).
+    val totalCount: Int = 0,
+    // Position to list from to get the next page, or null when everything is listed.
+    val nextStart: Int? = null
+) {
+    val videos: List<MediaPlaylistEntry> get() = entries.filter { !it.isPlaylist }
+    val downloadable: List<MediaPlaylistEntry> get() = entries.filter { !it.isPlaylist && it.available }
+}
+
+/** What the person chose for a whole playlist. [maxHeight] 0 means the best quality offered. */
+data class MediaPlaylistOptions(
+    val maxHeight: Int,
+    val audioOnly: Boolean,
+    // mp4 / mkv for video, m4a / mp3 for audio.
+    val container: String,
+    val useFolder: Boolean,
+    val numberFiles: Boolean
+)
+
+object MediaPlaylists {
+    const val MAX_ENTRIES = 500
+
+    private val refTypes = setOf("url", "url_transparent", "playlist")
+    private val unavailableTitle = Regex("""^\[(private|deleted|unavailable)( video)?]$""", RegexOption.IGNORE_CASE)
+
+    /** The link names a playlist next to a single video (for example `watch?v=…&list=…`). */
+    fun hasPlaylistHint(url: String): Boolean {
+        val query = runCatching { URI(url).rawQuery }.getOrNull() ?: return false
+        return query.split('&').any { part ->
+            val key = part.substringBefore('=')
+            val value = part.substringAfter('=', "")
+            key == "list" && value.isNotBlank()
+        }
+    }
+
+    private fun isPlaylistJson(json: JSONObject): Boolean =
+        json.optJSONArray("entries") != null && json.optString("_type") in setOf("playlist", "multi_video")
+
+    private fun isRef(entry: JSONObject): Boolean = entry.optString("_type") in refTypes
+
+    /** yt-dlp listed entries without reading them (flat listing), so they must be offered as a playlist. */
+    fun hasUnresolvedEntries(json: JSONObject): Boolean {
+        if (!isPlaylistJson(json)) return false
+        val entries = json.optJSONArray("entries") ?: return false
+        return (0 until entries.length()).any { i -> entries.optJSONObject(i)?.let(::isRef) == true }
+    }
+
+    /** Reads one page of a listing; [start] is the 1-based position of its first entry. */
+    fun parse(json: JSONObject, inputUrl: String, start: Int = 1): MediaPlaylist? {
+        if (!isPlaylistJson(json)) return null
+        val raw = json.optJSONArray("entries") ?: return null
+        // Flat listings don't number their entries; yt-dlp reports which positions it returned.
+        val positions = json.optJSONArray("requested_entries")
+        val entries = ArrayList<MediaPlaylistEntry>()
+        val seen = HashSet<String>()
+        for (i in 0 until raw.length()) {
+            val e = raw.optJSONObject(i) ?: continue
+            val url = entryUrl(e) ?: continue
+            if (!seen.add(url)) continue
+            val title = text(e, "title")
+            val ieKey = e.optString("ie_key").lowercase(Locale.ROOT)
+            val isList = e.optString("_type") == "playlist" ||
+                ieKey.endsWith("tab") || ieKey.endsWith("playlist") || ieKey.endsWith("album") || ieKey.endsWith("channel")
+            val availability = e.optString("availability").lowercase(Locale.ROOT)
+            val available = availability != "private" && (title == null || !unavailableTitle.matches(title.trim()))
+            val index = e.optInt("playlist_index", 0).takeIf { it > 0 }
+                ?: positions?.optInt(i, 0)?.takeIf { it > 0 }
+                ?: (start + i)
+            entries += MediaPlaylistEntry(
+                url = url,
+                title = title ?: "",
+                index = index,
+                durationSec = e.optDouble("duration", 0.0).takeIf { it.isFinite() && it > 0 } ?: 0.0,
+                thumbnailUrl = thumbnail(e),
+                isPlaylist = isList,
+                available = available
+            )
+        }
+        if (entries.isEmpty()) return null
+        val reported = json.optInt("playlist_count", 0)
+        val listedUpTo = start - 1 + raw.length()
+        val more = raw.length() >= MAX_ENTRIES || reported > listedUpTo
+        return MediaPlaylist(
+            title = text(json, "title") ?: text(json, "playlist_title") ?: "",
+            pageUrl = json.optString("webpage_url").takeIf { it.startsWith("http") } ?: inputUrl,
+            uploader = text(json, "uploader") ?: text(json, "channel"),
+            entries = entries,
+            truncated = more,
+            totalCount = reported,
+            nextStart = if (more) listedUpTo + 1 else null
+        )
+    }
+
+    /** Adds the next page of a listing to what is already listed. */
+    fun append(listed: MediaPlaylist, page: MediaPlaylist): MediaPlaylist {
+        val known = listed.entries.mapTo(HashSet()) { it.url }
+        val added = page.entries.filter { it.url !in known }
+        return listed.copy(
+            entries = listed.entries + added,
+            truncated = page.truncated,
+            totalCount = maxOf(listed.totalCount, page.totalCount),
+            // A page that added nothing new would ask for itself again; stop there.
+            nextStart = if (added.isEmpty()) null else page.nextStart
+        )
+    }
+
+    private fun text(o: JSONObject, key: String): String? =
+        o.optString(key).takeIf { o.has(key) && !o.isNull(key) && it.isNotBlank() && it != "null" }
+
+    private fun entryUrl(e: JSONObject): String? {
+        listOf("webpage_url", "url", "original_url").forEach { key ->
+            text(e, key)?.takeIf { it.startsWith("http://") || it.startsWith("https://") }?.let { return it }
+        }
+        val id = text(e, "id") ?: return null
+        return when (e.optString("ie_key")) {
+            "Youtube" -> "https://www.youtube.com/watch?v=$id"
+            else -> null
+        }
+    }
+
+    private fun thumbnail(e: JSONObject): String? {
+        text(e, "thumbnail")?.takeIf { it.startsWith("http") }?.let { return it }
+        val list = e.optJSONArray("thumbnails") ?: return null
+        for (i in list.length() - 1 downTo 0) {
+            list.optJSONObject(i)?.let { text(it, "url") }?.takeIf { it.startsWith("http") }?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * yt-dlp format rule for one playlist video. MP4 prefers H.264 + AAC so the file plays everywhere;
+     * MKV takes whatever is best. The downloader adds its own looser fallback after this rule.
+     */
+    fun selectorFor(maxHeight: Int, audioOnly: Boolean, container: String): String {
+        if (audioOnly) return if (container == "mp3") "ba/b" else "ba[ext=m4a]/ba/b"
+        val h = if (maxHeight > 0) "[height<=$maxHeight]" else ""
+        return if (container == "mkv") {
+            "bv*$h+ba/b$h"
+        } else {
+            "bv*$h[vcodec^=avc1]+ba[ext=m4a]/b$h[ext=mp4]/bv*$h+ba/b$h"
+        }
+    }
+
+    /** File title for an entry: numbered in playlist order when asked ("03 - Title"). */
+    fun fileTitle(entry: MediaPlaylistEntry, numbered: Boolean, highestIndex: Int): String {
+        val name = entry.title.ifBlank { "Video ${entry.index}" }
+        if (!numbered) return name
+        val width = maxOf(2, highestIndex.toString().length)
+        return entry.index.toString().padStart(width, '0') + " - " + name
+    }
+
+    /** A folder name made from the playlist title, safe on Android storage. */
+    fun folderName(playlist: MediaPlaylist): String {
+        val cleaned = playlist.title
+            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
+            .replace(Regex("[\\\\/:*?\"<>|]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '.', '-')
+            .take(80)
+            .trimEnd(' ', '.', '-')
+        return cleaned.ifBlank { "Playlist" }
+    }
+
+    fun totalDurationSec(entries: List<MediaPlaylistEntry>): Double = entries.sumOf { it.durationSec }
+}

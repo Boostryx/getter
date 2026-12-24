@@ -1,0 +1,434 @@
+package com.getter.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.getter.core.tr
+import com.getter.media.AudioOutputFormat
+import com.getter.media.MediaPlaylist
+import com.getter.media.MediaPlaylistEntry
+import com.getter.media.MediaPlaylistOptions
+import com.getter.media.MediaPlaylists
+import com.getter.media.MediaPreferences
+import java.util.Locale
+
+// Adding this many downloads at once asks first.
+private const val CONFIRM_ABOVE = 50
+
+/** What was picked in one playlist; kept while the sheet is open, so opening a video and coming back keeps it. */
+@Stable
+class PlaylistPicks(selected: Set<String>, maxHeight: Int, videoContainer: String, audioMp3: Boolean) {
+    var selected by mutableStateOf(selected)
+    var maxHeight by mutableIntStateOf(maxHeight)
+    var audioOnly by mutableStateOf(false)
+    var videoContainer by mutableStateOf(videoContainer)
+    var audioMp3 by mutableStateOf(audioMp3)
+    var useFolder by mutableStateOf(true)
+    var numberFiles by mutableStateOf(true)
+}
+
+private fun playlistDuration(sec: Double): String {
+    if (sec <= 0) return ""
+    val s = sec.toLong()
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val r = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(Locale.ROOT, h, m, r) else "%d:%02d".format(Locale.ROOT, m, r)
+}
+
+/** Offer shown above a single video when the link also names a playlist. */
+@Composable
+fun PlaylistOfferCard(
+    knownCount: Int?,
+    loading: Boolean,
+    onShow: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+        ) {
+            Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                if (knownCount != null) tr("Playlist · {0} videos", knownCount) else tr("This video is part of a playlist"),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+                maxLines = 2
+            )
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
+            } else {
+                TextButton(onClick = onShow) { Text(tr("Show playlist"), maxLines = 1, softWrap = false) }
+            }
+        }
+    }
+}
+
+/**
+ * Lists a playlist with a checkbox per video and one quality / format choice for all of them.
+ * Nested lists (a channel's tabs) open in place; the tune button picks quality for one video.
+ */
+@Composable
+fun PlaylistPanel(
+    playlist: MediaPlaylist,
+    canGoBack: Boolean,
+    openingUrl: String?,
+    // Picks per playlist link, owned by the sheet.
+    picksStore: MutableMap<String, PlaylistPicks>,
+    loadingMore: Boolean,
+    // Adding the picked videos to the queue is under way.
+    adding: Boolean,
+    onLoadMore: () -> Unit,
+    onBack: () -> Unit,
+    onOpenList: (MediaPlaylistEntry) -> Unit,
+    onOpenVideo: (MediaPlaylistEntry) -> Unit,
+    onDownload: (List<MediaPlaylistEntry>, MediaPlaylistOptions) -> Unit
+) {
+    val prefContainer by MediaPreferences.container.collectAsStateWithLifecycle()
+    val prefAudio by MediaPreferences.audioFormat.collectAsStateWithLifecycle()
+    val prefQuality by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
+    val heights = listOf(0, 1080, 720, 480, 360)
+
+    val picks = remember(playlist) {
+        picksStore.getOrPut(playlist.pageUrl) {
+            PlaylistPicks(
+                selected = playlist.downloadable.map { it.url }.toSet(),
+                maxHeight = prefQuality.maxHeight.takeIf { it in heights } ?: 0,
+                videoContainer = prefContainer,
+                audioMp3 = prefAudio == AudioOutputFormat.MP3
+            )
+        }
+    }
+    var selected by picks::selected
+    var maxHeight by picks::maxHeight
+    var audioOnly by picks::audioOnly
+    var videoContainer by picks::videoContainer
+    var audioMp3 by picks::audioMp3
+    var useFolder by picks::useFolder
+    var numberFiles by picks::numberFiles
+    var confirmCount by remember(playlist) { mutableStateOf<Int?>(null) }
+
+    val videos = playlist.videos
+    val pickable = playlist.downloadable
+    val pickedEntries = pickable.filter { it.url in selected }
+
+    fun options() = MediaPlaylistOptions(
+        maxHeight = if (audioOnly) 0 else maxHeight,
+        audioOnly = audioOnly,
+        container = if (audioOnly) (if (audioMp3) "mp3" else "m4a") else videoContainer,
+        useFolder = useFolder,
+        numberFiles = numberFiles
+    )
+
+    // The options and button sit below the list; on short screens the panel scrolls so they stay reachable.
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (canGoBack) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back"))
+                }
+            } else {
+                Icon(
+                    Icons.AutoMirrored.Filled.PlaylistPlay,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 10.dp)
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    playlist.title.ifBlank { tr("Playlist") },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val total = playlistDuration(MediaPlaylists.totalDurationSec(videos))
+                val countText = when {
+                    !playlist.truncated -> tr("{0} videos", videos.size)
+                    playlist.totalCount > videos.size -> tr("{0} of {1} videos", videos.size, playlist.totalCount)
+                    else -> tr("First {0} videos", videos.size)
+                }
+                Text(
+                    listOfNotNull(countText, total.ifBlank { null }, playlist.uploader).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (pickable.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tr("{0} of {1} selected", pickedEntries.size, pickable.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    selected = if (pickedEntries.size == pickable.size) emptySet() else pickable.map { it.url }.toSet()
+                }) {
+                    Text(if (pickedEntries.size == pickable.size) tr("Select none") else tr("Select all"), maxLines = 1)
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 260.dp)
+        ) {
+            items(playlist.entries, key = { it.url }) { entry ->
+                if (entry.isPlaylist) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = openingUrl == null) { onOpenList(entry) }
+                            .padding(vertical = 10.dp, horizontal = 4.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            entry.title.ifBlank { tr("Playlist") },
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (openingUrl == entry.url) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = tr("Open"))
+                        }
+                    }
+                } else {
+                    val checked = entry.url in selected
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = entry.available) {
+                                selected = if (checked) selected - entry.url else selected + entry.url
+                            }
+                    ) {
+                        Checkbox(
+                            checked = checked && entry.available,
+                            enabled = entry.available,
+                            onCheckedChange = { on -> selected = if (on) selected + entry.url else selected - entry.url }
+                        )
+                        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                            Text(
+                                "${entry.index}. " + entry.title.ifBlank { tr("Video {0}", entry.index) },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (entry.available) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val detail = if (!entry.available) tr("Unavailable") else playlistDuration(entry.durationSec)
+                            if (detail.isNotBlank()) {
+                                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (entry.available) {
+                            IconButton(onClick = { onOpenVideo(entry) }) {
+                                Icon(Icons.Default.Tune, contentDescription = tr("Choose quality for this video"), modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (playlist.nextStart != null) {
+                item(key = "load-more") {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp)
+                    ) {
+                        if (loadingMore) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(tr("Loading more videos…"), style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            val left = playlist.totalCount - videos.size
+                            TextButton(onClick = onLoadMore) {
+                                Text(
+                                    if (left > 0) tr("Load more ({0} left)", left) else tr("Load more"),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pickable.isEmpty()) {
+            if (videos.isNotEmpty()) {
+                Text(
+                    tr("None of these videos can be downloaded"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+        } else {
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                heights.forEach { h ->
+                    FilterChip(
+                        selected = !audioOnly && maxHeight == h,
+                        onClick = { audioOnly = false; maxHeight = h },
+                        label = { Text(if (h == 0) tr("Best") else "${h}p", maxLines = 1) }
+                    )
+                }
+                FilterChip(
+                    selected = audioOnly,
+                    onClick = { audioOnly = true },
+                    label = { Text(tr("Audio only"), maxLines = 1) }
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (audioOnly) tr("Save as") else tr("Format"),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.width(72.dp)
+                )
+                if (audioOnly) {
+                    val choices = listOf(false to tr("Original"), true to "MP3")
+                    SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                        choices.forEachIndexed { i, (mp3, label) ->
+                            SegmentedButton(
+                                selected = audioMp3 == mp3,
+                                onClick = { audioMp3 = mp3 },
+                                shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                                label = { AutoFitText(label) }
+                            )
+                        }
+                    }
+                } else {
+                    val choices = listOf("mp4" to "MP4", "mkv" to "MKV")
+                    SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                        choices.forEachIndexed { i, (c, label) ->
+                            SegmentedButton(
+                                selected = videoContainer == c,
+                                onClick = { videoContainer = c },
+                                shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                                label = { Text(label, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            }
+            CheckRow(tr("Save in a folder named after the playlist"), useFolder) { useFolder = it }
+            CheckRow(tr("Number files in playlist order"), numberFiles) { numberFiles = it }
+            Spacer(Modifier.height(6.dp))
+            Button(
+                enabled = pickedEntries.isNotEmpty() && !adding,
+                onClick = {
+                    if (pickedEntries.size > CONFIRM_ABOVE) confirmCount = pickedEntries.size
+                    else onDownload(pickedEntries, options())
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                if (adding) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (adding) tr("Adding downloads…") else if (pickedEntries.size == 1) tr("Download 1 video") else tr("Download {0} videos", pickedEntries.size),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    confirmCount?.let { n ->
+        AlertDialog(
+            onDismissRequest = { confirmCount = null },
+            title = { Text(tr("Add {0} downloads?", n)) },
+            text = { Text(tr("They wait in the download queue and run a few at a time.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCount = null
+                    onDownload(pickedEntries, options())
+                }) { Text(tr("Add")) }
+            },
+            dismissButton = { TextButton(onClick = { confirmCount = null }) { Text(tr("Cancel")) } }
+        )
+    }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onChange(!checked) }
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
