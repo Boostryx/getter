@@ -141,8 +141,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -288,6 +286,13 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.getter.core.tr
 import com.getter.core.trDynamic
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.lifecycle.lifecycleScope
+import com.getter.core.AppIcon
+import com.getter.ui.components.AppIconPicker
+import com.getter.ui.components.AppNavigationRail
 
 enum class AppDestination(
     private val labelSource: String,
@@ -308,7 +313,7 @@ enum class AppDestination(
  * and smaller glyphs are centred inside it. Without this the Torrents pill came out smaller than the rest.
  */
 @Composable
-private fun NavDestinationIcon(destination: AppDestination, selected: Boolean) {
+internal fun NavDestinationIcon(destination: AppDestination, selected: Boolean, tint: Color = LocalContentColor.current) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(NAV_ICON_SLOT)
@@ -316,6 +321,7 @@ private fun NavDestinationIcon(destination: AppDestination, selected: Boolean) {
         Icon(
             imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
             contentDescription = destination.label,
+            tint = tint,
             modifier = Modifier.size(destination.iconSize)
         )
     }
@@ -359,7 +365,7 @@ private data class DuplicateConfirmationState(
 
 data class NotificationCancelRequest(val taskIds: List<String>)
 
-class MainActivity : ComponentActivity() {
+class AppActivity : ComponentActivity() {
     private val _pendingSharedPreFlight = MutableStateFlow<PreFlightRequest?>(null)
     private val _pendingTorrentRequest = MutableStateFlow<IncomingTorrentRequest?>(null)
     private val _pendingCancelRequest = MutableStateFlow<NotificationCancelRequest?>(null)
@@ -435,6 +441,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            lifecycleScope.launch(Dispatchers.IO) { AppIcon.sync(applicationContext) }
         }
     }
 
@@ -944,60 +957,40 @@ fun GetterAppShell(
 
     Row(modifier = Modifier.fillMaxSize()) {
         if (useNavigationRail && !hideAppNavigation) {
-            NavigationRail(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            AppNavigationRail(
+                selected = currentDestination,
+                onSelect = { destination ->
+                    if (currentDestination != destination) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentDestination = destination
+                    }
+                },
                 // In landscape the camera cutout can sit on the rail's side: the rail covers it, so the
                 // screens beside it don't need an empty strip of their own.
                 windowInsets = NavigationRailDefaults.windowInsets.union(railCutoutInsets),
-                header = {
-                    AnimatedVisibility(
-                        visible = currentDestination == AppDestination.DOWNLOADS ||
-                            currentDestination == AppDestination.TORRENTS
-                    ) {
-                        val isTorrentsTab = currentDestination == AppDestination.TORRENTS
-                        FloatingActionButton(
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (isTorrentsTab) {
-                                    showAddTorrentSourceDialog = true
-                                } else {
-                                    showAddDownloadDialog = true
-                                }
-                            },
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .size(44.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download"),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
+                showAction = currentDestination == AppDestination.DOWNLOADS || currentDestination == AppDestination.TORRENTS
             ) {
-                Spacer(modifier = Modifier.weight(1f))
-                AppDestination.entries.forEach { destination ->
-                    val selected = currentDestination == destination
-                    NavigationRailItem(
-                        selected = selected,
-                        onClick = {
-                            if (currentDestination != destination) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                currentDestination = destination
-                            }
-                        },
-                        alwaysShowLabel = false,
-                        label = null,
-                        icon = {
-                            NavDestinationIcon(destination = destination, selected = selected)
+                val isTorrentsTab = currentDestination == AppDestination.TORRENTS
+                FloatingActionButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (isTorrentsTab) {
+                            showAddTorrentSourceDialog = true
+                        } else {
+                            showAddDownloadDialog = true
                         }
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download"),
+                        modifier = Modifier.size(24.dp)
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
             }
         }
 
@@ -1039,6 +1032,10 @@ fun GetterAppShell(
                                 },
                                 alwaysShowLabel = false,
                                 label = null,
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                ),
                                 icon = {
                                     NavDestinationIcon(destination = destination, selected = selected)
                                 }
@@ -3801,8 +3798,8 @@ private fun SettingsScreen(
     ) {
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
                 .widthIn(max = 760.dp)
+                .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(top = 14.dp, bottom = 40.dp)
@@ -4117,6 +4114,17 @@ private fun SettingsScreen(
                             }
                         }
                     }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+
+                    AppIconPicker(
+                        themeStyle = themeStyle,
+                        customPrimaryHex = customThemePrimaryHex,
+                        customIsDark = customThemeIsDark
+                    )
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),

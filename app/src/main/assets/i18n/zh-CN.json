@@ -1449,5 +1449,9 @@
  "Stops Android from pausing downloads": "防止 Android 暂停下载",
  "Starts scheduled downloads on time": "按时开始计划的下载",
  "Keeps downloads going with Data Saver on": "开启流量节省程序时下载仍可继续",
- "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "下载文件夹不可写。种子将保存到应用存储空间，完成后会复制到 Downloads。"
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "下载文件夹不可写。种子将保存到应用存储空间，完成后会复制到 Downloads。",
+ "App Icon": "应用图标",
+ "Getter logo": "Getter 标志",
+ "Match theme": "跟随主题",
+ "Your home screen updates when you leave Getter": "离开 Getter 后主屏幕会更新"
 }

@@ -1448,5 +1448,9 @@
  "Stops Android from pausing downloads": "Android को डाउनलोड रोकने से बचाता है",
  "Starts scheduled downloads on time": "शेड्यूल किए गए डाउनलोड समय पर शुरू करता है",
  "Keeps downloads going with Data Saver on": "डेटा सेवर चालू होने पर भी डाउनलोड चलते रहते हैं",
- "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "डाउनलोड फ़ोल्डर में लिखा नहीं जा सकता। टोरेंट ऐप स्टोरेज में सेव हो रहा है; पूरा होने पर इसे Downloads में कॉपी कर दिया जाएगा।"
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "डाउनलोड फ़ोल्डर में लिखा नहीं जा सकता। टोरेंट ऐप स्टोरेज में सेव हो रहा है; पूरा होने पर इसे Downloads में कॉपी कर दिया जाएगा।",
+ "App Icon": "ऐप आइकन",
+ "Getter logo": "Getter लोगो",
+ "Match theme": "थीम जैसा",
+ "Your home screen updates when you leave Getter": "Getter से बाहर जाने पर होम स्क्रीन अपडेट होती है"
 }

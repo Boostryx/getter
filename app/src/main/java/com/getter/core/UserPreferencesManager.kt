@@ -112,6 +112,7 @@ object UserPreferencesManager {
     private const val KEY_CLIPBOARD_GRABBER_ENABLED = "pref_clipboard_grabber_v1"
     private const val KEY_LAST_IGNORED_CLIPBOARD_URL = "pref_last_ignored_clipboard_url_v1"
     private const val KEY_THEME_STYLE = "pref_theme_style_v2"
+    private const val KEY_APP_ICON_MATCHES_THEME = "pref_app_icon_matches_theme"
     private const val KEY_FONT_FAMILY = "pref_font_family_v2"
     private const val KEY_TRANSFER_CARD_SIZE = "pref_transfer_card_size_v1"
     private const val KEY_CUSTOM_THEME_PRIMARY_HEX = "pref_custom_theme_primary_hex_v1"
@@ -262,6 +263,9 @@ object UserPreferencesManager {
 
     private val _transferCardSize = MutableStateFlow(TransferCardSize.MEDIUM)
     val transferCardSize: StateFlow<TransferCardSize> = _transferCardSize.asStateFlow()
+
+    private val _appIconMatchesTheme = MutableStateFlow(false)
+    val appIconMatchesTheme: StateFlow<Boolean> = _appIconMatchesTheme.asStateFlow()
 
     private val _customThemePrimaryHex = MutableStateFlow("#AB47BC")
     val customThemePrimaryHex: StateFlow<String> = _customThemePrimaryHex.asStateFlow()
@@ -521,6 +525,7 @@ object UserPreferencesManager {
             _transferCardSize.value = TransferCardSize.fromName(
                 shared.getString(KEY_TRANSFER_CARD_SIZE, TransferCardSize.MEDIUM.name)
             )
+            _appIconMatchesTheme.value = shared.getBoolean(KEY_APP_ICON_MATCHES_THEME, false)
             _customThemePrimaryHex.value = shared.getString(KEY_CUSTOM_THEME_PRIMARY_HEX, "#AB47BC") ?: "#AB47BC"
             _customThemeIsDark.value = shared.getBoolean(KEY_CUSTOM_THEME_IS_DARK, true)
             _showFilePreviews.value = shared.getBoolean(KEY_SHOW_FILE_PREVIEWS, true)
@@ -672,6 +677,11 @@ object UserPreferencesManager {
     fun setThemeStyle(style: AppThemeStyle) {
         _themeStyle.value = style
         prefs?.edit()?.putString(KEY_THEME_STYLE, style.name)?.apply()
+    }
+
+    fun setAppIconMatchesTheme(matches: Boolean) {
+        _appIconMatchesTheme.value = matches
+        prefs?.edit()?.putBoolean(KEY_APP_ICON_MATCHES_THEME, matches)?.apply()
     }
 
     fun setCustomThemeConfig(hex: String, isDark: Boolean) {

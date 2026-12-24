@@ -540,7 +540,8 @@ fun DownloadTaskCard(
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         when (item.status) {
-                            DownloadStatus.COMPLETED -> {
+                            // Bigger cards have an Open button below, so the name gets this space instead.
+                            DownloadStatus.COMPLETED -> if (compact) {
                                 IconButton(
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1004,6 +1005,7 @@ fun DownloadTaskCard(
                         },
                         modifier = Modifier
                             .weight(1f, fill = false)
+                            .align(Alignment.CenterVertically)
                             .heightIn(min = 36.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
@@ -1029,6 +1031,7 @@ fun DownloadTaskCard(
                         },
                         modifier = Modifier
                             .weight(1f, fill = false)
+                            .align(Alignment.CenterVertically)
                             .heightIn(min = 36.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
@@ -1052,7 +1055,9 @@ fun DownloadTaskCard(
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onShareFile()
                         },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .size(36.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Share,
