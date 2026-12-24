@@ -2,7 +2,7 @@
 
 All notable changes to Getter are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.1] - 2026-12-24
 
 ### Fixed
 - Deleting a torrent together with its files could also delete other files in a folder with the same name. Only the torrent's own files are deleted now.
@@ -31,4 +31,5 @@ First public release.
 - 13 themes, a choice of fonts, and 10 languages.
 - In-app updates with SHA-256 verification.
 
+[1.0.1]: https://github.com/Boostryx/getter/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Boostryx/getter/releases/tag/v1.0.0
