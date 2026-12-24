@@ -2,6 +2,7 @@ package com.getter.browser
 
 import android.annotation.SuppressLint
 import android.util.Log
+import android.webkit.HttpAuthHandler
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
@@ -30,6 +31,7 @@ import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
@@ -60,6 +62,24 @@ object BrowserDnsProxy {
 
     @Volatile
     private var server: ServerSocket? = null
+
+    // Every app on the phone can reach 127.0.0.1, so the gateway only serves callers that know this
+    // process's key. The realm is random too: a website can't pose as the gateway to be sent the key.
+    private const val USER = "getter"
+    private val key = randomHex()
+    private val realm = "getter-${randomHex()}"
+    private val expectedAuthorization =
+        "Basic " + Base64.encodeToString("$USER:$key".toByteArray(Charsets.US_ASCII), Base64.NO_WRAP)
+
+    private fun randomHex(): String =
+        ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(Locale.ROOT, it) }
+
+    /** Answers the WebView's sign-in request when it comes from this gateway; false for any website's. */
+    fun answerAuthRequest(handler: HttpAuthHandler, host: String?, requestRealm: String?): Boolean {
+        if (requestRealm != realm || host?.substringBefore(':') != "127.0.0.1") return false
+        handler.proceed(USER, key)
+        return true
+    }
 
     private var overrideSet = false
 
@@ -116,7 +136,7 @@ object BrowserDnsProxy {
         val port = runCatching { ensureServer() }
             .onFailure { Log.w(TAG, "Couldn't start the local DNS gateway for downloads", it) }
             .getOrNull() ?: return null
-        return "http://127.0.0.1:$port"
+        return "http://$USER:$key@127.0.0.1:$port"
     }
 
     @Synchronized
@@ -161,6 +181,11 @@ object BrowserDnsProxy {
             val requestLine = lines.first().split(' ')
             if (requestLine.size < 3) return reply(client, "400 Bad Request")
             val method = requestLine[0].uppercase(Locale.ROOT)
+            val authorization = lines.firstOrNull { it.startsWith("Proxy-Authorization:", ignoreCase = true) }
+                ?.substringAfter(':')?.trim()
+            if (authorization != expectedAuthorization) {
+                return reply(client, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"$realm\"\r\n")
+            }
 
             if (method == "CONNECT") {
                 val (host, port) = splitHostPort(requestLine[1], 443) ?: return reply(client, "400 Bad Request")
@@ -342,10 +367,10 @@ object BrowserDnsProxy {
         return authority.substring(0, colon) to port
     }
 
-    private fun reply(client: Socket, status: String) {
+    private fun reply(client: Socket, status: String, headers: String = "") {
         runCatching {
             client.getOutputStream().apply {
-                write("HTTP/1.1 $status\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                write("HTTP/1.1 $status\r\n${headers}Content-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
                 flush()
             }
         }

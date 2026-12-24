@@ -2,6 +2,17 @@
 
 All notable changes to Getter are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Deleting a torrent together with its files could also delete other files in a folder with the same name. Only the torrent's own files are deleted now.
+- Videos and sounds in the browser no longer start by themselves. They play when you tap them.
+- Other apps on the phone can no longer use Getter's encrypted DNS and proxy connection.
+- One torrent message was always shown in English.
+
+### Added
+- The app icon can follow your phone's theme colours on Android 13 and newer.
+
 ## [1.0.0] - 2026-12-24
 
 First public release.

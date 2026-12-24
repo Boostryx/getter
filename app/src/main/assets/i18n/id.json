@@ -1412,5 +1412,6 @@
  "Shows progress and keeps downloads running": "Menampilkan progres dan menjaga unduhan tetap berjalan",
  "Stops Android from pausing downloads": "Mencegah Android menjeda unduhan",
  "Starts scheduled downloads on time": "Memulai unduhan terjadwal tepat waktu",
- "Keeps downloads going with Data Saver on": "Unduhan tetap berjalan saat Penghemat Data aktif"
+ "Keeps downloads going with Data Saver on": "Unduhan tetap berjalan saat Penghemat Data aktif",
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "Folder unduhan tidak bisa ditulisi. Torrent disimpan di penyimpanan aplikasi dan akan disalin ke Downloads setelah selesai."
 }

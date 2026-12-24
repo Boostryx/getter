@@ -76,6 +76,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.getter.browser.BrowserDnsProxy
 import com.getter.browser.ClosedTabSnapshot
 import com.getter.browser.ScrollCollapseTracker
 import com.getter.browser.SearchSuggestions
@@ -1644,7 +1645,8 @@ fun BrowserScreen(
                 loadsImagesAutomatically = true
                 blockNetworkImage = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                mediaPlaybackRequiresUserGesture = false
+                // Videos start on a tap, not on their own: autoplay uses up mobile data.
+                mediaPlaybackRequiresUserGesture = true
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 setSupportZoom(true)
@@ -2359,6 +2361,7 @@ fun BrowserScreen(
                     realm: String?
                 ) {
                     if (handler == null) return
+                    if (BrowserDnsProxy.answerAuthRequest(handler, host, realm)) return
                     val authHost = host.orEmpty()
                     if (httpAuthPrompt != null || tabManager.activeTab.value.id != tab.id) {
                         handler.cancel()

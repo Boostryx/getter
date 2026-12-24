@@ -1448,5 +1448,6 @@
  "Shows progress and keeps downloads running": "显示进度并保持下载运行",
  "Stops Android from pausing downloads": "防止 Android 暂停下载",
  "Starts scheduled downloads on time": "按时开始计划的下载",
- "Keeps downloads going with Data Saver on": "开启流量节省程序时下载仍可继续"
+ "Keeps downloads going with Data Saver on": "开启流量节省程序时下载仍可继续",
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "下载文件夹不可写。种子将保存到应用存储空间，完成后会复制到 Downloads。"
 }

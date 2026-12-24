@@ -23,6 +23,7 @@ import com.getter.core.FileSafetyScanner
 import com.getter.core.SystemFileIntegration
 import com.getter.core.TorrentEncryptionMode
 import com.getter.core.UserPreferencesManager
+import com.getter.core.tr
 import com.getter.data.AppDatabase
 import com.getter.data.TorrentDao
 import com.getter.data.TorrentTaskEntity
@@ -431,7 +432,7 @@ object TorrentEngineManager {
         Handler(Looper.getMainLooper()).post {
             Toast.makeText(
                 ctx,
-                "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.",
+                tr("Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished."),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -3251,7 +3252,7 @@ object TorrentEngineManager {
                         val safeParts = sanitizeRelativeSegments(relPath)
                         if (safeParts.isEmpty()) continue
                         val destFile = safeParts.fold(destBase) { acc, seg -> File(acc, seg) }
-                        if (!destFile.canonicalPath.startsWith(canonicalBase)) continue
+                        if (!destFile.canonicalFile.startsWith(File(canonicalBase))) continue
                         if (destFile.exists() && destFile.length() == src.length()) {
                             exportedCount++
                             continue
@@ -3324,7 +3325,8 @@ object TorrentEngineManager {
     }
 
     private fun sanitizePathSegment(raw: String): String {
-        return raw.replace(Regex("""[\\/:*?"<>|]"""), "_").trim().take(80)
+        // "." and ".." would point at another folder instead of naming one.
+        return raw.replace(Regex("""[\\/:*?"<>|]"""), "_").trim().take(80).takeUnless { it == "." || it == ".." }.orEmpty()
     }
 
     fun hasAnyActiveTorrents(): Boolean {
@@ -3413,15 +3415,10 @@ object TorrentEngineManager {
                 val safeParts = sanitizeRelativeSegments(relPath)
                 if (safeParts.isEmpty()) continue
                 val destFile = safeParts.fold(destBase) { acc, seg -> File(acc, seg) }
-                if (!destFile.canonicalPath.startsWith(canonicalBase)) continue
+                if (!destFile.canonicalFile.startsWith(File(canonicalBase))) continue
                 if (destFile.isFile && destFile.length() == size) {
                     destFile.delete()
-                    var dir = destFile.parentFile
-                    while (dir != null && dir.canonicalPath != canonicalBase && dir.listFiles().isNullOrEmpty()) {
-                        val parent = dir.parentFile
-                        dir.delete()
-                        dir = parent
-                    }
+                    destFile.canonicalFile.parentFile?.let { TorrentFileCleaner.removeEmptyFolders(it, File(canonicalBase)) }
                 }
             }
         }
@@ -3435,69 +3432,14 @@ object TorrentEngineManager {
         if (partFileHash.isNotEmpty() && partFileHash.all { it in '0'..'9' || it in 'a'..'f' }) {
             runCatching { File(saveRoot, ".$partFileHash.parts").delete() }
         }
-        val otherTopSegmentsSamePath = latestDbEntities
-            .asSequence()
-            .filter { it.infoHash != entity.infoHash && it.savePath == entity.savePath }
-            .map { sanitizePathSegment(it.name) }
-            .filter { it.isNotBlank() }
-            .toSet()
-
-        val metaFile = entity.torrentFilePath?.let { File(it) }?.takeIf { it.exists() && it.length() in 1L..MAX_TORRENT_FILE_BYTES }
-        if (metaFile != null) {
-            runCatching {
-                val ti = TorrentInfo(metaFile)
-                val fs = ti.files()
-                val rootNames = mutableSetOf<String>()
-                for (i in 0 until fs.numFiles()) {
-                    val rel = fs.filePath(i)
-                    val target = File(entity.savePath, rel)
-                    val targetCanonical = runCatching { target.canonicalPath }.getOrNull() ?: continue
-                    if (!targetCanonical.startsWith(saveRoot.path)) continue
-                    if (target.exists()) target.delete()
-                    val cleanRel = rel.replace('\\', '/').trimStart('/')
-                    val topSegment = cleanRel.substringBefore('/')
-                    if (topSegment.isNotBlank() && cleanRel.contains('/') &&
-                        topSegment != "." && topSegment != ".."
-                    ) {
-                        rootNames.add(topSegment)
-                    }
-                }
-                for (dirName in rootNames) {
-                    if (dirName in otherTopSegmentsSamePath) continue
-                    val dir = File(entity.savePath, dirName)
-                    val dirCanonical = runCatching { dir.canonicalPath }.getOrNull() ?: continue
-                    if (dirCanonical.startsWith(saveRoot.path) && dir.exists() && dir.isDirectory) {
-                        if (dir.listFiles().isNullOrEmpty()) {
-                            dir.delete()
-                        } else {
-                            val otherUses = latestDbEntities.any { other ->
-                                other.infoHash != entity.infoHash &&
-                                    other.savePath == entity.savePath &&
-                                    other.name.equals(dirName, ignoreCase = true)
-                            }
-                            if (!otherUses) {
-                                dir.deleteRecursively()
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            val guessTarget = File(entity.savePath, entity.name)
-            val guessCanonical = runCatching { guessTarget.canonicalPath }.getOrNull() ?: return
-            if (guessCanonical.startsWith(saveRoot.path) && guessTarget.exists()) {
-                val otherUses = latestDbEntities.any { other ->
-                    other.infoHash != entity.infoHash &&
-                        other.savePath == entity.savePath &&
-                        other.name.equals(entity.name, ignoreCase = true)
-                }
-                if (!otherUses) {
-                    runCatching {
-                        if (guessTarget.isDirectory) guessTarget.deleteRecursively() else guessTarget.delete()
-                    }
-                }
-            }
-        }
+        // Without the file list nothing was downloaded, or it can't be known which files are the torrent's.
+        val metaFile = entity.torrentFilePath?.let { File(it) }
+            ?.takeIf { it.exists() && it.length() in 1L..MAX_TORRENT_FILE_BYTES } ?: return
+        val paths = runCatching {
+            val fs = TorrentInfo(metaFile).files()
+            (0 until fs.numFiles()).map { fs.filePath(it) }
+        }.getOrNull() ?: return
+        TorrentFileCleaner.deleteFiles(saveRoot, paths)
     }
 
     private suspend fun reattachEntityToSession(
