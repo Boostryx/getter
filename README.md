@@ -130,13 +130,13 @@ To prepare release files (per-CPU and universal APKs, `version.json`, checksums 
 
 ## Report a bug
 
-Found a bug, stall or layout glitch? [Open an issue](https://github.com/Boostryx/getter/issues/new) and include:
+Found a bug, stall or layout glitch? [Open an issue](https://github.com/Boostryx/getter/issues/new/choose) and include:
 
 1. Your phone model and Android version
 2. Your Getter version (shown in **Settings > About & App Updates**)
 3. Steps to reproduce, plus screenshots if you can
 
-Feature ideas are welcome too.
+Feature ideas are welcome too. For security problems, see the [security policy](SECURITY.md). To help with the code, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
