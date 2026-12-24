@@ -1,26 +1,26 @@
 {
-  "versionCode": 9,
-  "versionName": "1.0.0",
-  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0.apk",
-  "apkSha256": "9E3824373A9103C2F1BC2A89EB808BE9D574DA3C1885D51EDB965345156DDE69",
+  "versionCode": 10,
+  "versionName": "1.0.1",
+  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1.apk",
+  "apkSha256": "5A34E55D1DA9342CD04E09F4B97667FAE2D12E7C79ADF1483B664AC3AB69CEEE",
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0-arm64-v8a.apk",
-      "sha256": "46F252E7F0C52B14C2AC07378E188F545FE43695DE1572EBDAD294362ED750F5",
-      "size": 64584449
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1-arm64-v8a.apk",
+      "sha256": "EE81028798371DD406424A1C0C45E852F644076F0D3172A916285F6D2DCADBE6",
+      "size": 64635580
     },
     "armeabi-v7a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0-armeabi-v7a.apk",
-      "sha256": "9F799CF28884E9472505BA7130316AC80DB6822CCA95D3578522EB4A72F7819F",
-      "size": 57144151
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1-armeabi-v7a.apk",
+      "sha256": "05002C5A973C1A71355E83BC4A47AE131A2A361A923265A46179DDEA31AD09DD",
+      "size": 57195286
     },
     "x86_64": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0-x86_64.apk",
-      "sha256": "A9B525EDF40F4D9F9A6571B97EF9127A649552345FBA0C215F157F28A551B002",
-      "size": 67391449
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1-x86_64.apk",
+      "sha256": "5FCB86062BD50354C266C5C5D51857F4E7CCCD361665B0128762D6222450352C",
+      "size": 67442588
     }
   },
-  "changelog": "- Download manager with up to 32 connections per file, pause and resume, queue, scheduler and speed limits.\n- BitTorrent client with magnet links, and playback in VLC while a file is still downloading.\n- Built-in browser that blocks ads, popups and click traps, with Incognito tabs, bookmarks and a video finder.\n- Video and playlist downloads powered by yt-dlp and FFmpeg.\n- Encrypted DNS, HTTP and SOCKS5 proxy support, and a safety scan for downloaded files.\n- 13 themes, a choice of fonts, and 10 languages.\n- In-app updates with SHA-256 verification.",
+  "changelog": "Fixed\n- Deleting a torrent together with its files could also delete other files in a folder with the same name. Only the torrent's own files are deleted now.\n- Downloads that dropped to 0 speed until you paused and resumed them now reconnect by themselves.\n- With several downloads running, one that stalled could hold the others at 16 KB/s.\n- Videos and sounds in the browser no longer start by themselves. They play when you tap them.\n- Other apps on the phone can no longer use Getter's encrypted DNS and proxy connection.\n- One torrent message was always shown in English.\n\nAdded\n- App icon choice in Settings > Appearance: Getter's logo, or an icon that matches your theme.\n\nChanged\n- New side bar on tablets and in landscape: tabs with more room, and a tall highlight that glides between them.\n- Settings keep a comfortable width on wide screens.\n- File names have more room on completed downloads.",
   "mandatory": false,
-  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.0"
+  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.1"
 }
