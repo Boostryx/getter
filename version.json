@@ -1,0 +1,26 @@
+{
+  "versionCode": 9,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0.apk",
+  "apkSha256": "9E3824373A9103C2F1BC2A89EB808BE9D574DA3C1885D51EDB965345156DDE69",
+  "apks": {
+    "arm64-v8a": {
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0-arm64-v8a.apk",
+      "sha256": "46F252E7F0C52B14C2AC07378E188F545FE43695DE1572EBDAD294362ED750F5",
+      "size": 64584449
+    },
+    "armeabi-v7a": {
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0-armeabi-v7a.apk",
+      "sha256": "9F799CF28884E9472505BA7130316AC80DB6822CCA95D3578522EB4A72F7819F",
+      "size": 57144151
+    },
+    "x86_64": {
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.0/Getter-v1.0.0-x86_64.apk",
+      "sha256": "A9B525EDF40F4D9F9A6571B97EF9127A649552345FBA0C215F157F28A551B002",
+      "size": 67391449
+    }
+  },
+  "changelog": "- Download manager with up to 32 connections per file, pause and resume, queue, scheduler and speed limits.\n- BitTorrent client with magnet links, and playback in VLC while a file is still downloading.\n- Built-in browser that blocks ads, popups and click traps, with Incognito tabs, bookmarks and a video finder.\n- Video and playlist downloads powered by yt-dlp and FFmpeg.\n- Encrypted DNS, HTTP and SOCKS5 proxy support, and a safety scan for downloaded files.\n- 13 themes, a choice of fonts, and 10 languages.\n- In-app updates with SHA-256 verification.",
+  "mandatory": false,
+  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.0"
+}
