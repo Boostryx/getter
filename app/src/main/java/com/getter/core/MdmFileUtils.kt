@@ -199,7 +199,29 @@ object MdmFileUtils {
     }
 
     fun isDirectDownloadableUrl(url: String): Boolean {
-        return extractMatchedMdmExtension(url) != null
+        return !isFilePageUrl(url) && extractMatchedMdmExtension(url) != null
+    }
+
+    private val WIKI_FILE_PAGE = Regex("""^/wiki/[^/:.]+(:|%3a).+""", RegexOption.IGNORE_CASE)
+    private val REPO_FILE_PAGE = Regex("""^/[^/]+/[^/]+/(blob|blame|commits|edit)/.+""", RegexOption.IGNORE_CASE)
+
+    /**
+     * True for web pages about a file whose address ends like the file itself, such as
+     * commons.wikimedia.org/wiki/File:Film.webm or github.com/user/repo/blob/main/app.apk.
+     */
+    fun isFilePageUrl(url: String): Boolean {
+        val raw = url.trim()
+        val schemeEnd = raw.indexOf("://")
+        if (!raw.startsWith("http", ignoreCase = true) || schemeEnd < 0) return false
+        val address = raw.substring(schemeEnd + 3).substringBefore('?').substringBefore('#')
+        val host = address.substringBefore('/').substringBefore(':').lowercase(Locale.ROOT)
+        val path = address.substringAfter('/', "").let { if (it.isEmpty()) return false else "/$it" }
+
+        // MediaWiki pages: "File:Film.webm", also in other languages ("Datei:", "Fichier:").
+        if (WIKI_FILE_PAGE.matches(path)) return true
+        // Code hosting: the page that shows a file, not the file.
+        if ((host == "github.com" || host == "www.github.com") && REPO_FILE_PAGE.matches(path)) return true
+        return path.contains("/-/blob/", ignoreCase = true)
     }
 
     fun extractCandidateHttpUrlFromText(rawText: String?): String? {
