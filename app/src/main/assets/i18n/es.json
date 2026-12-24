@@ -226,6 +226,8 @@
  "Open-Source Credits": "Créditos de código abierto",
  "Getter is built using these open-source libraries:": "Getter usa estas bibliotecas de código abierto:",
  "BitTorrent & magnet engine (MIT)": "Motor de BitTorrent y magnet (MIT)",
+ "Link capture & file types, adapted (GPL-3.0-or-later)": "Captura de enlaces y tipos de archivo, adaptado (GPL-3.0-or-later)",
+ "App fonts (SIL Open Font License 1.1)": "Fuentes de la app (SIL Open Font License 1.1)",
  "Android UI, storage & browser (Apache-2.0)": "Interfaz de Android, almacenamiento y navegador (Apache-2.0)",
  "Concurrency & background work (Apache-2.0)": "Concurrencia y trabajo en segundo plano (Apache-2.0)",
  "Finds videos and qualities on supported sites (Unlicense)": "Encuentra vídeos y calidades en sitios compatibles (Unlicense)",

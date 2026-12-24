@@ -231,6 +231,8 @@
  "Open-Source Credits": "开源许可",
  "Getter is built using these open-source libraries:": "Getter 使用了以下开源库：",
  "BitTorrent & magnet engine (MIT)": "BitTorrent 和磁力链接引擎（MIT）",
+ "Link capture & file types, adapted (GPL-3.0-or-later)": "链接捕获与文件类型，改编（GPL-3.0-or-later）",
+ "App fonts (SIL Open Font License 1.1)": "应用字体（SIL Open Font License 1.1）",
  "Android UI, storage & browser (Apache-2.0)": "Android 界面、存储和浏览器（Apache-2.0）",
  "Concurrency & background work (Apache-2.0)": "并发和后台任务（Apache-2.0）",
  "Finds videos and qualities on supported sites (Unlicense)": "在支持的网站上查找视频和画质（Unlicense）",

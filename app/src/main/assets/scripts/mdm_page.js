@@ -1,3 +1,9 @@
+/*
+ * Adapted from extension/page.js in Mister Download Manager
+ * https://github.com/anefzaoui/misterdownloadmanager
+ * Copyright (c) 2026 Ahmed Nefzaoui. License: GPL-3.0-or-later.
+ * Modified in 2026 for Getter: uses Getter's in-app bridge instead of the browser extension API.
+ */
 (() => {
   const prev = globalThis.__mdmPage;
   if (prev && typeof prev === "object" && prev.alive()) return;

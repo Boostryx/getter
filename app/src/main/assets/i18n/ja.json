@@ -231,6 +231,8 @@
  "Open-Source Credits": "オープンソースのクレジット",
  "Getter is built using these open-source libraries:": "Getter は次のオープンソースライブラリを使用しています：",
  "BitTorrent & magnet engine (MIT)": "BitTorrent とマグネットのエンジン（MIT）",
+ "Link capture & file types, adapted (GPL-3.0-or-later)": "リンクの取得とファイル形式、改変版（GPL-3.0-or-later）",
+ "App fonts (SIL Open Font License 1.1)": "アプリのフォント（SIL Open Font License 1.1）",
  "Android UI, storage & browser (Apache-2.0)": "Android UI、ストレージ、ブラウザ（Apache-2.0）",
  "Concurrency & background work (Apache-2.0)": "並行処理とバックグラウンド処理（Apache-2.0）",
  "Finds videos and qualities on supported sites (Unlicense)": "対応サイトで動画と画質を検出（Unlicense）",

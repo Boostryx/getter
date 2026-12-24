@@ -31,6 +31,8 @@ enum class DownloadCategory(
 
 object MdmFileUtils {
 
+    // File-type list adapted from Mister Download Manager, Copyright (c) 2026 Ahmed Nefzaoui,
+    // GPL-3.0-or-later. See THIRD_PARTY_NOTICES.md.
     const val MDM_DEFAULT_TYPES_RAW =
         "00* 3DM 3DS 3GP 3MF 7Z AAB AAC ABC ACE AFDESIGN AFPHOTO AI AIF AIFF APE APK APKM APKS " +
         "APPIMAGE APPX APPXBUNDLE ARJ ARROW ARW ASF AU AVI AVRO AZW AZW3 BAK BAM BIN BLEND BZ BZ2 " +
