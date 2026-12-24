@@ -1,26 +1,26 @@
 {
-  "versionCode": 10,
-  "versionName": "1.0.1",
-  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1.apk",
-  "apkSha256": "5A34E55D1DA9342CD04E09F4B97667FAE2D12E7C79ADF1483B664AC3AB69CEEE",
+  "versionCode": 11,
+  "versionName": "1.0.2",
+  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2.apk",
+  "apkSha256": "22DC0B96C5C0F168703DF54F4896B554F1EBA9421A265424C3FAE71F2724A9EA",
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1-arm64-v8a.apk",
-      "sha256": "EE81028798371DD406424A1C0C45E852F644076F0D3172A916285F6D2DCADBE6",
-      "size": 64635580
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2-arm64-v8a.apk",
+      "sha256": "F854A77AA9E48D15D783669AE9C8DC5665A2228BEA4EBE58435D5A9887766985",
+      "size": 64637347
     },
     "armeabi-v7a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1-armeabi-v7a.apk",
-      "sha256": "05002C5A973C1A71355E83BC4A47AE131A2A361A923265A46179DDEA31AD09DD",
-      "size": 57195286
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2-armeabi-v7a.apk",
+      "sha256": "41A35D3E052A8AEE05F147F8C68286762534DF34BF2BC4A3734C9F4EBA24F3E9",
+      "size": 57197040
     },
     "x86_64": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.1/Getter-v1.0.1-x86_64.apk",
-      "sha256": "5FCB86062BD50354C266C5C5D51857F4E7CCCD361665B0128762D6222450352C",
-      "size": 67442588
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2-x86_64.apk",
+      "sha256": "B07BBF96B22C47B88D5074BAEE95E27CD4C1F2FF7E670DED426397ACF08C8957",
+      "size": 67444349
     }
   },
-  "changelog": "Fixed\n- Deleting a torrent together with its files could also delete other files in a folder with the same name. Only the torrent's own files are deleted now.\n- Downloads that dropped to 0 speed until you paused and resumed them now reconnect by themselves.\n- With several downloads running, one that stalled could hold the others at 16 KB/s.\n- Videos and sounds in the browser no longer start by themselves. They play when you tap them.\n- Other apps on the phone can no longer use Getter's encrypted DNS and proxy connection.\n- One torrent message was always shown in English.\n\nAdded\n- App icon choice in Settings > Appearance: Getter's logo, or an icon that matches your theme.\n\nChanged\n- New side bar on tablets and in landscape: tabs with more room, and a tall highlight that glides between them.\n- Settings keep a comfortable width on wide screens.\n- File names have more room on completed downloads.",
+  "changelog": "Fixed\n- With an encrypted DNS such as Cloudflare chosen, app updates and downloads failed when one of a site's addresses didn't answer. Getter now tries the other ones.",
   "mandatory": false,
-  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.1"
+  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.2"
 }
