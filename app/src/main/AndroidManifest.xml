@@ -77,16 +77,11 @@
         tools:targetApi="35">
 
         <activity
-            android:name=".MainActivity"
+            android:name=".AppActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -120,6 +115,190 @@
                 <data android:pathPattern=".*\\..*\\..*\\.torrent" />
             </intent-filter>
         </activity>
+
+        <!-- Home screen entries: one is enabled at a time (see AppIcon). ".MainActivity" was the activity's
+             own name before, so home screen icons from earlier versions keep working. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.OBSIDIAN_OLED"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_obsidian_oled"
+            android:roundIcon="@mipmap/ic_themed_obsidian_oled"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.MIDNIGHT_INDIGO"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_midnight_indigo"
+            android:roundIcon="@mipmap/ic_themed_midnight_indigo"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.EMERALD_FOREST"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_emerald_forest"
+            android:roundIcon="@mipmap/ic_themed_emerald_forest"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.CRIMSON_EMBER"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_crimson_ember"
+            android:roundIcon="@mipmap/ic_themed_crimson_ember"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.DAYLIGHT_SLATE"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_daylight_slate"
+            android:roundIcon="@mipmap/ic_themed_daylight_slate"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.PAPER_SAND"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_paper_sand"
+            android:roundIcon="@mipmap/ic_themed_paper_sand"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.MINT_BREEZE"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_mint_breeze"
+            android:roundIcon="@mipmap/ic_themed_mint_breeze"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ROSE_QUARTZ"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_rose_quartz"
+            android:roundIcon="@mipmap/ic_themed_rose_quartz"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.LAVENDER_MIST"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_lavender_mist"
+            android:roundIcon="@mipmap/ic_themed_lavender_mist"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.PURE_AMOLED"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_pure_amoled"
+            android:roundIcon="@mipmap/ic_themed_pure_amoled"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ROYAL_GOLD"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_royal_gold"
+            android:roundIcon="@mipmap/ic_themed_royal_gold"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.CYBER_SYNTH"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_cyber_synth"
+            android:roundIcon="@mipmap/ic_themed_cyber_synth"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ROYAL_AMETHYST"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_royal_amethyst"
+            android:roundIcon="@mipmap/ic_themed_royal_amethyst"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".service.DownloadForegroundService"

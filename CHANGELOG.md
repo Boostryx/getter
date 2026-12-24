@@ -11,7 +11,12 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - One torrent message was always shown in English.
 
 ### Added
-- The app icon can follow your phone's theme colours on Android 13 and newer.
+- App icon choice in Settings > Appearance: Getter's logo, or an icon that matches your theme.
+
+### Changed
+- New side bar on tablets and in landscape: labelled tabs with more room, and a highlight that glides between them.
+- Settings keep a comfortable width on wide screens.
+- File names have more room on completed downloads.
 
 ## [1.0.0] - 2026-12-24
 

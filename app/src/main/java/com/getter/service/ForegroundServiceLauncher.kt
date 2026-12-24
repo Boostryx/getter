@@ -8,7 +8,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.getter.MainActivity
+import com.getter.AppActivity
 import com.getter.core.tr
 
 object ForegroundServiceLauncher {
@@ -142,7 +142,7 @@ object ForegroundServiceLauncher {
                 ?: return
 
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val openAppIntent = Intent(appCtx, MainActivity::class.java).apply {
+            val openAppIntent = Intent(appCtx, AppActivity::class.java).apply {
                 this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val openPending = PendingIntent.getActivity(

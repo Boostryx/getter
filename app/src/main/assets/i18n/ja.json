@@ -1448,5 +1448,9 @@
  "Stops Android from pausing downloads": "Android によるダウンロードの一時停止を防ぎます",
  "Starts scheduled downloads on time": "予約したダウンロードを時間どおりに開始します",
  "Keeps downloads going with Data Saver on": "データセーバーがオンでもダウンロードを続けます",
- "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "ダウンロードフォルダに書き込めません。トレントはアプリのストレージに保存され、完了後に Downloads にコピーされます。"
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "ダウンロードフォルダに書き込めません。トレントはアプリのストレージに保存され、完了後に Downloads にコピーされます。",
+ "App Icon": "アプリアイコン",
+ "Getter logo": "Getter ロゴ",
+ "Match theme": "テーマに合わせる",
+ "Your home screen updates when you leave Getter": "Getter を離れるとホーム画面が更新されます"
 }

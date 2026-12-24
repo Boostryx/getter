@@ -18,7 +18,7 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
-import com.getter.MainActivity
+import com.getter.AppActivity
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadScheduler
 import com.getter.core.DownloadStatus
@@ -145,7 +145,7 @@ class DownloadForegroundService : Service() {
                 val shareRequestCode = 30_000 + (task.id.hashCode() and 0x3FFF)
                 val contentRequestCode = 50_000 + (task.id.hashCode() and 0x3FFF)
 
-                val fallbackAppIntent = Intent(appCtx, MainActivity::class.java).apply {
+                val fallbackAppIntent = Intent(appCtx, AppActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
                 val openChooserIntent = SystemFileIntegration.buildOpenFileChooserIntent(
@@ -228,7 +228,7 @@ class DownloadForegroundService : Service() {
 
                 val key = "torrent:$infoHash"
                 val notifId = 5000 + (key.hashCode() and 0x7FFF)
-                val appIntent = Intent(appCtx, MainActivity::class.java).apply {
+                val appIntent = Intent(appCtx, AppActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
                 val openChooserIntent = filePath?.let {
@@ -930,7 +930,7 @@ class DownloadForegroundService : Service() {
     }
 
     private fun buildSyncPlaceholderNotification(): Notification {
-        val launchAppIntent = Intent(this, MainActivity::class.java).apply {
+        val launchAppIntent = Intent(this, AppActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val contentPendingIntent = PendingIntent.getActivity(
@@ -1064,7 +1064,7 @@ class DownloadForegroundService : Service() {
             null
         }
 
-        val launchAppIntent = Intent(this, MainActivity::class.java).apply {
+        val launchAppIntent = Intent(this, AppActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val contentPendingIntent = PendingIntent.getActivity(
@@ -1160,7 +1160,7 @@ class DownloadForegroundService : Service() {
         if (action == ACTION_RESUME && ForegroundServiceLauncher.isTimeLimitReached(this)) {
             // Android won't start the service again until Getter is opened, and opening it resumes the
             // transfers the time limit paused.
-            val openIntent = Intent(this, MainActivity::class.java).apply {
+            val openIntent = Intent(this, AppActivity::class.java).apply {
                 this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             return PendingIntent.getActivity(this, requestCode, openIntent, flags)
@@ -1176,7 +1176,7 @@ class DownloadForegroundService : Service() {
             return PendingIntent.getForegroundService(this, requestCode, serviceIntent, flags)
         }
         if (action == ACTION_CANCEL) {
-            val confirmIntent = Intent(this, MainActivity::class.java).apply {
+            val confirmIntent = Intent(this, AppActivity::class.java).apply {
                 this.action = ACTION_CONFIRM_CANCEL
                 this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 if (!taskId.isNullOrBlank()) {

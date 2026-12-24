@@ -1410,5 +1410,9 @@
  "Stops Android from pausing downloads": "Verhindert, dass Android Downloads pausiert",
  "Starts scheduled downloads on time": "Startet geplante Downloads pünktlich",
  "Keeps downloads going with Data Saver on": "Downloads laufen auch mit Datensparmodus weiter",
- "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "Der Download-Ordner ist nicht beschreibbar. Der Torrent wird im App-Speicher gespeichert und nach Abschluss in Downloads kopiert."
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "Der Download-Ordner ist nicht beschreibbar. Der Torrent wird im App-Speicher gespeichert und nach Abschluss in Downloads kopiert.",
+ "App Icon": "App-Symbol",
+ "Getter logo": "Getter-Logo",
+ "Match theme": "Wie Design",
+ "Your home screen updates when you leave Getter": "Der Startbildschirm wird aktualisiert, wenn du Getter verlässt"
 }

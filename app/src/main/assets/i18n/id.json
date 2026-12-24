@@ -1413,5 +1413,9 @@
  "Stops Android from pausing downloads": "Mencegah Android menjeda unduhan",
  "Starts scheduled downloads on time": "Memulai unduhan terjadwal tepat waktu",
  "Keeps downloads going with Data Saver on": "Unduhan tetap berjalan saat Penghemat Data aktif",
- "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "Folder unduhan tidak bisa ditulisi. Torrent disimpan di penyimpanan aplikasi dan akan disalin ke Downloads setelah selesai."
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "Folder unduhan tidak bisa ditulisi. Torrent disimpan di penyimpanan aplikasi dan akan disalin ke Downloads setelah selesai.",
+ "App Icon": "Ikon aplikasi",
+ "Getter logo": "Logo Getter",
+ "Match theme": "Sesuai tema",
+ "Your home screen updates when you leave Getter": "Layar utama diperbarui saat Anda keluar dari Getter"
 }
