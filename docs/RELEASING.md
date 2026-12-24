@@ -37,6 +37,22 @@ The daily supporters workflow is the only thing that commits to `main` directly,
 
 Never replace the files of a published release. If something is wrong, release a new version.
 
+## Beta releases
+
+Publish a beta before a big or risky version, such as a new download engine, a database change or a major redesign. Small fixes go straight to a normal release. Published normal releases stay normal releases.
+
+Follow the steps above, with these differences:
+
+- Name it after the coming version: `versionName` `1.1.0-beta.1`, tag `v1.1.0-beta.1`, then `-beta.2` and so on.
+- Raise `versionCode` by 1 for every beta, and again for the final version. Android can't install a lower code over a higher one.
+- Create the GitHub release with **Set as a pre-release** ticked (`gh release create --draft --prerelease`). It must not become **Latest**.
+- **Skip step 6.** `version.json` keeps pointing to the last normal release, so the app never offers a beta to everyone.
+- In the notes, say that it's a test version, what to try, and that going back to an older version means uninstalling, which deletes Getter's data.
+
+Testers install a beta from the Releases page, or turn on **Include prereleases** for Getter in Obtainium. When the final version is published and `version.json` is updated, the app offers it to testers too.
+
+Avoid releasing a small fix for the old version while a beta is out: its higher `versionCode` would be offered to testers and replace the beta with older code. Put the fix in the next beta or finish the new version first.
+
 ## Never commit
 
 `keystore.properties`, `*.jks`, passwords or tokens. They are in `.gitignore`. Keep a backup of the release keystore: without it, existing users can't install updates.
