@@ -69,7 +69,7 @@ No ads. No tracking. No paywalls.
 
 **Customisable**
 - Material 3 design with 13 dark, light and AMOLED themes, or your own colour
-- Choice of fonts, phone and tablet layouts, 9 languages
+- Choice of fonts, phone and tablet layouts, 10 languages
 - Nerd Mode for live connection stats, latency, CDN and raw HTTP headers
 
 ---
