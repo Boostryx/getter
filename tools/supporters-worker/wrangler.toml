@@ -2,28 +2,17 @@ name = "getter-supporters"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
-# Re-checks recent sales for refunds once a day (03:17 UTC).
 [triggers]
 crons = ["17 3 * * *"]
 
 [[kv_namespaces]]
 binding = "SUPPORTERS"
-id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"
+id = "<kv-namespace-id>"
 
 [vars]
-# Your Gumroad seller id (from Settings > Advanced, or any Ping). Leave empty to skip the check.
 SELLER_ID = ""
-# Getter's product: its id and/or permalink, comma separated (for example "getter").
 PRODUCT_IDS = "getter"
-# Labels of the two checkout fields, exactly as written on Gumroad.
 SHOW_FIELD = "Show my name in Getter's supporters list"
 NAME_FIELD = "Name to show"
-# Extra whole words to refuse in names, comma separated.
 BLOCKED_WORDS = ""
-# "true" while testing with Gumroad test purchases; set back to "false" after.
 ALLOW_TEST = "false"
-
-# Secrets (set with `npx wrangler secret put NAME`, never written here):
-#   GUMROAD_ACCESS_TOKEN  Gumroad > Settings > Advanced > Applications > your app > access token
-#   PING_KEY              long random string; also goes in the Ping URL
-#   ADMIN_KEY             long random string, for hiding an entry

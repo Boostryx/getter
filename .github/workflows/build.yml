@@ -1,6 +1,3 @@
-# Builds the app and runs the unit tests for every pull request and every push to main.
-# It uses no signing keys: release builds are made and signed on the maintainer's computer.
-
 name: Build and test
 
 on:
