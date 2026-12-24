@@ -9,25 +9,25 @@ import org.junit.Test
 class RailLayoutTest {
 
     @Test
-    fun tabletsGetLabelsAndSpreadOutWithTheHeight() {
-        val portrait = railLayout(1040.dp, 4, 1f)
-        val landscape = railLayout(610.dp, 4, 1f)
-        assertTrue(portrait.showLabels && landscape.showLabels)
+    fun tabsSpreadOutWithTheHeight() {
+        val portrait = railLayout(1040.dp, 4)
+        val landscape = railLayout(610.dp, 4)
+        assertTrue(portrait.roomy && landscape.roomy)
         assertTrue(portrait.gap > landscape.gap)
-        assertEquals(56.dp, portrait.gap)
+        assertEquals(48.dp, portrait.gap)
     }
 
     @Test
-    fun aPhoneOnItsSideGetsIconsOnly() {
-        assertFalse(railLayout(330.dp, 4, 1f).showLabels)
+    fun aPhoneOnItsSideGetsSmallerTabs() {
+        assertFalse(railLayout(330.dp, 4).roomy)
     }
 
     @Test
     fun tabsAlwaysFit() {
-        for (height in 260..1400 step 10) for (font in listOf(0.85f, 1f, 1.3f, 2f)) {
-            val layout = railLayout(height.dp, 4, font)
-            val headers = if (layout.showLabels) layout.headerHeight * 2 else layout.headerHeight
-            assertTrue("$height dp, font $font", layout.tabsHeight(4) + headers <= height.dp)
+        for (height in 260..1400 step 10) {
+            val layout = railLayout(height.dp, 4)
+            val headers = if (layout.roomy) layout.headerHeight * 2 else layout.headerHeight
+            assertTrue("$height dp", layout.tabsHeight(4) + headers <= height.dp)
         }
     }
 }

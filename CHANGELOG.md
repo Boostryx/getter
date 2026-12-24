@@ -14,7 +14,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - App icon choice in Settings > Appearance: Getter's logo, or an icon that matches your theme.
 
 ### Changed
-- New side bar on tablets and in landscape: labelled tabs with more room, and a highlight that glides between them.
+- New side bar on tablets and in landscape: tabs with more room, and a tall highlight that glides between them.
 - Settings keep a comfortable width on wide screens.
 - File names have more room on completed downloads.
 

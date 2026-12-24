@@ -1,6 +1,5 @@
 package com.getter.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -20,50 +19,48 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.getter.AppDestination
 import com.getter.NavDestinationIcon
 
 /** Where the side bar puts its tabs, worked out from the height it has. */
-internal data class RailLayout(val showLabels: Boolean, val headerHeight: Dp, val itemHeight: Dp, val gap: Dp) {
+internal data class RailLayout(val roomy: Boolean, val headerHeight: Dp, val itemHeight: Dp, val gap: Dp) {
     /** Height of [count] tabs with the gaps between them. */
     fun tabsHeight(count: Int): Dp = itemHeight * count + gap * (count - 1)
 }
 
 /**
- * Tall screens get labelled tabs that spread out with the height; short ones (a phone on its side) get
- * icons only. The gap is capped so the tabs still read as one group.
+ * Tall screens get tall tabs that spread out with the height; short ones (a phone on its side) get
+ * smaller, closer ones. The gap is capped so the tabs still read as one group.
  */
-internal fun railLayout(height: Dp, count: Int, fontScale: Float): RailLayout {
-    val labelled = 68.dp * fontScale.coerceIn(1f, 1.35f)
-    val roomyHeader = 72.dp
-    if (height >= roomyHeader * 2 + labelled * count + 8.dp * (count + 1)) {
-        val free = height - roomyHeader * 2 - labelled * count
-        return RailLayout(true, roomyHeader, labelled, (free / (count + 1)).coerceIn(8.dp, 56.dp))
+internal fun railLayout(height: Dp, count: Int): RailLayout {
+    val header = 72.dp
+    val tall = 76.dp
+    // The header's height is kept free at the bottom too, which centres the tabs on the screen.
+    val free = height - header * 2 - tall * count
+    if (free >= 8.dp * (count + 1)) {
+        return RailLayout(true, header, tall, (free / (count + 1)).coerceAtMost(48.dp))
     }
-    val header = 60.dp
-    val free = height - header - 48.dp * count
-    return RailLayout(false, header, 48.dp, (free / (count + 1)).coerceIn(0.dp, 16.dp))
+    val smallHeader = 60.dp
+    val small = ((height - smallHeader) / count - 8.dp).coerceIn(48.dp, 60.dp)
+    val smallFree = height - smallHeader - small * count
+    return RailLayout(false, smallHeader, small, (smallFree / (count + 1)).coerceIn(0.dp, 16.dp))
 }
 
 /** The side bar on tablets and in landscape. One highlight glides between the tabs, which never move. */
@@ -76,15 +73,14 @@ fun AppNavigationRail(
     action: @Composable () -> Unit
 ) {
     val destinations = AppDestination.entries
-    val fontScale = LocalDensity.current.fontScale
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxHeight()) {
         BoxWithConstraints(
             modifier = Modifier
                 .windowInsetsPadding(windowInsets)
                 .fillMaxHeight()
-                .width(92.dp)
+                .width(80.dp)
         ) {
-            val layout = railLayout(maxHeight, destinations.size, fontScale)
+            val layout = railLayout(maxHeight, destinations.size)
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxHeight()) {
                 // The space stays reserved when the button is hidden, so the tabs keep their place.
                 Box(
@@ -108,7 +104,7 @@ fun AppNavigationRail(
                 ) {
                     RailTabs(destinations, selected, onSelect, layout)
                 }
-                if (layout.showLabels) Spacer(Modifier.height(layout.headerHeight))
+                if (layout.roomy) Spacer(Modifier.height(layout.headerHeight))
             }
         }
     }
@@ -121,8 +117,7 @@ private fun RailTabs(
     onSelect: (AppDestination) -> Unit,
     layout: RailLayout
 ) {
-    val shape = RoundedCornerShape(if (layout.showLabels) 22.dp else 24.dp)
-    val itemWidth = if (layout.showLabels) 76.dp else 60.dp
+    val itemWidth = if (layout.roomy) 48.dp else 40.dp
     val highlightY by animateDpAsState(
         targetValue = (layout.itemHeight + layout.gap) * destinations.indexOf(selected),
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -131,9 +126,9 @@ private fun RailTabs(
     Box(modifier = Modifier.size(itemWidth, layout.tabsHeight(destinations.size))) {
         Box(
             Modifier
-                .offset { androidx.compose.ui.unit.IntOffset(0, highlightY.roundToPx()) }
+                .offset { IntOffset(0, highlightY.roundToPx()) }
                 .size(itemWidth, layout.itemHeight)
-                .background(MaterialTheme.colorScheme.primaryContainer, shape)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(layout.gap),
@@ -149,26 +144,14 @@ private fun RailTabs(
                     },
                     label = "rail_tint"
                 )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(itemWidth, layout.itemHeight)
-                        .clip(shape)
+                        .clip(CircleShape)
                         .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(destination) })
-                        .padding(horizontal = 4.dp)
                 ) {
                     NavDestinationIcon(destination = destination, selected = isSelected, tint = tint)
-                    if (layout.showLabels) {
-                        Spacer(Modifier.height(5.dp))
-                        AutoFitText(
-                            text = destination.label,
-                            color = tint,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            style = MaterialTheme.typography.labelSmall,
-                            minFontSize = 8.sp
-                        )
-                    }
                 }
             }
         }
