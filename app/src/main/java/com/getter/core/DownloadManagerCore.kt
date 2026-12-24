@@ -1523,6 +1523,27 @@ object DownloadManagerCore {
         }
     }
 
+    private val stallDetector = DownloadStallDetector()
+
+    /** Reopens the connections of a download that has all but stopped; its workers carry on where they were. */
+    private fun reconnectIfStalled(task: DownloadTask, totalBytes: Long) {
+        if (!NetworkMonitor.currentSnapshot(appContext).isConnected) {
+            stallDetector.reset(task.id)
+            return
+        }
+        val limits = listOf(globalTokenBucket.getRateKbps(), userTaskLimitKbps[task.id] ?: 0).filter { it > 0 }
+        val limitBps = (limits.minOrNull() ?: 0).toLong() * 1024L
+        // elapsedRealtime: changing the phone's clock must not look like a stall.
+        if (!stallDetector.shouldReconnect(task.id, totalBytes, limitBps, android.os.SystemClock.elapsedRealtime())) return
+        android.util.Log.w("GetterCore", "Download stalled, reopening its connections")
+        transientStageMessages[task.id] = "Reconnecting…"
+        updateInMemoryTask(task.id) { current ->
+            if (current.status == DownloadStatus.DOWNLOADING) current.copy(errorMessage = "Reconnecting…") else current
+        }
+        NetworkConnectionFactory.forgetResolvedTarget(task.url)
+        NetworkConnectionFactory.cancelTaskConnections(task.id)
+    }
+
     private fun fairShareTick(lastBytes: HashMap<String, Long>, elapsedNanos: Long) {
         val tasksById = _activeDownloads.value.associateBy { it.id }
         val nowMs = System.currentTimeMillis()
@@ -1532,6 +1553,7 @@ object DownloadManagerCore {
             if (task.status != DownloadStatus.DOWNLOADING) continue
             val total = taskByteCounters[id]?.get() ?: continue
             val previous = lastBytes.put(id, total)
+            reconnectIfStalled(task, total)
             val measured = if (previous == null || total < previous) {
                 0L
             } else {
@@ -1547,6 +1569,7 @@ object DownloadManagerCore {
         }
         val activeIds = inputs.mapTo(HashSet()) { it.id }
         lastBytes.keys.retainAll(activeIds)
+        stallDetector.retainOnly(activeIds)
 
         val directGroup = if (inputs.isEmpty()) {
             null
