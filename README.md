@@ -30,13 +30,14 @@ No ads. No tracking. No paywalls.
 
 <div align="center">
 
-<img src="docs/screenshots/downloads.jpg" width="200" alt="Downloads list with live progress" />
-<img src="docs/screenshots/torrents.jpg" width="200" alt="Torrents downloading and seeding" />
-<img src="docs/screenshots/details.jpg" width="200" alt="Per-connection download map" />
-<img src="docs/screenshots/browser.jpg" width="200" alt="Ad and popup shield in the built-in browser" />
-<img src="docs/screenshots/settings.jpg" width="200" alt="Settings screen" />
+<img src="docs/screenshots/1-downloads.png" width="32%" alt="Downloads list with live speed. Up to 32 connections per file, with pause and resume." />
+<img src="docs/screenshots/2-video.png" width="32%" alt="Video found on a web page, with a choice of quality before downloading." />
+<img src="docs/screenshots/3-torrents.png" width="32%" alt="Three torrents downloading, each with a Stream Now button." />
+<img src="docs/screenshots/4-browser.png" width="32%" alt="Ad and Popup Shield in the built-in browser, showing blocked trackers." />
+<img src="docs/screenshots/5-control.png" width="32%" alt="Priority, speed limit and connection map for a single download." />
+<img src="docs/screenshots/6-themes.png" width="32%" alt="Getter in green, sand and indigo themes, with colour, font and card size settings." />
 
-<sub>Screenshots show public-domain films (Sintel, Big Buck Bunny, Tears of Steel) and open-source software downloads.</sub>
+<sub>Tap an image to see it full size. The films shown, Sintel, Big Buck Bunny and Tears of Steel, are © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 
 </div>
 
