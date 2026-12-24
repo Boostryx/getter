@@ -66,7 +66,7 @@ object OemBackgroundSettings {
             )
             OemBackgroundFamily.VIVO -> OemBackgroundGuide(
                 OemBackgroundFamily.VIVO,
-                "Background power",
+                "Autostart",
                 "Allow high background power use and auto-start for Getter"
             )
             OemBackgroundFamily.SAMSUNG -> OemBackgroundGuide(
@@ -178,10 +178,10 @@ object OemBackgroundSettings {
                 component("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.PurviewTabActivity")
                     .putExtra("packagename", pkg)
                     .putExtra("tabId", "1"),
-                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
-                component("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity"),
                 component("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager")
+                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+                component("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
+                component("com.vivo.abe", "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity")
             )
             OemBackgroundFamily.SAMSUNG -> listOf(
                 component("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"),

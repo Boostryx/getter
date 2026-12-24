@@ -1841,10 +1841,23 @@ fun BackgroundReliabilitySettingsCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr(oemGuide.title),
-                            style = MaterialTheme.typography.titleSmall
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = tr(oemGuide.title),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            if (looksDone) {
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = if (verifiedAllowed) tr("Allowed") else tr("Done"),
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                         Text(
                             text = when {
                                 verifiedAllowed -> tr("Allowed · Getter can restart after it's closed")
@@ -1858,16 +1871,14 @@ fun BackgroundReliabilitySettingsCard(
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
-                        if (oemAutostartAllowed == null) {
+                        if (oemAutostartAllowed == null && !oemAcknowledged) {
                             TextButton(
-                                onClick = {
-                                    if (oemAcknowledged) onOpenOemSettings() else onOemAcknowledgedChange(true)
-                                },
+                                onClick = { onOemAcknowledgedChange(true) },
                                 contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                                 modifier = Modifier.heightIn(min = 32.dp)
                             ) {
                                 Text(
-                                    text = if (oemAcknowledged) tr("Open settings again") else tr("I've turned it on"),
+                                    text = tr("I've turned it on"),
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     softWrap = false,
@@ -1877,34 +1888,12 @@ fun BackgroundReliabilitySettingsCard(
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    if (looksDone) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (verifiedAllowed) tr("Allowed") else tr("Done"),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = onOpenOemSettings,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text(tr("Open"), maxLines = 1, softWrap = false)
-                        }
+                    OutlinedButton(
+                        onClick = onOpenOemSettings,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text(tr("Open"), maxLines = 1, softWrap = false)
                     }
                 }
             }

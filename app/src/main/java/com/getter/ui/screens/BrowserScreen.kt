@@ -1816,6 +1816,10 @@ fun BrowserScreen(
                                 if (type == "link") {
                                     val linkUrl = json.optString("url")
                                     val linkName = json.optString("name")
+                                    // A page about a file isn't the file: let the browser open it.
+                                    if (linkName.isBlank() && MdmFileUtils.isFilePageUrl(linkUrl)) {
+                                        return """{"taken": false}"""
+                                    }
                                     if (linkUrl.isNotBlank() && !acceptLinkCapture(linkUrl)) {
                                         return """{"taken": false}"""
                                     }
