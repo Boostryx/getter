@@ -1445,5 +1445,6 @@
  "Shows progress and keeps downloads running": "Показывает прогресс и не даёт загрузкам остановиться",
  "Stops Android from pausing downloads": "Не даёт Android приостанавливать загрузки",
  "Starts scheduled downloads on time": "Запускает запланированные загрузки вовремя",
- "Keeps downloads going with Data Saver on": "Загрузки идут даже при включённой экономии трафика"
+ "Keeps downloads going with Data Saver on": "Загрузки идут даже при включённой экономии трафика",
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "Папка загрузок недоступна для записи. Торрент сохраняется в хранилище приложения и после завершения будет скопирован в Downloads."
 }

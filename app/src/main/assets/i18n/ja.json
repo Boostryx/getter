@@ -1447,5 +1447,6 @@
  "Shows progress and keeps downloads running": "進行状況を表示し、ダウンロードを継続します",
  "Stops Android from pausing downloads": "Android によるダウンロードの一時停止を防ぎます",
  "Starts scheduled downloads on time": "予約したダウンロードを時間どおりに開始します",
- "Keeps downloads going with Data Saver on": "データセーバーがオンでもダウンロードを続けます"
+ "Keeps downloads going with Data Saver on": "データセーバーがオンでもダウンロードを続けます",
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "ダウンロードフォルダに書き込めません。トレントはアプリのストレージに保存され、完了後に Downloads にコピーされます。"
 }

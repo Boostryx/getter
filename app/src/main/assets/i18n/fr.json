@@ -1421,5 +1421,6 @@
  "Shows progress and keeps downloads running": "Affiche la progression et maintient les téléchargements actifs",
  "Stops Android from pausing downloads": "Empêche Android de mettre les téléchargements en pause",
  "Starts scheduled downloads on time": "Lance les téléchargements programmés à l'heure",
- "Keeps downloads going with Data Saver on": "Les téléchargements continuent avec l'économiseur de données"
+ "Keeps downloads going with Data Saver on": "Les téléchargements continuent avec l'économiseur de données",
+ "Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished.": "Le dossier de téléchargement n'est pas accessible en écriture. Le torrent est enregistré dans le stockage de l'application et sera copié dans Téléchargements une fois terminé."
 }
