@@ -178,6 +178,7 @@ object DnsOverHttpsResolver {
     fun clearCache() {
         cache.clear()
         inFlightLocks.clear()
+        DnsRescue.forgetUnreachable()
     }
 
     fun resolveHost(host: String): Array<InetAddress> {
@@ -381,7 +382,10 @@ object DnsRescue {
     // TLS pieces for connections made straight to an encrypted-DNS address, one per host so keep-alive reuse works.
     private val directTls = ConcurrentHashMap<String, Pair<SSLSocketFactory, HostnameVerifier>>()
     private val checkedOk = ConcurrentHashMap<String, Long>()
-    private val connectionUrls = java.util.WeakHashMap<HttpURLConnection, String>()
+    private val directConnections = java.util.WeakHashMap<HttpURLConnection, DirectConnection>()
+    private val unreachable = UnreachableAddresses()
+
+    private class DirectConnection(val url: String, val address: InetAddress)
 
     private fun isIpLiteral(host: String) = host.contains(':') || host.all { it.isDigit() || it == '.' }
 
@@ -404,11 +408,11 @@ object DnsRescue {
         if (host.isBlank() || isIpLiteral(host) || isLocalName(host)) return null
         val key = host.lowercase(Locale.ROOT)
         val now = System.currentTimeMillis()
-        rescued[key]?.let { if (it.expiresAtMs > now) return it.address else rescued.remove(key, it) }
+        activeRescue(key, now)?.let { return it.address }
         // Encrypted DNS chosen: ask it first, so the name never reaches the network's own resolver.
         // Only if it has no answer does the system lookup below run, so the download still works.
         DnsOverHttpsResolver.resolveEncrypted(host)?.let { found ->
-            (found.firstOrNull { it is java.net.Inet4Address } ?: found.firstOrNull())?.let { return it }
+            unreachable.pick(host, found)?.let { return it }
         }
         if ((checkedOk[key] ?: 0L) > now) return null
         val system = runCatching { InetAddress.getAllByName(host).toList() }.getOrNull()
@@ -420,15 +424,55 @@ object DnsRescue {
         return rescue(host, system.orEmpty())
     }
 
-    fun rescueAfterConnectFailure(host: String, error: Throwable): Boolean {
-        if (host.isBlank() || isIpLiteral(host) || isLocalName(host)) return false
-        val connectFailure = error is java.net.UnknownHostException ||
+    private fun activeRescue(key: String, now: Long): Rescue? {
+        val rescue = rescued[key] ?: return null
+        if (rescue.expiresAtMs > now) return rescue
+        rescued.remove(key, rescue)
+        return null
+    }
+
+    private fun isConnectFailure(error: Throwable): Boolean =
+        error is java.net.UnknownHostException ||
             error is java.net.ConnectException ||
             error is java.net.NoRouteToHostException ||
             (error is java.net.SocketTimeoutException && error.message?.contains("connect", ignoreCase = true) == true)
-        if (!connectFailure) return false
+
+    /** Of [addresses], those that answered or were not tried yet. */
+    fun reachable(host: String, addresses: List<InetAddress>): List<InetAddress> = unreachable.reachable(host, addresses)
+
+    fun forgetUnreachable() = unreachable.clear()
+
+    /**
+     * Call when [connection] to [host] could not be opened. True when there is another address to try,
+     * which the next connection to the host then uses.
+     */
+    fun recoverFromConnectFailure(connection: HttpURLConnection, host: String, error: Throwable): Boolean {
+        val failed = synchronized(directConnections) { directConnections[connection] }?.address
+            ?: return rescueAfterConnectFailure(host, error)
+        // A blocking DNS (such as AdGuard) answers with an unusable address on purpose: respect that.
+        if (!isConnectFailure(error) || isBlockAnswer(failed)) return false
         val key = host.lowercase(Locale.ROOT)
-        if (rescued[key]?.let { it.expiresAtMs > System.currentTimeMillis() } == true) return false
+        unreachable.mark(host, failed)
+        rescued[key]?.let { if (it.address == failed) rescued.remove(key, it) }
+        if (activeRescue(key, System.currentTimeMillis()) != null) return true
+        if (unreachable.pick(host, DnsOverHttpsResolver.resolveEncrypted(host).orEmpty()) != null) return true
+        // Every address of the chosen DNS failed: ask the other encrypted ones, and the network's own DNS last.
+        if (rescue(host, emptyList()) != null) return true
+        val system = runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList())
+        if (system.none(::isBlockAnswer) && unreachable.pick(host, system) != null) {
+            checkedOk[key] = System.currentTimeMillis() + CHECK_TTL_MS
+            return true
+        }
+        // Nothing answers, so it is probably the connection and not the addresses. Start fresh next time.
+        unreachable.forget(host)
+        return false
+    }
+
+    private fun rescueAfterConnectFailure(host: String, error: Throwable): Boolean {
+        if (host.isBlank() || isIpLiteral(host) || isLocalName(host)) return false
+        if (!isConnectFailure(error)) return false
+        val key = host.lowercase(Locale.ROOT)
+        if (activeRescue(key, System.currentTimeMillis()) != null) return false
         val system = runCatching { InetAddress.getAllByName(host).toList() }.getOrDefault(emptyList())
         return rescue(host, system) != null
     }
@@ -443,9 +487,8 @@ object DnsRescue {
         }.distinct()
         for (provider in providers) {
             val found = DnsOverHttpsResolver.resolveVia(host, provider).filterNot(::isUnusableRescue)
-            if (found.isEmpty()) continue
+            val address = unreachable.pick(host, found) ?: continue
             if (systemAnswer.isNotEmpty() && found.all { it in systemAnswer }) return null
-            val address = found.firstOrNull { it is java.net.Inet4Address } ?: found.first()
             val base = HttpsURLConnection.getDefaultSSLSocketFactory()
             val defaultVerifier = HttpsURLConnection.getDefaultHostnameVerifier()
             if (rescued.size > 256) rescued.clear()
@@ -475,7 +518,7 @@ object DnsRescue {
             conn.sslSocketFactory = tls.first
             conn.hostnameVerifier = tls.second
         }
-        synchronized(connectionUrls) { connectionUrls[conn] = url.toString() }
+        synchronized(directConnections) { directConnections[conn] = DirectConnection(url.toString(), address) }
         return conn
     }
 
@@ -489,7 +532,7 @@ object DnsRescue {
         return directTls.putIfAbsent(key, made) ?: made
     }
 
-    fun originalUrl(conn: HttpURLConnection): String? = synchronized(connectionUrls) { connectionUrls[conn] }
+    fun originalUrl(conn: HttpURLConnection): String? = synchronized(directConnections) { directConnections[conn] }?.url
 
     private class SniSocketFactory(
         private val realHost: String,
@@ -520,7 +563,7 @@ private class DohSSLSocketFactory(
 
     override fun createSocket(s: Socket?, host: String?, port: Int, autoClose: Boolean): Socket {
         if (!host.isNullOrBlank() && UserPreferencesManager.dnsProvider.value != DnsProvider.SYSTEM) {
-            val resolved = runCatching { DnsOverHttpsResolver.resolveHost(host) }.getOrNull()
+            val resolved = runCatching { DnsRescue.reachable(host, DnsOverHttpsResolver.resolveHost(host).toList()) }.getOrNull()
             if (!resolved.isNullOrEmpty()) {
                 val existingIp = s?.inetAddress
                 if (existingIp == null || resolved.none { it == existingIp }) {
@@ -748,6 +791,22 @@ object NetworkConnectionFactory {
         return Proxy(javaProxyType, InetSocketAddress.createUnresolved(host, port))
     }
 
+    /** Decides, for one request, whether to try another address of a host after a failed connection. */
+    class ConnectRecovery {
+        private val attempts = HashMap<String, Int>()
+
+        fun canRetry(connection: HttpURLConnection, url: String, error: Throwable): Boolean {
+            val host = runCatching { URL(url).host }.getOrNull().orEmpty()
+            if (host.isEmpty() || buildConfiguredProxy() != Proxy.NO_PROXY) return false
+            val used = attempts[host] ?: 0
+            if (used >= MAX_CONNECT_RECOVERIES) return false
+            attempts[host] = used + 1
+            return DnsRescue.recoverFromConnectFailure(connection, host, error)
+        }
+    }
+
+    private const val MAX_CONNECT_RECOVERIES = 4
+
     fun openConnection(rawUrl: String): HttpURLConnection {
         syncProxyAuthenticator()
         val proxy = buildConfiguredProxy()
@@ -863,7 +922,7 @@ object NetworkConnectionFactory {
     ): HttpURLConnection {
         var currentUrl = startUrl
         var redirects = 0
-        var rescueTriedFor: String? = null
+        val recovery = ConnectRecovery()
         val parsedOrigin = runCatching { URL(originUrl) }.getOrNull()
         val initialHost = parsedOrigin?.host.orEmpty()
         val originIsHttps = parsedOrigin?.protocol.equals("https", ignoreCase = true)
@@ -914,12 +973,7 @@ object NetworkConnectionFactory {
                 conn.responseCode
             } catch (t: Throwable) {
                 runCatching { conn.disconnect() }
-                if (currentHost.isNotEmpty() && rescueTriedFor != currentHost &&
-                    buildConfiguredProxy() == Proxy.NO_PROXY && DnsRescue.originalUrl(conn) == null
-                ) {
-                    rescueTriedFor = currentHost
-                    if (DnsRescue.rescueAfterConnectFailure(currentHost, t)) continue
-                }
+                if (recovery.canRetry(conn, currentUrl, t)) continue
                 throw t
             }
             val isRedirect = code == HttpURLConnection.HTTP_MOVED_PERM ||

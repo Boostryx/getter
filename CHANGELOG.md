@@ -2,6 +2,11 @@
 
 All notable changes to Getter are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- With an encrypted DNS such as Cloudflare chosen, app updates and downloads failed when one of a site's addresses didn't answer. Getter now tries the other ones.
+
 ## [1.0.1] - 2026-12-24
 
 ### Fixed

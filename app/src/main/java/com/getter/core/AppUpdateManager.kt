@@ -339,7 +339,9 @@ object AppUpdateManager {
 
     private fun openFollowingRedirects(rawUrl: String, headers: Map<String, String>): HttpURLConnection {
         var currentUrl = rawUrl
-        repeat(MAX_REDIRECTS) {
+        var redirects = 0
+        val recovery = NetworkConnectionFactory.ConnectRecovery()
+        while (redirects < MAX_REDIRECTS) {
             val conn = NetworkConnectionFactory.openConnection(currentUrl).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 12_000
@@ -353,6 +355,7 @@ object AppUpdateManager {
                 conn.responseCode
             } catch (t: Throwable) {
                 runCatching { conn.disconnect() }
+                if (recovery.canRetry(conn, currentUrl, t)) continue
                 throw t
             }
             val isRedirect = code == HttpURLConnection.HTTP_MOVED_PERM ||
@@ -373,6 +376,7 @@ object AppUpdateManager {
                     throw IllegalStateException("Blocked insecure HTTPS to HTTP redirect during update")
                 }
                 currentUrl = resolvedUrl
+                redirects++
             } else {
                 return conn
             }
