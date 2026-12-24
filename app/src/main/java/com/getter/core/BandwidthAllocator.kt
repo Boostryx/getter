@@ -63,9 +63,15 @@ class FairShareAllocator(private val tuning: Tuning = Tuning.DIRECT) {
     private val lastShareById = HashMap<String, Long>()
     private val ageTicksById = HashMap<String, Int>()
     private val underusingIds = HashSet<String>()
+    private val idleTicksById = HashMap<String, Int>()
 
     @Synchronized
     fun reset() {
+        idleTicksById.clear()
+        forgetShares()
+    }
+
+    private fun forgetShares() {
         capacityEstimateBps = 0.0
         lastAggregateBps = 0.0
         ticksSinceProbe = 0
@@ -74,10 +80,20 @@ class FairShareAllocator(private val tuning: Tuning = Tuning.DIRECT) {
         underusingIds.clear()
     }
 
+    /**
+     * Splits the link between the downloads. One that has stopped moving is left out until it moves again:
+     * it can't use a share, and reserving one for it held the others at the minimum speed.
+     */
     @Synchronized
-    fun allocate(inputs: List<Input>, hardCapacityBps: Long): Map<String, Long> {
+    fun allocate(all: List<Input>, hardCapacityBps: Long): Map<String, Long> {
+        idleTicksById.keys.retainAll(all.mapTo(HashSet()) { it.id })
+        val inputs = all.filter { input ->
+            val idle = if (input.measuredBps < IDLE_BPS) (idleTicksById[input.id] ?: 0) + 1 else 0
+            idleTicksById[input.id] = idle
+            idle < IDLE_TICKS
+        }
         if (inputs.size < 2) {
-            reset()
+            forgetShares()
             return emptyMap()
         }
         val activeIds = inputs.mapTo(HashSet()) { it.id }
@@ -120,9 +136,16 @@ class FairShareAllocator(private val tuning: Tuning = Tuning.DIRECT) {
                     }
                 }
             }
-            max(capacityEstimateBps, floorCapacity)
+            // Room for those who fill their share to grow past it, on top of what the others keep. Without it
+            // a link that dipped to the minimum could stay there.
+            val growing = inputs.filter { it.measuredBps >= (lastShareById[it.id] ?: Long.MAX_VALUE) * BINDING_RATIO }
+            val kept = inputs.filter { it !in growing }.sumOf { min(lastShareById[it.id] ?: 0L, MIN_SHARE_BPS) }
+            val roomToGrow = if (growing.isEmpty()) 0.0 else kept + growing.sumOf { it.measuredBps } * PROBE_STEP
+            maxOf(capacityEstimateBps, floorCapacity, min(roomToGrow, floorCapacity * 2.0))
         }
         lastAggregateBps = aggregate
+        // On a very slow link an underusing download may not claim the usual 64 KB/s for itself.
+        val minDemand = min(MIN_DEMAND_BPS.toDouble(), max(MIN_SHARE_BPS.toDouble(), capacity / (inputs.size * 4.0)))
 
         val demand = HashMap<String, Double>(inputs.size)
         for (input in inputs) {
@@ -134,7 +157,7 @@ class FairShareAllocator(private val tuning: Tuning = Tuning.DIRECT) {
             val underUsing = pastGrace && previousShare != null && measured < previousShare * threshold
             if (underUsing) underusingIds.add(input.id) else underusingIds.remove(input.id)
             val need = if (underUsing) {
-                maxOf(measured * tuning.underuseGrowth, previousShare!! * tuning.underuseShrink, MIN_DEMAND_BPS.toDouble())
+                maxOf(measured * tuning.underuseGrowth, previousShare!! * tuning.underuseShrink, minDemand)
             } else {
                 Double.POSITIVE_INFINITY
             }
@@ -185,6 +208,8 @@ class FairShareAllocator(private val tuning: Tuning = Tuning.DIRECT) {
     companion object {
         const val MIN_SHARE_BPS = 16L * 1024L
         private const val MIN_DEMAND_BPS = 64L * 1024L
+        private const val IDLE_BPS = 2L * 1024L
+        private const val IDLE_TICKS = 6
         private const val BINDING_RATIO = 0.85
         private const val GROWTH_STEP = 1.25
         private const val PROBE_STEP = 1.2

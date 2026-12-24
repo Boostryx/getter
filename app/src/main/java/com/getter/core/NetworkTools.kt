@@ -698,6 +698,11 @@ object NetworkConnectionFactory {
     private const val RESOLVED_TARGET_MAX_ENTRIES = 256
     private val resolvedTargets = ConcurrentHashMap<String, ResolvedTarget>()
 
+    /** Forgets where [rawUrl] redirected to, so the next request asks its server again. */
+    fun forgetResolvedTarget(rawUrl: String) {
+        resolvedTargets.keys.removeAll { it.startsWith(rawUrl + "\u0000") }
+    }
+
     private fun resolvedTargetKey(rawUrl: String, cookies: String?): String =
         rawUrl + "\u0000" + (cookies?.hashCode() ?: 0)
 

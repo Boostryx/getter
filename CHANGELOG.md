@@ -6,6 +6,8 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ### Fixed
 - Deleting a torrent together with its files could also delete other files in a folder with the same name. Only the torrent's own files are deleted now.
+- Downloads that dropped to 0 speed until you paused and resumed them now reconnect by themselves.
+- With several downloads running, one that stalled could hold the others at 16 KB/s.
 - Videos and sounds in the browser no longer start by themselves. They play when you tap them.
 - Other apps on the phone can no longer use Getter's encrypted DNS and proxy connection.
 - One torrent message was always shown in English.

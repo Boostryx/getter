@@ -183,4 +183,37 @@ class FairShareAllocatorTest {
         )
         assertTrue(shares.isEmpty())
     }
+
+    @Test
+    fun aStalledDownloadDoesNotHoldBackAHealthyOne() {
+        val healthy = SimTask("healthy", TransferPriority.NORMAL, 16)
+        val stalled = SimTask("stalled", TransferPriority.NORMAL, 16)
+        run(listOf(healthy, stalled), ticks = 80, linkBps = { 6 * mb }, onTick = { tick ->
+            // A few bytes now and then, as from a server that keeps dead connections open.
+            if (tick == 20) stalled.serverLimitBps = 4.0
+        })
+        assertTrue("healthy got ${healthy.rateBps}", healthy.rateBps > 5 * mb)
+    }
+
+    @Test
+    fun speedComesBackAfterADipToTheMinimum() {
+        val fast = SimTask("fast", TransferPriority.NORMAL, 16)
+        val slow = SimTask("slow", TransferPriority.NORMAL, 16)
+        run(listOf(fast, slow), ticks = 140, linkBps = { if (it in 20..59) 20_000.0 else 6 * mb }, onTick = { tick ->
+            // Slow, but moving: it keeps its place in the split.
+            if (tick == 20) slow.serverLimitBps = 5.0 * 1024.0
+        })
+        assertTrue("fast got ${fast.rateBps}", fast.rateBps > 5 * mb)
+        assertTrue("slow got ${slow.rateBps}", slow.rateBps > 4.0 * 1024.0)
+    }
+
+    @Test
+    fun aStalledDownloadGetsItsShareAgainWhenItRecovers() {
+        val a = SimTask("a", TransferPriority.NORMAL, 16)
+        val b = SimTask("b", TransferPriority.NORMAL, 16)
+        run(listOf(a, b), ticks = 120, linkBps = { 6 * mb }, onTick = { tick ->
+            b.serverLimitBps = if (tick in 20..59) 4.0 else Double.POSITIVE_INFINITY
+        })
+        assertEquals(1.0, a.rateBps / b.rateBps, 0.25)
+    }
 }
