@@ -9,7 +9,7 @@
 No ads. No tracking. No paywalls.
 
 [![Latest release](https://img.shields.io/github/v/release/Boostryx/getter?style=flat-square&label=latest&color=7C83FD)](https://github.com/Boostryx/getter/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Boostryx/getter/total?style=flat-square&color=2D87FF)](https://github.com/Boostryx/getter/releases)
+[![Downloads](https://img.shields.io/github/downloads/Boostryx/getter/total?style=flat-square&label=downloads&color=2D87FF)](https://github.com/Boostryx/getter/releases)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#install)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -150,6 +150,8 @@ Thank you to everyone who chose to be listed:
 <!-- SUPPORTERS:START -->
 _No names yet. You could be the first!_
 <!-- SUPPORTERS:END -->
+
+[See every supporter](SUPPORTERS.md)
 
 ---
 

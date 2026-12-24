@@ -1,14 +1,8 @@
-# Rewrites the lines between <!-- SUPPORTERS:START --> and <!-- SUPPORTERS:END --> in README.md
-# with everyone who chose to show their name, once a day (or when run by hand).
-#
-# Setup: repository Settings > Secrets and variables > Actions > Variables >
-#   New variable  SUPPORTERS_FEED_URL = https://getter-supporters.<you>.workers.dev/supporters.json
-
 name: Update supporters
 
 on:
   schedule:
-    - cron: "23 4 * * *"
+    - cron: "23 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,58 +17,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Rewrite the supporters section
+      - name: Update the lists
         env:
           FEED_URL: ${{ vars.SUPPORTERS_FEED_URL }}
-        run: |
-          python3 - <<'PY'
-          import html, json, os, re, sys, urllib.request
-
-          url = os.environ.get("FEED_URL", "").strip()
-          if not url.startswith("https://"):
-              sys.exit("Set the SUPPORTERS_FEED_URL repository variable to the feed's https address.")
-          req = urllib.request.Request(url, headers={"User-Agent": "getter-readme-action"})
-          with urllib.request.urlopen(req, timeout=20) as r:
-              feed = json.loads(r.read(256 * 1024).decode("utf-8"))
-
-          def safe(name):
-              # Plain text only: no HTML, links, images or formatting from a name.
-              name = re.sub(r"(?i)(https?://|www\.)\S*|\S+@\S+", "", str(name)).strip()
-              name = html.escape(name, quote=False)
-              return re.sub(r"([\\`*_{}\[\]()#+\-.!|~>])", r"\\\1", name)
-
-          names = []
-          for n in feed.get("wall", []):
-              if isinstance(n, str) and re.sub(r"(?i)(https?://|www\.)\S*|\S+@\S+", "", n).strip() and n not in names:
-                  names.append(n)
-          if names:
-              body = " · ".join(safe(n) for n in names)
-          else:
-              body = "_No names yet. You could be the first!_"
-
-          with open("README.md", encoding="utf-8") as f:
-              readme = f.read()
-          start, end = "<!-- SUPPORTERS:START -->", "<!-- SUPPORTERS:END -->"
-          if start not in readme or end not in readme:
-              sys.exit("README.md has no supporters markers.")
-          head, rest = readme.split(start, 1)
-          _, tail = rest.split(end, 1)
-          updated = head + start + "\n" + body + "\n" + end + tail
-          if updated != readme:
-              with open("README.md", "w", encoding="utf-8") as f:
-                  f.write(updated)
-              print(f"Updated with {len(names)} names.")
-          else:
-              print("No change.")
-          PY
+        run: python3 .github/scripts/update_supporters.py
 
       - name: Commit if changed
         run: |
           if git diff --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md
+          git add README.md SUPPORTERS.md
           git commit -m "Update supporters"
           git push
