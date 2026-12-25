@@ -113,7 +113,6 @@ import com.getter.ui.components.SupportAndDonateDialog
 import com.getter.ui.components.TorrentDeleteDialog
 import com.getter.ui.components.TorrentDetailsBottomSheet
 import com.getter.ui.components.TorrentVlcStreamingTipDialog
-import com.getter.ui.components.TorrentsScreen
 import com.getter.ui.components.VLC_PACKAGE_NAME
 import com.getter.ui.components.buildFirstRunSetupSteps
 import com.getter.ui.navigation.AppDestination
@@ -121,6 +120,7 @@ import com.getter.ui.navigation.NavDestinationIcon
 import com.getter.ui.screens.BrowserNavigationRequest
 import com.getter.ui.screens.BrowserScreen
 import com.getter.ui.screens.DownloadsScreen
+import com.getter.ui.screens.TorrentsScreen
 import com.getter.ui.theme.AppFontFamily
 import com.getter.ui.theme.AppThemeStyle
 import kotlinx.coroutines.Dispatchers
