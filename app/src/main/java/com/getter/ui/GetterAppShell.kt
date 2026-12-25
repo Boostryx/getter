@@ -19,7 +19,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -33,20 +32,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -55,7 +44,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,7 +51,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +65,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
@@ -91,16 +77,13 @@ import com.getter.core.AppUpdateManager
 import com.getter.core.AppUpdateState
 import com.getter.core.BackgroundPermissionsHelper
 import com.getter.core.DeleteActionPreference
-import com.getter.core.DnsOverHttpsResolver
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadScheduler
 import com.getter.core.DownloadStatus
 import com.getter.core.DownloadTask
 import com.getter.core.DuplicateMatch
 import com.getter.core.FileSafetyScanner
-import com.getter.core.MdmFileUtils
 import com.getter.core.OemBackgroundSettings
-import com.getter.core.ProxyType
 import com.getter.core.SafetyVerdict
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
@@ -117,15 +100,11 @@ import com.getter.ui.components.AppNavigationRail
 import com.getter.ui.components.AppUpdateDialog
 import com.getter.ui.components.BandwidthPriorityPermissionDialog
 import com.getter.ui.components.BatchImportDialog
-import com.getter.ui.components.DirectStreamPrepDialog
 import com.getter.ui.components.DownloadDetailsBottomSheet
-import com.getter.ui.components.DownloadSchedulerDialog
 import com.getter.ui.components.DualOptionDeleteDialog
 import com.getter.ui.components.DuplicateDownloadConfirmDialog
 import com.getter.ui.components.FileSafetyReportDialog
 import com.getter.ui.components.FirstRunSetupDialog
-import com.getter.ui.components.FreeNightDataDialog
-import com.getter.ui.components.GlobalSpeedLimitDialog
 import com.getter.ui.components.HarmfulFileOpenWarningDialog
 import com.getter.ui.components.PreFlightDownloadDialog
 import com.getter.ui.components.RawHeadersDialog
@@ -133,7 +112,6 @@ import com.getter.ui.components.ScheduleDownloadDialog
 import com.getter.ui.components.SupportAndDonateDialog
 import com.getter.ui.components.TorrentDeleteDialog
 import com.getter.ui.components.TorrentDetailsBottomSheet
-import com.getter.ui.components.TorrentStreamBufferingDialog
 import com.getter.ui.components.TorrentVlcStreamingTipDialog
 import com.getter.ui.components.TorrentsScreen
 import com.getter.ui.components.VLC_PACKAGE_NAME
@@ -143,10 +121,8 @@ import com.getter.ui.navigation.NavDestinationIcon
 import com.getter.ui.screens.BrowserNavigationRequest
 import com.getter.ui.screens.BrowserScreen
 import com.getter.ui.screens.DownloadsScreen
-import com.getter.ui.screens.SettingsScreen
 import com.getter.ui.theme.AppFontFamily
 import com.getter.ui.theme.AppThemeStyle
-import com.getter.ui.theme.LocalTransferCardSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -220,29 +196,14 @@ fun GetterAppShell(
     val torrentEngineError by TorrentEngineManager.engineError.collectAsStateWithLifecycle()
 
     val maxConnections by UserPreferencesManager.maxThreadsPerTask.collectAsStateWithLifecycle()
-    val maxConcurrentDownloads by UserPreferencesManager.maxConcurrentDownloads.collectAsStateWithLifecycle()
-    val wifiOnlyDownloads by UserPreferencesManager.wifiOnlyDownloads.collectAsStateWithLifecycle()
-    val pauseOnMeteredData by UserPreferencesManager.pauseOnMeteredData.collectAsStateWithLifecycle()
-    val dailyCellularCapMb by UserPreferencesManager.dailyCellularCapMb.collectAsStateWithLifecycle()
-    val dailyCellularUsedBytes by UserPreferencesManager.dailyCellularUsedBytes.collectAsStateWithLifecycle()
-    val perTaskCellularCapMb by UserPreferencesManager.perTaskCellularCapMb.collectAsStateWithLifecycle()
-    val freeNightDataEnabled by UserPreferencesManager.freeNightDataEnabled.collectAsStateWithLifecycle()
-    val freeNightStartMinute by UserPreferencesManager.freeNightStartMinute.collectAsStateWithLifecycle()
-    val freeNightEndMinute by UserPreferencesManager.freeNightEndMinute.collectAsStateWithLifecycle()
-    val autoResumeOnReconnect by UserPreferencesManager.autoResumeOnReconnect.collectAsStateWithLifecycle()
-    val autoRefreshExpiredLinks by UserPreferencesManager.autoRefreshExpiredLinks.collectAsStateWithLifecycle()
     val batteryPromptDismissed by UserPreferencesManager.batteryPromptDismissed.collectAsStateWithLifecycle()
     val downloadDirectory by UserPreferencesManager.downloadDirectory.collectAsStateWithLifecycle()
-    val downloadDirectoryTreeUri by UserPreferencesManager.downloadDirectoryTreeUri.collectAsStateWithLifecycle()
     val deletePref by UserPreferencesManager.deleteActionPreference.collectAsStateWithLifecycle()
     val clipboardGrabberEnabled by UserPreferencesManager.clipboardGrabberEnabled.collectAsStateWithLifecycle()
     val nerdModeEnabled by UserPreferencesManager.nerdModeEnabled.collectAsStateWithLifecycle()
     val showFilePreviews by UserPreferencesManager.showFilePreviews.collectAsStateWithLifecycle()
     val batterySaverEnabled by UserPreferencesManager.batterySaverEnabled.collectAsStateWithLifecycle()
     val smartDuplicateDetection by UserPreferencesManager.smartDuplicateDetection.collectAsStateWithLifecycle()
-    val preallocateDiskSpace by UserPreferencesManager.preallocateDiskSpace.collectAsStateWithLifecycle()
-    val nativeSafetyScanEnabled by UserPreferencesManager.nativeSafetyScanEnabled.collectAsStateWithLifecycle()
-    val bandwidthPriorityMode by UserPreferencesManager.bandwidthPriorityMode.collectAsStateWithLifecycle()
     val safetyReports by FileSafetyScanner.scanReports.collectAsStateWithLifecycle()
     var safetyReportTask by remember { mutableStateOf<DownloadTask?>(null) }
     var harmfulOpenWarningTask by remember { mutableStateOf<DownloadTask?>(null) }
@@ -264,39 +225,11 @@ fun GetterAppShell(
         }
     }
 
-    val torrentMaxDownloadKbps by UserPreferencesManager.torrentMaxDownloadKbps.collectAsStateWithLifecycle()
-    val torrentMaxUploadKbps by UserPreferencesManager.torrentMaxUploadKbps.collectAsStateWithLifecycle()
-    val torrentStopSeedingAtRatioOne by UserPreferencesManager.torrentStopSeedingAtRatioOne.collectAsStateWithLifecycle()
-    val torrentStopSeedingOnMobileData by UserPreferencesManager.torrentStopSeedingOnMobileData.collectAsStateWithLifecycle()
-    val torrentEnableDht by UserPreferencesManager.torrentEnableDht.collectAsStateWithLifecycle()
-    val torrentEnablePex by UserPreferencesManager.torrentEnablePex.collectAsStateWithLifecycle()
-    val torrentEnableLsd by UserPreferencesManager.torrentEnableLsd.collectAsStateWithLifecycle()
-    val torrentPeerCountries by UserPreferencesManager.torrentPeerCountries.collectAsStateWithLifecycle()
-    val torrentEncryptionMode by UserPreferencesManager.torrentEncryptionMode.collectAsStateWithLifecycle()
     val torrentDefaultSequential by UserPreferencesManager.torrentDefaultSequential.collectAsStateWithLifecycle()
-    val torrentAutoExportToPublicDownloads by UserPreferencesManager.torrentAutoExportToPublicDownloads.collectAsStateWithLifecycle()
-    val torrentAutoInjectPublicTrackers by UserPreferencesManager.torrentAutoInjectPublicTrackers.collectAsStateWithLifecycle()
-    val torrentPublicTrackers by UserPreferencesManager.torrentPublicTrackers.collectAsStateWithLifecycle()
-    val torrentTrackersUpdatedAtMs by UserPreferencesManager.torrentTrackersUpdatedAtMs.collectAsStateWithLifecycle()
-    val torrentDhtNodeCount by TorrentEngineManager.dhtNodeCount.collectAsStateWithLifecycle()
-    val torrentHasSavedDhtState by TorrentEngineManager.hasSavedDhtState.collectAsStateWithLifecycle()
 
     val globalSpeedLimitKbps by UserPreferencesManager.globalSpeedLimitKbps.collectAsStateWithLifecycle()
-    val throttleOnlyOnMetered by UserPreferencesManager.throttleOnlyOnMetered.collectAsStateWithLifecycle()
-    val schedulerEnabled by UserPreferencesManager.schedulerEnabled.collectAsStateWithLifecycle()
-    val schedulerStartMinute by UserPreferencesManager.schedulerStartMinute.collectAsStateWithLifecycle()
-    val schedulerEndMinute by UserPreferencesManager.schedulerEndMinute.collectAsStateWithLifecycle()
-    val dnsProvider by UserPreferencesManager.dnsProvider.collectAsStateWithLifecycle()
-    val proxyType by UserPreferencesManager.proxyType.collectAsStateWithLifecycle()
-    val proxyHost by UserPreferencesManager.proxyHost.collectAsStateWithLifecycle()
-    val proxyPort by UserPreferencesManager.proxyPort.collectAsStateWithLifecycle()
-    val proxyUsername by UserPreferencesManager.proxyUsername.collectAsStateWithLifecycle()
-    val proxyPassword by UserPreferencesManager.proxyPassword.collectAsStateWithLifecycle()
-    val realDebridApiKey by UserPreferencesManager.realDebridApiKey.collectAsStateWithLifecycle()
-    val allDebridApiKey by UserPreferencesManager.allDebridApiKey.collectAsStateWithLifecycle()
     val appUpdateState by AppUpdateManager.state.collectAsStateWithLifecycle()
     val autoCheckAppUpdates by UserPreferencesManager.autoCheckAppUpdates.collectAsStateWithLifecycle()
-    val lastAppUpdateCheckAtMs by UserPreferencesManager.lastAppUpdateCheckAtMs.collectAsStateWithLifecycle()
     var showAppUpdateDialog by remember { mutableStateOf(false) }
     var lastAutoPromptedVersion by rememberSaveable { mutableStateOf("") }
     var showSupportDonateDialog by remember { mutableStateOf(false) }
@@ -323,7 +256,6 @@ fun GetterAppShell(
         false -> true
         null -> !oemAcknowledged
     }
-    val resumeInterruptedTransfers by UserPreferencesManager.resumeInterruptedTransfers.collectAsStateWithLifecycle()
     var showBandwidthPriorityPermissionDialog by remember { mutableStateOf(false) }
     var showFirstInstallBgPermissionDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -939,283 +871,22 @@ fun GetterAppShell(
                 }
 
                 if (currentDestination == AppDestination.SETTINGS) {
-                    SettingsScreen(
+                    SettingsTab(
                         themeStyle = themeStyle,
-                        onThemeStyleChange = { UserPreferencesManager.setThemeStyle(it) },
                         fontChoice = fontChoice,
-                        onFontChoiceChange = { UserPreferencesManager.setFontFamily(it) },
-                        transferCardSize = LocalTransferCardSize.current,
-                        onTransferCardSizeChange = { UserPreferencesManager.setTransferCardSize(it) },
                         customThemePrimaryHex = customThemePrimaryHex,
                         customThemeIsDark = customThemeIsDark,
-                        onCustomThemeChange = { hex, isDark ->
-                            UserPreferencesManager.setCustomThemeConfig(hex, isDark)
-                            UserPreferencesManager.setThemeStyle(AppThemeStyle.CUSTOM)
-                        },
-                        showFilePreviews = showFilePreviews,
-                        onShowFilePreviewsChange = { UserPreferencesManager.setShowFilePreviews(it) },
-                        nerdModeEnabled = nerdModeEnabled,
-                        onNerdModeChange = { UserPreferencesManager.setNerdModeEnabled(it) },
-                        maxConnections = maxConnections,
-                        onMaxConnectionsChange = { UserPreferencesManager.setMaxThreadsPerTask(it) },
-                        maxConcurrentDownloads = maxConcurrentDownloads,
-                        onMaxConcurrentChange = { count ->
-                            UserPreferencesManager.setMaxConcurrentDownloads(count)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        batterySaverEnabled = batterySaverEnabled,
-                        onBatterySaverChange = { enabled ->
-                            UserPreferencesManager.setBatterySaverEnabled(enabled)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        smartDuplicateDetection = smartDuplicateDetection,
-                        onSmartDuplicateDetectionChange = { UserPreferencesManager.setSmartDuplicateDetection(it) },
-                        preallocateDiskSpace = preallocateDiskSpace,
-                        onPreallocateDiskSpaceChange = { UserPreferencesManager.setPreallocateDiskSpace(it) },
-                        nativeSafetyScanEnabled = nativeSafetyScanEnabled,
-                        onNativeSafetyScanChange = { UserPreferencesManager.setNativeSafetyScanEnabled(it) },
-                        cachedSafetyReportsCount = safetyReports.size,
-                        onClearSafetyReports = {
-                            FileSafetyScanner.clearAllReports()
-                            Toast.makeText(context, tr("Cleared safety scan history"), Toast.LENGTH_SHORT).show()
-                        },
-                        bandwidthPriorityMode = bandwidthPriorityMode,
-                        isDataUnrestricted = isDataUnrestricted,
-                        onBandwidthPriorityToggle = { desired ->
-                            if (desired) {
-                                if (!isDataUnrestricted || !isBatteryUnrestricted) {
-                                    showBandwidthPriorityPermissionDialog = true
-                                } else {
-                                    UserPreferencesManager.setBandwidthPriorityMode(true)
-                                    TorrentEngineManager.applyEngineSettings()
-                                    Toast.makeText(context, tr("Bandwidth Priority Mode enabled"), Toast.LENGTH_SHORT).show()
-                                }
-                            } else {
-                                UserPreferencesManager.setBandwidthPriorityMode(false)
-                                TorrentEngineManager.applyEngineSettings()
-                            }
-                        },
-                        onRequestUnrestrictedData = {
-                            BackgroundPermissionsHelper.openUnrestrictedDataPrompt(context)
-                        },
                         isBatteryUnrestricted = isBatteryUnrestricted,
+                        isDataUnrestricted = isDataUnrestricted,
                         canScheduleExactAlarms = canScheduleExactAlarms,
-                        autoResumeOnReconnect = autoResumeOnReconnect,
-                        autoRefreshExpiredLinks = autoRefreshExpiredLinks,
-                        onRequestBatteryExemption = {
-                            BackgroundPermissionsHelper.openBatteryOptimizationPrompt(context)
-                        },
-                        onRequestExactAlarms = {
-                            BackgroundPermissionsHelper.openExactAlarmSettings(context)
-                        },
-                        onAutoResumeChange = { enabled ->
-                            UserPreferencesManager.setAutoResumeOnReconnect(enabled)
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                        },
-                        onAutoRefreshLinksChange = { enabled ->
-                            UserPreferencesManager.setAutoRefreshExpiredLinks(enabled)
-                        },
                         oemGuide = oemGuide,
                         oemAutostartAllowed = oemAutostartAllowed,
                         oemAcknowledged = oemAcknowledged,
-                        onOpenOemSettings = { OemBackgroundSettings.open(context) },
-                        onOemAcknowledgedChange = { done -> OemBackgroundSettings.setAcknowledged(done) },
-                        resumeInterruptedTransfers = resumeInterruptedTransfers,
-                        onResumeInterruptedChange = { UserPreferencesManager.setResumeInterruptedTransfers(it) },
-                        wifiOnlyDownloads = wifiOnlyDownloads,
-                        onWifiOnlyChange = { enabled ->
-                            UserPreferencesManager.setWifiOnlyDownloads(enabled)
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                        },
-                        pauseOnMeteredData = pauseOnMeteredData,
-                        onPauseOnMeteredChange = { enabled ->
-                            UserPreferencesManager.setPauseOnMeteredData(enabled)
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                        },
-                        dailyCellularCapMb = dailyCellularCapMb,
-                        dailyCellularUsedBytes = dailyCellularUsedBytes,
-                        onDailyCapChange = { capMb ->
-                            UserPreferencesManager.setDailyCellularCapMb(capMb)
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                        },
-                        onResetDailyUsage = {
-                            UserPreferencesManager.resetDailyCellularUsage()
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                            Toast.makeText(context, tr("Daily mobile counter reset"), Toast.LENGTH_SHORT).show()
-                        },
-                        perTaskCellularCapMb = perTaskCellularCapMb,
-                        onPerTaskCapChange = { capMb ->
-                            UserPreferencesManager.setPerTaskCellularCapMb(capMb)
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                        },
-                        freeNightDataEnabled = freeNightDataEnabled,
-                        freeNightStartMinute = freeNightStartMinute,
-                        freeNightEndMinute = freeNightEndMinute,
-                        onFreeNightToggle = { enabled ->
-                            UserPreferencesManager.setFreeNightDataConfig(
-                                enabled = enabled,
-                                startMinute = freeNightStartMinute,
-                                endMinute = freeNightEndMinute
-                            )
-                            DownloadScheduler.syncScheduleAlarms(context)
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                        },
+                        onAskBandwidthPriorityPermission = { showBandwidthPriorityPermissionDialog = true },
                         onOpenFreeNightDialog = { showFreeNightDialog = true },
-                        onTurnOffAllDataLimits = {
-                            UserPreferencesManager.disableAllMobileDataLimits()
-                            DownloadScheduler.syncScheduleAlarms(context)
-                            DownloadManagerCore.onNetworkOrPolicyChanged()
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                            Toast.makeText(context, tr("All mobile data limits turned off"), Toast.LENGTH_SHORT).show()
-                        },
-                        downloadDirectory = downloadDirectory,
-                        downloadDirectoryTreeUri = downloadDirectoryTreeUri,
-                        onSelectDownloadFolder = { path, treeUri ->
-                            UserPreferencesManager.setDownloadDirectorySelection(path, treeUri)
-                        },
-                        onResetDownloadDirectory = { UserPreferencesManager.resetDownloadDirectory() },
-                        deletePreference = deletePref,
-                        onResetDeletePreference = {
-                            UserPreferencesManager.resetDeleteActionPreference()
-                            Toast.makeText(context, tr("Confirmation prompt restored"), Toast.LENGTH_SHORT).show()
-                        },
-                        clipboardGrabberEnabled = clipboardGrabberEnabled,
-                        onClipboardGrabberChange = { UserPreferencesManager.setClipboardGrabberEnabled(it) },
-                        globalSpeedLimitKbps = globalSpeedLimitKbps,
-                        throttleOnlyOnMetered = throttleOnlyOnMetered,
                         onOpenSpeedLimitDialog = { showSpeedLimitDialog = true },
-                        onThrottleMeteredChange = { enabled ->
-                            UserPreferencesManager.setThrottleOnlyOnMetered(enabled)
-                            DownloadManagerCore.refreshDynamicRateLimits()
-                        },
-                        schedulerEnabled = schedulerEnabled,
-                        schedulerStartMinute = schedulerStartMinute,
-                        schedulerEndMinute = schedulerEndMinute,
-                        onSchedulerToggle = { enabled ->
-                            UserPreferencesManager.setSchedulerConfig(enabled, schedulerStartMinute, schedulerEndMinute)
-                            DownloadScheduler.syncScheduleAlarms(context)
-                            DownloadManagerCore.refreshSchedulerState()
-                        },
                         onOpenSchedulerDialog = { showSchedulerDialog = true },
-                        dnsProvider = dnsProvider,
-                        onDnsProviderChange = { provider ->
-                            UserPreferencesManager.setDnsProvider(provider)
-                            DnsOverHttpsResolver.clearCache()
-                            Toast.makeText(context, tr("DNS set to {0}", provider.displayName), Toast.LENGTH_SHORT).show()
-                        },
-                        proxyType = proxyType,
-                        proxyHost = proxyHost,
-                        proxyPort = proxyPort,
-                        proxyUsername = proxyUsername,
-                        proxyPassword = proxyPassword,
-                        onSaveProxyConfig = { type, host, port, user, pass ->
-                            UserPreferencesManager.setProxyConfig(type, host, port, user, pass)
-                            TorrentEngineManager.applyEngineSettings()
-                            Toast.makeText(
-                                context,
-                                if (type == ProxyType.DIRECT) tr("Direct connection enabled") else tr("{0} proxy saved", type.displayName),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        realDebridApiKey = realDebridApiKey,
-                        allDebridApiKey = allDebridApiKey,
-                        onSaveRealDebridKey = { key ->
-                            UserPreferencesManager.setRealDebridApiKey(key)
-                            Toast.makeText(
-                                context,
-                                if (key.isBlank()) tr("Real-Debrid token cleared") else tr("Real-Debrid token saved"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        onSaveAllDebridKey = { key ->
-                            UserPreferencesManager.setAllDebridApiKey(key)
-                            Toast.makeText(
-                                context,
-                                if (key.isBlank()) tr("AllDebrid key cleared") else tr("AllDebrid key saved"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        torrentMaxDownloadKbps = torrentMaxDownloadKbps,
-                        torrentMaxUploadKbps = torrentMaxUploadKbps,
-                        torrentStopSeedingAtRatioOne = torrentStopSeedingAtRatioOne,
-                        torrentStopSeedingOnMobileData = torrentStopSeedingOnMobileData,
-                        torrentEnableDht = torrentEnableDht,
-                        torrentEnablePex = torrentEnablePex,
-                        torrentEnableLsd = torrentEnableLsd,
-                        torrentPeerCountries = torrentPeerCountries,
-                        torrentEncryptionMode = torrentEncryptionMode,
-                        torrentDefaultSequential = torrentDefaultSequential,
-                        onTorrentMaxDownloadKbpsChange = { kbps ->
-                            UserPreferencesManager.setTorrentMaxDownloadKbps(kbps)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        onTorrentMaxUploadKbpsChange = { kbps ->
-                            UserPreferencesManager.setTorrentMaxUploadKbps(kbps)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        onTorrentStopSeedingAtRatioOneChange = { enabled ->
-                            UserPreferencesManager.setTorrentStopSeedingAtRatioOne(enabled)
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                        },
-                        onTorrentStopSeedingOnMobileDataChange = { enabled ->
-                            UserPreferencesManager.setTorrentStopSeedingOnMobileData(enabled)
-                            TorrentEngineManager.onNetworkOrPolicyChanged()
-                        },
-                        onTorrentEnableDhtChange = { enabled ->
-                            UserPreferencesManager.setTorrentEnableDht(enabled)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        onTorrentEnablePexChange = { enabled ->
-                            UserPreferencesManager.setTorrentEnablePex(enabled)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        onTorrentEnableLsdChange = { enabled ->
-                            UserPreferencesManager.setTorrentEnableLsd(enabled)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        onTorrentPeerCountriesChange = { enabled ->
-                            UserPreferencesManager.setTorrentPeerCountries(enabled)
-                        },
-                        onTorrentEncryptionModeChange = { mode ->
-                            UserPreferencesManager.setTorrentEncryptionMode(mode)
-                            TorrentEngineManager.applyEngineSettings()
-                        },
-                        onTorrentDefaultSequentialChange = { enabled ->
-                            UserPreferencesManager.setTorrentDefaultSequential(enabled)
-                        },
-                        torrentAutoExportToPublicDownloads = torrentAutoExportToPublicDownloads,
-                        torrentAutoInjectPublicTrackers = torrentAutoInjectPublicTrackers,
-                        torrentPublicTrackerCount = torrentPublicTrackers.size,
-                        torrentTrackersUpdatedAtMs = torrentTrackersUpdatedAtMs,
-                        torrentDhtNodeCount = torrentDhtNodeCount,
-                        torrentHasSavedDhtState = torrentHasSavedDhtState,
-                        onTorrentAutoExportChange = { enabled ->
-                            UserPreferencesManager.setTorrentAutoExportToPublicDownloads(enabled)
-                        },
-                        onTorrentAutoInjectTrackersChange = { enabled ->
-                            UserPreferencesManager.setTorrentAutoInjectPublicTrackers(enabled)
-                        },
-                        onUpdatePublicTrackers = {
-                            TorrentEngineManager.refreshPublicTrackersList()
-                        },
-                        onSaveDhtStateNow = {
-                            TorrentEngineManager.saveDhtSessionState()
-                        },
-                        onClearDhtState = {
-                            TorrentEngineManager.clearDhtSessionState()
-                        },
-                        autoCheckAppUpdates = autoCheckAppUpdates,
-                        onAutoCheckAppUpdatesChange = { enabled ->
-                            UserPreferencesManager.setAutoCheckAppUpdates(enabled)
-                        },
-                        appUpdateState = appUpdateState,
-                        lastAppUpdateCheckAtMs = lastAppUpdateCheckAtMs,
+                        // Runs in this scope so the check carries on when the user leaves the Settings tab.
                         onCheckAppUpdatesNow = {
                             scope.launch {
                                 AppUpdateManager.checkForUpdates(context, manual = true)
@@ -1439,14 +1110,7 @@ fun GetterAppShell(
         )
     }
 
-    val torrentStreamBuffering by TorrentEngineManager.streamBufferingState.collectAsState()
-    torrentStreamBuffering?.let { bufferingState ->
-        TorrentStreamBufferingDialog(
-            state = bufferingState,
-            onOpenAnyway = { TorrentEngineManager.forceLaunchBufferedStream() },
-            onCancel = { TorrentEngineManager.cancelStreamBuffering() }
-        )
-    }
+    TorrentStreamBufferingWindow()
 
     if (showBatchImportDialog) {
         BatchImportDialog(
@@ -1479,182 +1143,27 @@ fun GetterAppShell(
     }
 
     if (showSpeedLimitDialog) {
-        GlobalSpeedLimitDialog(
-            currentLimitKbps = globalSpeedLimitKbps,
-            throttleOnlyOnMetered = throttleOnlyOnMetered,
-            onDismiss = { showSpeedLimitDialog = false },
-            onSave = { limitKbps, meteredOnly ->
-                UserPreferencesManager.setGlobalSpeedLimitKbps(limitKbps)
-                UserPreferencesManager.setThrottleOnlyOnMetered(meteredOnly)
-                DownloadManagerCore.refreshDynamicRateLimits()
-                showSpeedLimitDialog = false
-                Toast.makeText(
-                    context,
-                    if (limitKbps <= 0) tr("Speed limit disabled") else tr("Limit set to {0}", MdmFileUtils.formatSpeedLimitKbps(limitKbps)),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
+        SpeedLimitSettingDialog(onDismiss = { showSpeedLimitDialog = false })
     }
 
     if (showSchedulerDialog) {
-        DownloadSchedulerDialog(
-            enabled = schedulerEnabled,
-            startMinute = schedulerStartMinute,
-            endMinute = schedulerEndMinute,
-            onDismiss = { showSchedulerDialog = false },
-            onSave = { enabled, startMin, endMin ->
-                UserPreferencesManager.setSchedulerConfig(enabled, startMin, endMin)
-                DownloadScheduler.syncScheduleAlarms(context)
-                DownloadManagerCore.refreshSchedulerState()
-                showSchedulerDialog = false
-                Toast.makeText(
-                    context,
-                    if (enabled) tr("Overnight scheduler armed") else tr("Overnight scheduler paused"),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
+        SchedulerSettingDialog(onDismiss = { showSchedulerDialog = false })
     }
 
     if (showFreeNightDialog) {
-        FreeNightDataDialog(
-            enabled = freeNightDataEnabled,
-            startMinute = freeNightStartMinute,
-            endMinute = freeNightEndMinute,
-            canScheduleExactAlarms = canScheduleExactAlarms,
-            onRequestExactAlarms = {
-                BackgroundPermissionsHelper.openExactAlarmSettings(context)
-            },
-            onDismiss = { showFreeNightDialog = false },
-            onSave = { enabled, startMin, endMin ->
-                UserPreferencesManager.setFreeNightDataConfig(enabled, startMin, endMin)
-                DownloadScheduler.syncScheduleAlarms(context)
-                DownloadManagerCore.onNetworkOrPolicyChanged()
-                showFreeNightDialog = false
-                Toast.makeText(
-                    context,
-                    if (enabled) tr("Free Night Data hours saved") else tr("Free Night Data turned off"),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
+        FreeNightSettingDialog(canScheduleExactAlarms = canScheduleExactAlarms, onDismiss = { showFreeNightDialog = false })
     }
 
     notificationCancelRequest?.let { request ->
-        val targets = downloads.filter { it.id in request.taskIds && it.status != DownloadStatus.COMPLETED }
-        if (targets.isEmpty()) {
-            LaunchedEffect(request) { notificationCancelRequest = null }
-        } else {
-            AlertDialog(
-                onDismissRequest = { notificationCancelRequest = null },
-                modifier = Modifier.widthIn(max = 520.dp),
-                icon = {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteSweep,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                },
-                title = {
-                    Text(
-                        text = if (targets.size == 1) tr("Cancel this download?") else tr("Cancel {0} downloads?", targets.size)
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = if (targets.size == 1) {
-                                tr("This removes the download and permanently deletes the data downloaded so far. Torrents are not affected.")
-                            } else {
-                                tr("This removes these downloads and permanently deletes the data downloaded so far. Torrents are not affected.")
-                            }
-                        )
-                        targets.take(4).forEach { task ->
-                            Text(
-                                text = "• ${task.title}",
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (targets.size > 4) {
-                            Text(
-                                text = tr("+ {0} more", targets.size - 4),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            notificationCancelRequest = null
-                            targets.forEach { DownloadManagerCore.cancelDownload(it.id) }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        )
-                    ) {
-                        Text(tr("Delete"), maxLines = 1, softWrap = false)
-                    }
-                },
-                dismissButton = {
-                    OutlinedButton(onClick = { notificationCancelRequest = null }) {
-                        Text(tr("Keep"), maxLines = 1, softWrap = false)
-                    }
-                }
-            )
-        }
+        CancelDownloadsDialog(
+            request = request,
+            downloads = downloads,
+            onDismiss = { notificationCancelRequest = null }
+        )
     }
 
     if (showDeleteAllConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteAllConfirmDialog = false },
-            modifier = Modifier.widthIn(max = 520.dp),
-            icon = {
-                Icon(
-                    imageVector = Icons.Filled.DeleteSweep,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error
-                )
-            },
-            title = {
-                Text(text = tr("Delete All Downloads?"))
-            },
-            text = {
-                Text(
-                    text = tr("This will cancel any ongoing downloads and permanently delete all downloaded files from storage and the list.")
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteAllConfirmDialog = false
-                        DownloadManagerCore.deleteAllDownloads(deleteFilesFromStorage = true)
-                        Toast.makeText(
-                            context,
-                            tr("All downloads and files deleted"),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text(tr("Delete All"), maxLines = 1, softWrap = false)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { showDeleteAllConfirmDialog = false }
-                ) {
-                    Text(tr("Cancel"), maxLines = 1, softWrap = false)
-                }
-            }
-        )
+        DeleteAllDownloadsDialog(onDismiss = { showDeleteAllConfirmDialog = false })
     }
 
     pendingPreFlight?.let { req ->
@@ -1886,13 +1395,7 @@ fun GetterAppShell(
         )
     }
 
-    val directStreamPrep by DownloadManagerCore.directStreamPrepState.collectAsState()
-    directStreamPrep?.let { prepState ->
-        DirectStreamPrepDialog(
-            state = prepState,
-            onCancel = { DownloadManagerCore.cancelDirectStreamPrep() }
-        )
-    }
+    DirectStreamPrepWindow()
 
     taskForRawHeaders?.let { headerTask ->
         RawHeadersDialog(
