@@ -92,6 +92,13 @@
             noteAnchor(this);
             return origClick.apply(this, arguments);
         };
+        // Pages also send a click event to a link that was never added to the page, which the
+        // listener above can't see.
+        var origDispatch = HTMLAnchorElement.prototype.dispatchEvent;
+        HTMLAnchorElement.prototype.dispatchEvent = function(ev) {
+            if (ev && ev.type === 'click') noteAnchor(this);
+            return origDispatch.apply(this, arguments);
+        };
     } catch (_) {}
 
     function nameFor(href) {
@@ -104,8 +111,10 @@
         try { host.onBlobError(token, String(message || 'error')); } catch (_) {}
     }
 
-    window.__opdDownloadNameFor = function(href) {
-        return nameFor(href);
+    // Takes a key that Getter already shortened the way keyFor does, so a long data: link isn't sent whole.
+    window.__opdDownloadNameFor = function(key) {
+        var e = namesByKey.get(String(key || ''));
+        return e ? e.name : '';
     };
 
     window.__opdBlobBegin = function(token, url) {
