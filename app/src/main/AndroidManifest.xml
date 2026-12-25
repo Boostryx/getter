@@ -62,6 +62,11 @@
         </intent>
     </queries>
 
+    <!--
+        extractNativeLibs: yt-dlp's Python and FFmpeg run as programs, so they must be real files on the device.
+        usesCleartextTraffic: some download links and torrent trackers only work over plain HTTP.
+        requestLegacyExternalStorage: saves to the Download folder on Android 10. Newer versions ignore it.
+    -->
     <application
         android:allowBackup="false"
         android:extractNativeLibs="true"

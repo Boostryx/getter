@@ -10,6 +10,7 @@ No ads. No tracking. No paywalls.
 
 [![Latest release](https://img.shields.io/github/v/release/Boostryx/getter?style=flat-square&label=latest&color=7C83FD)](https://github.com/Boostryx/getter/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Boostryx/getter/total?style=flat-square&label=downloads&color=2D87FF)](https://github.com/Boostryx/getter/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Boostryx/getter/build.yml?branch=main&style=flat-square&label=build)](https://github.com/Boostryx/getter/actions/workflows/build.yml)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#install)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -21,7 +22,7 @@ No ads. No tracking. No paywalls.
 
 <br />
 
-[Screenshots](#screenshots) · [Features](#features) · [Install](#install) · [Verify](#verify-your-download) · [Build](#building-from-source) · [Report a bug](#report-a-bug) · [Credits](#credits)
+[Screenshots](#screenshots) · [Features](#features) · [Install](#install) · [Permissions](#permissions) · [Verify](#verify-your-download) · [Build](#building-from-source) · [Report a bug](#report-a-bug) · [Credits](#credits)
 
 </div>
 
@@ -91,6 +92,23 @@ No ads. No tracking. No paywalls.
 **Updating:** Getter checks for new versions and offers them in the app (**Settings > About & App Updates**). Updates install over the old version and keep your downloads and settings.
 
 **Recommended:** [VLC for Android](https://play.google.com/store/apps/details?id=org.videolan.vlc) for streaming videos while they download.
+
+---
+
+## Permissions
+
+Getter never asks for your location, contacts, camera or microphone.
+
+| Permission | Why Getter needs it |
+| --- | --- |
+| Internet, network state | Download files, and follow your Wi-Fi-only and mobile data settings |
+| Notifications (Android 13+) | Show progress, with pause and cancel buttons |
+| Storage (Android 10 and older) | Save files to your Download folder. Newer versions don't need it |
+| Foreground service, wake lock | Keep transfers running while the screen is off |
+| Ignore battery optimization | Stop Android from pausing long downloads. Optional |
+| Exact alarms (Android 12+) | Start scheduled downloads on time. Optional |
+| Run at startup | Set your schedules again after a restart, and continue interrupted downloads |
+| Install apps | Install Getter updates you accept, and APKs you download and open |
 
 ---
 
