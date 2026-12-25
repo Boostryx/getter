@@ -2376,12 +2376,13 @@ object TorrentEngineManager {
             val utpMask = peer_info.utp_socket.to_int()
             val seedMask = peer_info.seed.to_int()
 
+            val showCountries = UserPreferencesManager.torrentPeerCountries.value
             val ipsToResolve = mutableListOf<String>()
             val result = rawPeers.map { p ->
                 val fullIp = p.ip().orEmpty()
-                val cleanIp = stripPortFromEndpoint(fullIp)
-                val cachedCountry = resolveCachedOrLanCountry(cleanIp)
-                if (cachedCountry.isEmpty() && cleanIp.isNotBlank()) {
+                val cleanIp = TorrentFileHelper.peerAddress(fullIp)
+                val cachedCountry = resolveCachedOrLanCountry(cleanIp).takeIf { showCountries || it == "LAN" }.orEmpty()
+                if (showCountries && cachedCountry.isEmpty() && cleanIp.isNotBlank()) {
                     ipsToResolve.add(cleanIp)
                 }
                 val flags = p.flags()
@@ -2409,15 +2410,6 @@ object TorrentEngineManager {
             }
             result
         }.getOrDefault(emptyList())
-    }
-
-    private fun stripPortFromEndpoint(endpoint: String): String {
-        val trimmed = endpoint.trim()
-        if (trimmed.startsWith("[")) {
-            return trimmed.substringAfter("[").substringBefore("]")
-        }
-        val colonCount = trimmed.count { it == ':' }
-        return if (colonCount == 1) trimmed.substringBefore(':') else trimmed
     }
 
     private fun resolveCachedOrLanCountry(ip: String): String {
