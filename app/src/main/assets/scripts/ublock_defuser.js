@@ -787,25 +787,43 @@
         reportRefused(verdict, u.href, 'popup');
     }
 
+    // A script is clicking this link. Returns true when it would open a window that isn't allowed.
+    function refuseScriptedLink(anchor) {
+        if (!anchor) return false;
+        const u = parseUrl(anchor.href);
+        if (!isHttpUrl(u) || !targetOpensNewWindow(anchor.getAttribute('target'))) return false;
+        // Browsers ignore the download attribute on links to other sites and open them instead.
+        if (anchor.hasAttribute('download') && u.origin === location.origin) return false;
+        if (!isShieldActive() || wasApprovedInGesture(u.href)) return false;
+        const verdict = judgeNewWindow(u.href, 'anchor-script');
+        if (verdict.allow) {
+            markNewWindowApproved(u.href);
+            return false;
+        }
+        reportRefused(verdict, u.href, 'popup');
+        return true;
+    }
+
     // Scripts that fake a click on a new-window link (a common popunder trick).
     function onSyntheticClick(ev) {
         try {
-            if (!isShieldActive()) return;
             const target = eventTarget(ev);
-            const anchor = target && target.closest ? target.closest('a[href]') : null;
-            if (!anchor || anchor.hasAttribute('download')) return;
-            const u = parseUrl(anchor.href);
-            if (!isHttpUrl(u) || !targetOpensNewWindow(anchor.getAttribute('target'))) return;
-            if (wasApprovedInGesture(u.href)) return;
-            const verdict = judgeNewWindow(u.href, 'anchor-script');
-            if (verdict.allow) {
-                markNewWindowApproved(u.href);
-                return;
+            if (refuseScriptedLink(target && target.closest ? target.closest('a[href]') : null)) {
+                ev.preventDefault();
+                ev.stopImmediatePropagation();
             }
-            ev.preventDefault();
-            ev.stopImmediatePropagation();
-            reportRefused(verdict, u.href, 'popup');
         } catch (_) {}
+    }
+
+    // The click listener on window never sees clicks on links that aren't in the page, or that sit in a
+    // shadow root, so those are judged before the click is sent.
+    function refuseHiddenLinkClick(el) {
+        try {
+            if (!el || el.nodeType !== 1 || el.getRootNode() === document) return false;
+            return refuseScriptedLink(el.closest('a[href]'));
+        } catch (_) {
+            return false;
+        }
     }
 
     window.addEventListener('pointerdown', onGestureStart, { capture: true, passive: true });
@@ -1029,18 +1047,24 @@
         HTMLAnchorElement.prototype.click = new Proxy(origAnchorClick, {
             apply: function(target, thisArg, args) {
                 try {
-                    if (isShieldActive() && thisArg instanceof HTMLAnchorElement && !thisArg.hasAttribute('download')) {
-                        const u = parseUrl(thisArg.href);
-                        if (isHttpUrl(u) && targetOpensNewWindow(thisArg.getAttribute('target')) && !wasApprovedInGesture(u.href)) {
-                            const verdict = judgeNewWindow(u.href, 'anchor-script');
-                            if (!verdict.allow) {
-                                reportRefused(verdict, u.href, 'popup');
-                                return undefined;
-                            }
-                            markNewWindowApproved(u.href);
-                        }
-                    }
+                    if (thisArg instanceof HTMLAnchorElement && refuseScriptedLink(thisArg)) return undefined;
                 } catch (_) {}
+                return Reflect.apply(target, thisArg, args);
+            }
+        });
+        // An element inside a link clicks the link too.
+        const origClick = HTMLElement.prototype.click;
+        HTMLElement.prototype.click = new Proxy(origClick, {
+            apply: function(target, thisArg, args) {
+                if (refuseHiddenLinkClick(thisArg)) return undefined;
+                return Reflect.apply(target, thisArg, args);
+            }
+        });
+        const origDispatch = EventTarget.prototype.dispatchEvent;
+        EventTarget.prototype.dispatchEvent = new Proxy(origDispatch, {
+            apply: function(target, thisArg, args) {
+                const ev = args[0];
+                if (ev && ev.type === 'click' && refuseHiddenLinkClick(thisArg)) return false;
                 return Reflect.apply(target, thisArg, args);
             }
         });
