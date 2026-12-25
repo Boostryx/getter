@@ -87,7 +87,11 @@ import com.getter.core.OemBackgroundSettings
 import com.getter.core.SafetyVerdict
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
+import com.getter.core.cancelTaskSchedule
 import com.getter.core.refreshPageUrlFor
+import com.getter.core.resumePendingBackgroundWork
+import com.getter.core.scheduleTasks
+import com.getter.core.setTaskSpeedLimit
 import com.getter.core.streamMediaDownload
 import com.getter.core.tr
 import com.getter.core.trDynamic

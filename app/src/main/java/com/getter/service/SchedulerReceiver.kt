@@ -10,6 +10,13 @@ import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadScheduler
 import com.getter.core.DownloadStatus
 import com.getter.core.UserPreferencesManager
+import com.getter.core.checkAndStartScheduledTasksSuspend
+import com.getter.core.hasInterruptedWork
+import com.getter.core.onNetworkOrPolicyChangedSuspend
+import com.getter.core.pauseAllForScheduleSuspend
+import com.getter.core.refreshSchedulerState
+import com.getter.core.resumeScheduledQueueSuspend
+import com.getter.core.startScheduledTaskSuspend
 import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
 import kotlinx.coroutines.CoroutineScope

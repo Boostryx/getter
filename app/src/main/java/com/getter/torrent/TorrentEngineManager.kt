@@ -23,6 +23,7 @@ import com.getter.core.FileSafetyScanner
 import com.getter.core.SystemFileIntegration
 import com.getter.core.TorrentEncryptionMode
 import com.getter.core.UserPreferencesManager
+import com.getter.core.effectiveGlobalSpeedLimitKbps
 import com.getter.core.tr
 import com.getter.data.AppDatabase
 import com.getter.data.TorrentDao

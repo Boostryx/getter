@@ -43,6 +43,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.Locale
+import com.getter.core.hasAutoResumePending
+import com.getter.core.pauseForTimeLimitSuspend
+import com.getter.core.resumePendingBackgroundWork
 import com.getter.core.tr
 
 class DownloadForegroundService : Service() {
