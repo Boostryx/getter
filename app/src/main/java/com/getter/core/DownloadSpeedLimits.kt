@@ -32,9 +32,10 @@ fun DownloadManagerCore.refreshDynamicRateLimits() {
 
 fun DownloadManagerCore.setTaskSpeedLimit(taskId: String, kbps: Int) {
     val sanitized = kbps.coerceAtLeast(0)
-    setUserTaskLimit(taskId, sanitized)
     updateInMemoryTask(taskId) { it.copy(speedLimitKbps = sanitized) }
+    setUserTaskLimit(taskId, sanitized)
     scope.launch {
+        awaitFirstSave(taskId)
         downloadDao?.updateTaskSpeedLimit(taskId, sanitized, System.currentTimeMillis())
     }
 }

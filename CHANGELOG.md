@@ -10,6 +10,8 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 ### Fixed
 - Some files saved from websites, such as edited images, were named "download" instead of their real name.
 - The browser's Shield missed popups opened through hidden links.
+- The downloads list could show an old status for a moment, or briefly drop a new download or bring back a deleted one.
+- A speed limit, priority or pause set right after adding a download could be lost.
 
 ### Security
 - Updated four older libraries used for video downloads, which had known security holes.

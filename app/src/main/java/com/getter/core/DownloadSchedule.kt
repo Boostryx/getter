@@ -121,6 +121,7 @@ fun DownloadManagerCore.scheduleTasks(taskIds: Collection<String>, triggerEpochM
             )
         }
         scope.launch {
+            awaitFirstSave(id)
             downloadDao?.updateTaskScheduledStartTime(id, triggerEpochMs)
             downloadDao?.updateTaskStatus(id, DownloadStatus.PAUSED.name, null, statusMessage)
             runtimeOverlays.remove(id)
@@ -141,6 +142,7 @@ fun DownloadManagerCore.cancelTaskSchedule(taskId: String, context: Context? = n
         )
     }
     scope.launch {
+        awaitFirstSave(taskId)
         downloadDao?.updateTaskScheduledStartTime(taskId, null)
         val current = _activeDownloads.value.find { it.id == taskId }
         if (current?.errorMessage?.startsWith("Scheduled for") == true) {

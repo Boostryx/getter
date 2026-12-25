@@ -266,11 +266,10 @@ fun DownloadManagerCore.enqueueMediaDownload(
     )
     taskByteCounters[taskId] = AtomicLong(0L)
     runtimeOverlays[taskId] = RuntimeTaskOverlay(statusOverride = initialStatus, liveDownloadedBytes = 0L)
-    _activeDownloads.update { current -> listOf(task) + current }
+    showNewTasks(listOf(task))
     scope.launch {
         awaitInitialized()
-        downloadDao?.upsertTask(task.toEntity(now))
-        runtimeOverlays.remove(taskId)
+        saveNewTask(task)
         if (startImmediately) pumpQueue() else notifyServiceStateChanged()
     }
     return taskId
