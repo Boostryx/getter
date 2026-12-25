@@ -1,5 +1,7 @@
 package com.getter.ui.components
 
+import com.getter.ui.navigation.AppDestination
+import com.getter.ui.navigation.NavDestinationIcon
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -36,8 +38,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.getter.AppDestination
-import com.getter.NavDestinationIcon
 
 /** Where the side bar puts its tabs, worked out from the height it has. */
 internal data class RailLayout(val roomy: Boolean, val headerHeight: Dp, val itemHeight: Dp, val gap: Dp) {
