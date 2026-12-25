@@ -4,19 +4,16 @@ package com.getter.core
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import com.getter.data.AppDatabase
 import com.getter.data.DownloadDao
 import com.getter.data.DownloadSegmentEntity
 import com.getter.data.DownloadTaskEntity
 import com.getter.service.DownloadForegroundService
 import com.getter.service.ForegroundServiceLauncher
-import com.getter.torrent.TorrentFileHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -39,33 +36,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.io.IOException
-import java.io.RandomAccessFile
-import java.net.HttpURLConnection
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import com.getter.media.MediaDownloadMode
-import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaDownloader
-import com.getter.media.MediaExtractor
-import com.getter.media.MediaHttp
-import com.getter.media.MediaJob
-import com.getter.media.MediaFailure
-import com.getter.media.MediaLinkExpiredException
-import com.getter.media.MediaSniffer
-import com.getter.media.MediaPreferences
-import com.getter.media.MediaRefreshPolicy
-import com.getter.media.MediaItem
-import com.getter.media.MediaFormat
-import com.getter.media.MediaPlaylists
-import com.getter.media.MediaPlaylistOptions
-import com.getter.media.MediaPlaylistEntry
-import com.getter.media.MediaPlaylist
-import com.getter.media.MediaSourceRef
-import com.getter.media.MediaTransferHost
 import kotlin.math.max
 import kotlin.math.min
 
@@ -75,7 +52,6 @@ object DownloadManagerCore {
     const val INTERRUPTED_MESSAGE = "Interrupted by Android · Resumes automatically"
     const val TIME_LIMIT_MESSAGE = "Paused by Android's time limit · Open Getter to resume"
     const val LIVE_BROADCAST_MESSAGE = "Live broadcasts can't be downloaded. Try again after the stream ends."
-    private const val MAX_AUTO_LINK_REFRESH_ATTEMPTS = 2
     internal const val DB_SEGMENT_SYNC_INTERVAL_MS = 1_500L
     internal const val DB_SEGMENT_SYNC_MIN_BYTES = 2L * 1024L * 1024L
 
@@ -85,7 +61,7 @@ object DownloadManagerCore {
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + unhandledCoroutineErrorHandler)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + unhandledCoroutineErrorHandler)
     private val queueMutex = Mutex()
 
     internal val _activeDownloads = MutableStateFlow<List<DownloadTask>>(emptyList())
@@ -94,23 +70,23 @@ object DownloadManagerCore {
     private val _liveSegments = MutableStateFlow<Map<String, List<SegmentSnapshot>>>(emptyMap())
     val liveSegments: StateFlow<Map<String, List<SegmentSnapshot>>> = _liveSegments.asStateFlow()
 
-    private val _refreshingTaskId = MutableStateFlow<String?>(null)
+    internal val _refreshingTaskId = MutableStateFlow<String?>(null)
     val refreshingTaskId: StateFlow<String?> = _refreshingTaskId.asStateFlow()
 
     private val _scheduleBannerText = MutableStateFlow<String?>(null)
     val scheduleBannerText: StateFlow<String?> = _scheduleBannerText.asStateFlow()
 
-    private val _directStreamPrepState = MutableStateFlow<DirectStreamPrepState?>(null)
+    internal val _directStreamPrepState = MutableStateFlow<DirectStreamPrepState?>(null)
     val directStreamPrepState: StateFlow<DirectStreamPrepState?> = _directStreamPrepState.asStateFlow()
 
     @Volatile
-    private var activeDirectStreamPrepJob: Job? = null
+    internal var activeDirectStreamPrepJob: Job? = null
 
     val networkState: StateFlow<NetworkSnapshot>
         get() = NetworkMonitor.networkState
 
-    private val runningJobs = ConcurrentHashMap<String, Job>()
-    private val taskByteCounters = ConcurrentHashMap<String, AtomicLong>()
+    internal val runningJobs = ConcurrentHashMap<String, Job>()
+    internal val taskByteCounters = ConcurrentHashMap<String, AtomicLong>()
     internal val runtimeOverlays = ConcurrentHashMap<String, RuntimeTaskOverlay>()
 
     // Connections currently open for each task, across all its tracks (video and audio download at
@@ -123,41 +99,39 @@ object DownloadManagerCore {
             if (next <= 0) null else next
         }
     }
-    private val hasExplicitTitle = ConcurrentHashMap<String, Boolean>()
+    internal val hasExplicitTitle = ConcurrentHashMap<String, Boolean>()
     internal val activeSegmentTracks = ConcurrentHashMap<String, List<LiveSegmentTrack>>()
     internal val activeAudioSegmentTracks = ConcurrentHashMap<String, List<LiveSegmentTrack>>()
-    private val autoResumeReasons = PersistentReasonMap<AutoPauseReason>(
+    internal val autoResumeReasons = PersistentReasonMap<AutoPauseReason>(
         prefsName = "getter_auto_resume_state",
         key = "http_auto_pause_reasons"
     ) { name -> AutoPauseReason.entries.firstOrNull { it.name == name } }
-    private val bypassDataLimitsTaskIds = ConcurrentHashMap.newKeySet<String>()
-    private val autoRefreshAttemptsByTaskId = ConcurrentHashMap<String, Int>()
+    internal val bypassDataLimitsTaskIds = ConcurrentHashMap.newKeySet<String>()
+    internal val autoRefreshAttemptsByTaskId = ConcurrentHashMap<String, Int>()
     private val mediaWorkSwept = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile
     var tasksLoaded = false
         private set
     internal val offlineRetryCountsByTaskId = ConcurrentHashMap<String, Int>()
-    private val taskCellularUsedBytes = ConcurrentHashMap<String, AtomicLong>()
+    internal val taskCellularUsedBytes = ConcurrentHashMap<String, AtomicLong>()
     internal val transientStageMessages = ConcurrentHashMap<String, String>()
     internal val writableDirCache = ConcurrentHashMap<String, Pair<Long, Boolean>>()
     private val taskControlEpochs = ConcurrentHashMap<String, AtomicLong>()
-    private val terminatingJobs = ConcurrentHashMap<String, Job>()
+    internal val terminatingJobs = ConcurrentHashMap<String, Job>()
     private val pauseHolds = PauseHolds()
-    internal data class StreamPlayheadHint(val byteOffset: Long, val updatedAtMs: Long)
     internal val activeStreamPlayheads = ConcurrentHashMap<String, StreamPlayheadHint>()
     internal val streamSteerableTasks: MutableSet<String> = ConcurrentHashMap.newKeySet()
     internal const val STREAM_PLAYHEAD_TTL_MS = 20_000L
-    private const val MAX_OFFLINE_AUTO_RETRIES = 5
     internal const val RETRY_BUDGET_REFUND_BYTES = 1L * 1024L * 1024L
 
-    private fun currentTaskEpoch(taskId: String): Long =
+    internal fun currentTaskEpoch(taskId: String): Long =
         taskControlEpochs[taskId]?.get() ?: 0L
 
     private fun bumpTaskEpoch(taskId: String): Long =
         taskControlEpochs.computeIfAbsent(taskId) { AtomicLong(0L) }.incrementAndGet()
 
     /** Stops a task's running job the same way pause does: invalidate it, cancel it, drop its sockets. */
-    private fun stopRunningJob(taskId: String) {
+    internal fun stopRunningJob(taskId: String) {
         bumpTaskEpoch(taskId)
         val oldJob = runningJobs.remove(taskId)
         if (oldJob != null) {
@@ -945,7 +919,7 @@ object DownloadManagerCore {
         com.getter.torrent.TorrentEngineManager.onNetworkOrPolicyChangedSuspend()
     }
 
-    private fun evaluateDataPolicyBlockReason(
+    internal fun evaluateDataPolicyBlockReason(
         taskSizeBytes: Long,
         taskId: String
     ): Pair<AutoPauseReason, String>? {
@@ -985,7 +959,7 @@ object DownloadManagerCore {
         return null
     }
 
-    private suspend fun enforceNetworkAndDataPolicy() {
+    internal suspend fun enforceNetworkAndDataPolicy() {
         val dao = downloadDao ?: return
         val snap = NetworkMonitor.currentSnapshot(appContext)
         val currentTasks = _activeDownloads.value
@@ -1163,110 +1137,6 @@ object DownloadManagerCore {
         }
     }
 
-    private suspend fun onTaskCompletedCleanly(
-        ctx: Context,
-        completedTask: DownloadTask,
-        finalFile: File,
-        resolvedMime: String
-    ) {
-        autoResumeReasons.remove(completedTask.id)
-        bypassDataLimitsTaskIds.remove(completedTask.id)
-        autoRefreshAttemptsByTaskId.remove(completedTask.id)
-        offlineRetryCountsByTaskId.remove(completedTask.id)
-        taskCellularUsedBytes.remove(completedTask.id)
-        transientStageMessages.remove(completedTask.id)
-        UserPreferencesManager.flushDailyCellularUsage()
-
-        var updatedTaskForNotify = completedTask
-        val treeUri = completedTask.destinationTreeUri?.takeIf { it.isNotBlank() }
-        val appFallbackRoot = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.absolutePath
-        val wasStagedInAppFallback = !appFallbackRoot.isNullOrBlank() &&
-            finalFile.absolutePath.startsWith(appFallbackRoot)
-        val exportToTree = treeUri != null && wasStagedInAppFallback && finalFile.exists()
-        val exportToDownloads = !exportToTree && wasStagedInAppFallback && finalFile.exists() &&
-            !UserPreferencesManager.downloadDirectory.value.startsWith(appFallbackRoot.orEmpty())
-
-        if (UserPreferencesManager.nativeSafetyScanEnabled.value) {
-            if (exportToTree || exportToDownloads) {
-                // The app-storage copy is deleted once it's copied out, so scan it before that happens.
-                runCatching {
-                    FileSafetyScanner.scanFileNow(
-                        context = ctx,
-                        key = FileSafetyScanner.downloadKey(completedTask.id),
-                        file = finalFile,
-                        displayName = completedTask.title,
-                        mimeType = resolvedMime
-                    )
-                }.onFailure { if (it is CancellationException) throw it }
-            } else {
-                FileSafetyScanner.scanDownloadAsync(
-                    context = ctx,
-                    taskId = completedTask.id,
-                    file = finalFile,
-                    displayTitle = completedTask.title,
-                    mimeType = resolvedMime
-                )
-            }
-        }
-
-        if (exportToTree) {
-            val exportedUri = withContext(Dispatchers.IO) {
-                SystemFileIntegration.exportFileToSafTree(
-                    context = ctx,
-                    sourceFile = finalFile,
-                    treeUriString = treeUri,
-                    displayName = finalFile.name,
-                    mimeType = resolvedMime
-                )
-            }
-            if (exportedUri != null) {
-                val exportedPathStr = exportedUri.toString()
-                withContext(Dispatchers.IO) { runCatching { finalFile.delete() } }
-                updatedTaskForNotify = completedTask.copy(destinationPath = exportedPathStr)
-                updateInMemoryTask(completedTask.id) { it.copy(destinationPath = exportedPathStr) }
-                downloadDao?.updateTaskDestinationMetadata(
-                    taskId = completedTask.id,
-                    title = completedTask.title,
-                    category = completedTask.category.name,
-                    mimeType = resolvedMime,
-                    destinationPath = exportedPathStr
-                )
-            } else {
-                SystemFileIntegration.scanMediaFile(ctx, finalFile, resolvedMime)
-                warnExportFailed(completedTask.title)
-            }
-        } else if (exportToDownloads) {
-            val exportedUri = withContext(Dispatchers.IO) {
-                SystemFileIntegration.exportFileToPublicDownloads(
-                    context = ctx,
-                    sourceFile = finalFile,
-                    displayName = finalFile.name,
-                    mimeType = resolvedMime
-                )
-            }
-            if (exportedUri != null) {
-                val exportedPathStr = exportedUri.toString()
-                withContext(Dispatchers.IO) { runCatching { finalFile.delete() } }
-                updatedTaskForNotify = completedTask.copy(destinationPath = exportedPathStr)
-                updateInMemoryTask(completedTask.id) { it.copy(destinationPath = exportedPathStr) }
-                downloadDao?.updateTaskDestinationMetadata(
-                    taskId = completedTask.id,
-                    title = completedTask.title,
-                    category = completedTask.category.name,
-                    mimeType = resolvedMime,
-                    destinationPath = exportedPathStr
-                )
-            } else {
-                SystemFileIntegration.scanMediaFile(ctx, finalFile, resolvedMime)
-                warnExportFailed(completedTask.title)
-            }
-        } else {
-            SystemFileIntegration.scanMediaFile(ctx, finalFile, resolvedMime)
-        }
-
-        DownloadForegroundService.postCompletionNotification(ctx, updatedTaskForNotify)
-    }
-
     fun setTaskSpeedLimit(taskId: String, kbps: Int) {
         val sanitized = kbps.coerceAtLeast(0)
         setUserTaskLimit(taskId, sanitized)
@@ -1287,7 +1157,7 @@ object DownloadManagerCore {
         }
     }
 
-    private fun setUserTaskLimit(taskId: String, kbps: Int) {
+    internal fun setUserTaskLimit(taskId: String, kbps: Int) {
         val sanitized = kbps.coerceAtLeast(0)
         if (sanitized > 0) userTaskLimitKbps[taskId] = sanitized else userTaskLimitKbps.remove(taskId)
         applyTaskBucketRate(taskId, keepPacing = false)
@@ -2133,7 +2003,7 @@ object DownloadManagerCore {
         allIds.forEach { cancelDownloadSuspend(it) }
     }
 
-    private suspend fun pumpQueue() {
+    internal suspend fun pumpQueue() {
         awaitInitialized()
         queueMutex.withLock {
             val dao = downloadDao ?: return
@@ -2245,1051 +2115,6 @@ object DownloadManagerCore {
         }
     }
 
-    private fun startDownloadExecution(task: DownloadTask, expectedEpoch: Long? = null) {
-        val oldRunning = runningJobs.remove(task.id)
-        if (oldRunning != null) {
-            terminatingJobs[task.id] = oldRunning
-            oldRunning.cancel()
-        }
-        // With expectedEpoch, a pause/delete that lands from here on makes the job exit at once.
-        val execEpoch = expectedEpoch ?: currentTaskEpoch(task.id)
-
-        val job = scope.launch(start = CoroutineStart.LAZY) {
-            val currentJob = coroutineContext[Job]
-            val pendingStop = terminatingJobs[task.id]
-            if (pendingStop != null && pendingStop != currentJob) {
-                runCatching { withTimeoutOrNull(4_000L) { pendingStop.join() } }
-                terminatingJobs.remove(task.id, pendingStop)
-            }
-            if (!isActive || currentTaskEpoch(task.id) != execEpoch) {
-                return@launch
-            }
-            val dao = downloadDao
-            val counter = taskByteCounters.getOrPut(task.id) { AtomicLong(task.downloadedBytes) }
-            counter.set(task.downloadedBytes)
-
-            val speedReporterJob = launch {
-                var previousBytes = counter.get()
-                var previousTimeMs = System.currentTimeMillis()
-                var smoothedSpeedDouble = 0.0
-                var idleTicks = 0
-                var tickCount = 0
-
-                while (isActive) {
-                    val isBatterySaver = UserPreferencesManager.batterySaverEnabled.value
-                    delay(if (isBatterySaver) 1000L else 500L)
-                    val nowMs = System.currentTimeMillis()
-                    val currentBytes = counter.get()
-                    val elapsedMs = max(1L, nowMs - previousTimeMs)
-                    val deltaBytes = max(0L, currentBytes - previousBytes)
-                    val instantSpeed = (deltaBytes * 1000.0) / elapsedMs.toDouble()
-
-                    previousBytes = currentBytes
-                    previousTimeMs = nowMs
-
-                    if (deltaBytes == 0L) {
-                        idleTicks++
-                    } else {
-                        idleTicks = 0
-                    }
-
-                    smoothedSpeedDouble = when {
-                        smoothedSpeedDouble <= 0.0 -> instantSpeed
-                        idleTicks >= 6 -> smoothedSpeedDouble * 0.5
-                        else -> (smoothedSpeedDouble * 0.65) + (instantSpeed * 0.35)
-                    }
-                    val smoothedSpeed = if (idleTicks >= 12 && smoothedSpeedDouble < 256.0) {
-                        0L
-                    } else {
-                        smoothedSpeedDouble.toLong().coerceAtLeast(0L)
-                    }
-
-                    val existingOverlay = runtimeOverlays[task.id]
-                    if (existingOverlay?.statusOverride == DownloadStatus.PAUSED) {
-                        break
-                    }
-
-                    val currentThreads = existingOverlay?.activeThreads ?: task.requestedThreads
-                    runtimeOverlays[task.id] = RuntimeTaskOverlay(
-                        statusOverride = DownloadStatus.DOWNLOADING,
-                        speedBytesPerSec = smoothedSpeed,
-                        activeThreads = currentThreads,
-                        liveDownloadedBytes = currentBytes
-                    )
-
-                    updateInMemoryTask(task.id) { current ->
-                        if (current.status == DownloadStatus.DOWNLOADING) {
-                            current.copy(
-                                downloadedBytes = if (current.totalBytes > 0L) {
-                                    currentBytes.coerceAtMost(current.totalBytes)
-                                } else {
-                                    currentBytes
-                                },
-                                speedBytesPerSec = smoothedSpeed,
-                                activeThreads = currentThreads
-                            )
-                        } else {
-                            current
-                        }
-                    }
-
-                    flushSegmentSnapshotsToState(task.id)
-
-                    tickCount++
-                    val dbFlushTicks = if (isBatterySaver) 4 else 8
-                    if (tickCount % dbFlushTicks == 0) {
-                        refreshDynamicRateLimits()
-                        dao?.updateTaskDownloadedBytes(task.id, currentBytes, nowMs)
-                    }
-                }
-            }
-
-            var activeTask = task
-            try {
-                refreshDynamicRateLimits()
-                if (activeTask.speedLimitKbps > 0) {
-                    setUserTaskLimit(activeTask.id, activeTask.speedLimitKbps)
-                }
-
-                if (MediaDownloadMode.isMedia(activeTask.downloadMode)) {
-                    executeMediaTask(activeTask, counter, speedReporterJob)
-                    return@launch
-                }
-
-                if (DebridClient.isSupportedDebridHost(activeTask.url) && DebridClient.hasAnyConfiguredKey()) {
-                    val debridAttempt = DebridClient.unrestrictIfApplicable(activeTask.url)
-                    if (debridAttempt.isFailure) {
-                        throw debridAttempt.exceptionOrNull() ?: IllegalStateException("Debrid unlock failed")
-                    }
-                    val debridRes = debridAttempt.getOrNull()
-                    if (debridRes != null) {
-                        activeTask = activeTask.copy(
-                            url = debridRes.directUrl,
-                            cookies = null,
-                            refererUrl = null
-                        )
-                        updateInMemoryTask(activeTask.id) { it.copy(url = debridRes.directUrl) }
-                        dao?.updateTaskUrlForRefresh(
-                            taskId = activeTask.id,
-                            newUrl = debridRes.directUrl,
-                            refererUrl = null,
-                            cookies = null,
-                            userAgent = activeTask.userAgent,
-                            status = DownloadStatus.DOWNLOADING.name
-                        )
-                    }
-                }
-
-                val extraHeaders = decodeCustomHeadersMap(activeTask.customHeadersJson)
-                val probe = probeRemoteResourceWithRetry(
-                    url = activeTask.url,
-                    cookies = activeTask.cookies,
-                    userAgent = activeTask.userAgent,
-                    refererUrl = activeTask.refererUrl,
-                    taskId = activeTask.id,
-                    extraHeaders = extraHeaders
-                )
-
-                val lengthChanged = activeTask.totalBytes > 0L && probe.contentLength > 0L && activeTask.totalBytes != probe.contentLength
-                val eTagChanged = ResumeValidator.eTagChanged(
-                    previous = activeTask.serverETag,
-                    current = probe.eTag,
-                    sizeKnownAndUnchanged = activeTask.totalBytes > 0L && probe.contentLength == activeTask.totalBytes
-                )
-
-                dao?.updateTaskServerTelemetry(
-                    taskId = activeTask.id,
-                    latencyMs = probe.latencyMs,
-                    detectedCdn = probe.detectedCdn,
-                    httpStatusLine = probe.httpStatusLine,
-                    rawResponseHeaders = probe.rawHeaders,
-                    serverETag = probe.eTag
-                )
-                updateInMemoryTask(activeTask.id) { current ->
-                    current.copy(
-                        serverLatencyMs = probe.latencyMs,
-                        detectedCdn = probe.detectedCdn,
-                        httpStatusLine = probe.httpStatusLine,
-                        rawResponseHeaders = probe.rawHeaders,
-                        serverETag = probe.eTag
-                    )
-                }
-
-                if (probe.responseCode == HttpURLConnection.HTTP_UNAUTHORIZED ||
-                    probe.responseCode == HttpURLConnection.HTTP_FORBIDDEN ||
-                    probe.responseCode == HttpURLConnection.HTTP_GONE
-                ) {
-                    throw ExpiredDownloadUrlException(
-                        httpCode = probe.responseCode,
-                        message = "HTTP ${probe.responseCode}: Download link expired."
-                    )
-                }
-
-                if (probe.responseCode !in 200..299) {
-                    throw IllegalStateException("Server returned HTTP ${probe.responseCode}")
-                }
-
-                val isHtmlTarget = activeTask.title.endsWith(".html", ignoreCase = true) ||
-                    activeTask.title.endsWith(".htm", ignoreCase = true)
-                if ((probe.detectedHtmlPage || probe.mimeType?.startsWith("text/html", ignoreCase = true) == true) &&
-                    !isHtmlTarget
-                ) {
-                    throw IllegalStateException(
-                        "URL returned an HTML webpage instead of a downloadable file. Open it in the Browser and start the download from the page."
-                    )
-                }
-
-                val cdName = probe.dispositionFileName?.takeIf { it.isNotBlank() }
-                    ?: nameWithServerExtension(activeTask.title, probe.mimeType)
-                val userProvidedTitle = hasExplicitTitle[activeTask.id] == true
-                if (!cdName.isNullOrBlank() && !userProvidedTitle && activeTask.downloadedBytes == 0L) {
-                    val sanitizedCdName = sanitizeFileName(cdName)
-                    if (sanitizedCdName.isNotBlank() && sanitizedCdName != activeTask.title) {
-                        val updatedMime = probe.mimeType ?: inferMimeType(sanitizedCdName, activeTask.url)
-                        val updatedCategory = MdmFileUtils.classifyCategory(sanitizedCdName, activeTask.url, updatedMime)
-                        val curParent = File(activeTask.destinationPath).parentFile?.absolutePath
-                        val defaultCatDir = File(
-                            UserPreferencesManager.downloadDirectory.value,
-                            activeTask.category.folderName
-                        ).absolutePath
-                        val preservedDir = curParent?.takeIf { !it.equals(defaultCatDir, ignoreCase = true) }
-                        val updatedDest = resolveDestinationFile(
-                            cleanFileName = sanitizedCdName,
-                            category = updatedCategory,
-                            customDirectoryPath = preservedDir,
-                            useCategorySubfolder = preservedDir == null
-                        )
-                        activeTask = activeTask.copy(
-                            title = updatedDest.name,
-                            category = updatedCategory,
-                            mimeType = updatedMime,
-                            destinationPath = updatedDest.absolutePath
-                        )
-                        updateInMemoryTask(activeTask.id) { current ->
-                            current.copy(
-                                title = activeTask.title,
-                                category = activeTask.category,
-                                mimeType = activeTask.mimeType,
-                                destinationPath = activeTask.destinationPath
-                            )
-                        }
-                        dao?.updateTaskDestinationMetadata(
-                            taskId = activeTask.id,
-                            title = activeTask.title,
-                            category = activeTask.category.name,
-                            mimeType = activeTask.mimeType,
-                            destinationPath = activeTask.destinationPath
-                        )
-                    }
-                }
-
-                val finalFile = File(activeTask.destinationPath)
-                finalFile.parentFile?.mkdirs()
-
-                val partFile = File("${finalFile.absolutePath}.part")
-                val stagingFile = if (!partFile.exists() && finalFile.exists() && activeTask.downloadedBytes > 0L) {
-                    finalFile
-                } else {
-                    partFile
-                }
-
-                if ((eTagChanged || lengthChanged) && (counter.get() > 0L || stagingFile.exists())) {
-                    dao?.deleteSegmentsForTask(activeTask.id)
-                    counter.set(0L)
-                    runCatching {
-                        if (stagingFile.exists()) stagingFile.delete()
-                        File("${stagingFile.absolutePath}.prealloc").delete()
-                    }
-                    dao?.updateTaskDownloadedBytes(activeTask.id, 0L)
-                }
-
-                // Saved progress only means something if the bytes are still on disk. If the partial file was
-                // deleted or cut short (cleaner app, SD card swap), start over instead of finishing a file
-                // full of zeros and marking it complete.
-                val savedSegments = dao?.getSegmentsForTask(activeTask.id, "MAIN").orEmpty()
-                if (!PartialFileCheck.progressStillOnDisk(
-                        fileExists = stagingFile.exists(),
-                        fileLength = if (stagingFile.exists()) stagingFile.length() else 0L,
-                        savedBytes = counter.get(),
-                        writtenEnds = savedSegments.filter { it.downloadedBytes > 0L }.map { it.startByte + it.downloadedBytes }
-                    )
-                ) {
-                    android.util.Log.w("GetterCore", "Partial file for ${activeTask.id} is missing or short; restarting")
-                    dao?.deleteSegmentsForTask(activeTask.id)
-                    counter.set(0L)
-                    runCatching {
-                        if (stagingFile.exists()) stagingFile.delete()
-                        File("${stagingFile.absolutePath}.prealloc").delete()
-                    }
-                    dao?.updateTaskDownloadedBytes(activeTask.id, 0L)
-                }
-
-                val totalBytes = if (probe.contentLength > 0L) probe.contentLength else activeTask.totalBytes
-                evaluateDataPolicyBlockReason(totalBytes, activeTask.id)?.let { (reason, msg) ->
-                    throw DataLimitPausedException(reason, msg)
-                }
-                val supportsRanges = probe.supportsRanges || (activeTask.supportsRanges && totalBytes > 0L)
-                val existingMainSegs = dao?.getSegmentsForTask(activeTask.id, "MAIN").orEmpty()
-                val effectiveThreads = if (supportsRanges && totalBytes > 1024 * 1024L) {
-                    if (UserPreferencesManager.batterySaverEnabled.value) {
-                        min(2, activeTask.requestedThreads)
-                    } else {
-                        activeTask.requestedThreads
-                    }
-                } else {
-                    1
-                }
-                val resolvedMime = probe.mimeType ?: activeTask.mimeType
-
-                runtimeOverlays[activeTask.id] = RuntimeTaskOverlay(
-                    statusOverride = DownloadStatus.DOWNLOADING,
-                    speedBytesPerSec = 0L,
-                    activeThreads = effectiveThreads,
-                    liveDownloadedBytes = counter.get()
-                )
-
-                updateInMemoryTask(activeTask.id) { current ->
-                    current.copy(
-                        totalBytes = totalBytes,
-                        activeThreads = effectiveThreads,
-                        mimeType = resolvedMime,
-                        supportsRanges = supportsRanges
-                    )
-                }
-
-                dao?.updateTaskProgressAndState(
-                    taskId = activeTask.id,
-                    downloadedBytes = counter.get(),
-                    totalBytes = totalBytes,
-                    status = DownloadStatus.DOWNLOADING.name,
-                    supportsRanges = supportsRanges,
-                    mimeType = resolvedMime,
-                    errorCode = null,
-                    errorMessage = null
-                )
-
-                // Claim the whole size before writing, so a full disk stops the task now instead of
-                // halfway. Filesystems without fallocate (FAT/exFAT cards) keep growing the file as before.
-                if (UserPreferencesManager.preallocateDiskSpace.value && totalBytes > 0L && stagingFile == partFile) {
-                    val reservation = withContext(Dispatchers.IO) { FilePreallocator.reserve(stagingFile, totalBytes) }
-                    if (reservation == FilePreallocator.Result.NOT_ENOUGH_SPACE) {
-                        throw IOException("Not enough storage space available")
-                    }
-                }
-
-                val usedMultiPart = (effectiveThreads > 1 || (supportsRanges && existingMainSegs.size > 1)) && totalBytes > 0L
-                if (usedMultiPart) {
-                    executeMultiThreadedDownload(
-                        task = activeTask.copy(totalBytes = totalBytes, supportsRanges = true, mimeType = resolvedMime),
-                        stagingFile = stagingFile,
-                        totalBytes = totalBytes,
-                        threadCount = effectiveThreads,
-                        byteCounter = counter
-                    )
-                } else {
-                    executeSingleStreamDownload(
-                        task = activeTask.copy(totalBytes = totalBytes, supportsRanges = supportsRanges, mimeType = resolvedMime),
-                        stagingFile = stagingFile,
-                        totalBytes = totalBytes,
-                        supportsRange = supportsRanges,
-                        byteCounter = counter
-                    )
-                }
-
-                val transferredBytes = counter.get()
-                if (totalBytes > 0L && transferredBytes < totalBytes) {
-                    throw IllegalStateException("Transfer incomplete ($transferredBytes / $totalBytes bytes)")
-                }
-
-                if (totalBytes > 0L && stagingFile.exists()) {
-                    val onDisk = stagingFile.length()
-                    if (onDisk > totalBytes && usedMultiPart) {
-                        RandomAccessFile(stagingFile, "rw").use { it.setLength(totalBytes) }
-                    } else if (onDisk < totalBytes) {
-                        throw IllegalStateException("Download ended early ($onDisk / $totalBytes bytes on disk)")
-                    }
-                }
-
-                if (stagingFile != finalFile) {
-                    commitStagingFile(stagingFile, finalFile, totalBytes)
-                }
-
-                speedReporterJob.cancel()
-                val finalBytes = if (totalBytes > 0L) totalBytes else transferredBytes
-                markAllLiveSegmentsCompleted(activeTask.id)
-                activeSegmentTracks.remove(activeTask.id)
-                runtimeOverlays.remove(activeTask.id)
-
-                updateInMemoryTask(activeTask.id) { current ->
-                    current.copy(
-                        downloadedBytes = finalBytes,
-                        totalBytes = if (current.totalBytes <= 0L) finalBytes else current.totalBytes,
-                        speedBytesPerSec = 0L,
-                        activeThreads = 0,
-                        status = DownloadStatus.COMPLETED,
-                        errorCode = null,
-                        errorMessage = null
-                    )
-                }
-
-                dao?.updateTaskProgressAndState(
-                    taskId = activeTask.id,
-                    downloadedBytes = finalBytes,
-                    totalBytes = if (totalBytes <= 0L) finalBytes else totalBytes,
-                    status = DownloadStatus.COMPLETED.name,
-                    supportsRanges = supportsRanges,
-                    mimeType = resolvedMime,
-                    errorCode = null,
-                    errorMessage = null
-                )
-
-                appContext?.let { ctx ->
-                    val completedTask = activeTask.copy(
-                        downloadedBytes = finalBytes,
-                        totalBytes = if (totalBytes <= 0L) finalBytes else totalBytes,
-                        speedBytesPerSec = 0L,
-                        activeThreads = 0,
-                        mimeType = resolvedMime,
-                        status = DownloadStatus.COMPLETED,
-                        errorCode = null,
-                        errorMessage = null
-                    )
-                    onTaskCompletedCleanly(ctx, completedTask, finalFile, resolvedMime)
-                }
-            } catch (cancelled: CancellationException) {
-                speedReporterJob.cancel()
-                flushSegmentSnapshotsToState(task.id)
-                activeSegmentTracks.remove(task.id)
-                UserPreferencesManager.flushDailyCellularUsage()
-                throw cancelled
-            } catch (dataLimitPaused: DataLimitPausedException) {
-                speedReporterJob.cancel()
-                flushSegmentSnapshotsToState(task.id)
-                activeSegmentTracks.remove(task.id)
-                UserPreferencesManager.flushDailyCellularUsage()
-                if (currentTaskEpoch(task.id) == execEpoch) {
-                    runtimeOverlays.remove(task.id)
-                    val savedBytes = counter.get()
-                    autoResumeReasons[task.id] = dataLimitPaused.reason
-                    updateInMemoryTask(task.id) { current ->
-                        current.copy(
-                            downloadedBytes = savedBytes,
-                            speedBytesPerSec = 0L,
-                            activeThreads = 0,
-                            status = DownloadStatus.PAUSED,
-                            errorCode = null,
-                            errorMessage = dataLimitPaused.reasonMessage
-                        )
-                    }
-                    dao?.updateTaskDownloadedBytes(task.id, savedBytes)
-                    dao?.updateTaskStatus(
-                        taskId = task.id,
-                        status = DownloadStatus.PAUSED.name,
-                        errorCode = null,
-                        errorMessage = dataLimitPaused.reasonMessage
-                    )
-                }
-            } catch (expired: ExpiredDownloadUrlException) {
-                speedReporterJob.cancel()
-                flushSegmentSnapshotsToState(task.id)
-                activeSegmentTracks.remove(task.id)
-                transientStageMessages.remove(task.id)
-                UserPreferencesManager.flushDailyCellularUsage()
-                if (currentTaskEpoch(task.id) == execEpoch) {
-                    runtimeOverlays.remove(task.id)
-                    val savedBytes = counter.get()
-                    dao?.updateTaskDownloadedBytes(task.id, savedBytes)
-
-                    val autoRefreshed = if (isActive && UserPreferencesManager.autoRefreshExpiredLinks.value) {
-                        tryAutoRefreshExpiredTask(activeTask.copy(downloadedBytes = savedBytes))
-                    } else {
-                        false
-                    }
-
-                    if (!autoRefreshed && isActive) {
-                        updateInMemoryTask(task.id) { current ->
-                            current.copy(
-                                downloadedBytes = savedBytes,
-                                speedBytesPerSec = 0L,
-                                activeThreads = 0,
-                                status = DownloadStatus.NEEDS_REFRESH,
-                                errorCode = expired.httpCode,
-                                errorMessage = expired.message
-                            )
-                        }
-                        dao?.updateTaskStatus(
-                            taskId = task.id,
-                            status = DownloadStatus.NEEDS_REFRESH.name,
-                            errorCode = expired.httpCode,
-                            errorMessage = expired.message
-                        )
-                    }
-                }
-            } catch (e: Throwable) {
-                if (e is CancellationException) throw e
-                speedReporterJob.cancel()
-                flushSegmentSnapshotsToState(task.id)
-                activeSegmentTracks.remove(task.id)
-                transientStageMessages.remove(task.id)
-                UserPreferencesManager.flushDailyCellularUsage()
-                if (isActive && currentTaskEpoch(task.id) == execEpoch) {
-                    runtimeOverlays.remove(task.id)
-                    if (e is RemoteFileChangedException) {
-                        runCatching { dao?.deleteSegmentsForTask(task.id) }
-                        counter.set(0L)
-                        runCatching { File("${activeTask.destinationPath}.part").delete() }
-                        FilePreallocator.release(File("${activeTask.destinationPath}.part"))
-                    }
-                    val savedBytes = counter.get()
-                    val isTransient = e is Exception && NetworkMonitor.isTransientNetworkError(e)
-                    val connectedNow = NetworkMonitor.currentSnapshot(appContext).isConnected
-                    val retriesUsed = offlineRetryCountsByTaskId[task.id] ?: 0
-                    val withinAutoRetryCap = !connectedNow || retriesUsed < MAX_OFFLINE_AUTO_RETRIES
-                    val shouldAutoResume = isTransient &&
-                        UserPreferencesManager.autoResumeOnReconnect.value &&
-                        withinAutoRetryCap
-
-                    if (shouldAutoResume) {
-                        if (connectedNow) {
-                            offlineRetryCountsByTaskId[task.id] = retriesUsed + 1
-                        } else {
-                            offlineRetryCountsByTaskId.remove(task.id)
-                        }
-                        val friendlyWaitMsg = if (connectedNow) {
-                            "Connection dropped · Auto-resuming…"
-                        } else {
-                            "Waiting for connection"
-                        }
-                        autoResumeReasons[task.id] = AutoPauseReason.OFFLINE
-                        updateInMemoryTask(task.id) { current ->
-                            current.copy(
-                                downloadedBytes = savedBytes,
-                                speedBytesPerSec = 0L,
-                                activeThreads = 0,
-                                status = DownloadStatus.PAUSED,
-                                errorCode = null,
-                                errorMessage = friendlyWaitMsg
-                            )
-                        }
-                        dao?.updateTaskDownloadedBytes(task.id, savedBytes)
-                        dao?.updateTaskStatus(
-                            taskId = task.id,
-                            status = DownloadStatus.PAUSED.name,
-                            errorCode = null,
-                            errorMessage = friendlyWaitMsg
-                        )
-                        if (connectedNow) {
-                            val retryAttempt = retriesUsed + 1
-                            scope.launch {
-                                delay(NetworkMonitor.computeBackoffWithJitterMs(retryAttempt + 1, baseMs = 2_500L, maxMs = 15_000L))
-                                enforceNetworkAndDataPolicy()
-                            }
-                        }
-                    } else {
-                        val errMsg = when (e) {
-                            is OutOfMemoryError -> "Low device memory during download · Try lowering threads or retrying"
-                            is UnsatisfiedLinkError -> "A required system component isn't available on this device"
-                            is Exception -> formatFriendlyError(e)
-                            else -> e.message?.take(140)?.ifBlank { null } ?: "Download failed unexpectedly"
-                        }
-                        updateInMemoryTask(task.id) { current ->
-                            current.copy(
-                                downloadedBytes = savedBytes,
-                                speedBytesPerSec = 0L,
-                                activeThreads = 0,
-                                status = DownloadStatus.FAILED,
-                                errorMessage = errMsg
-                            )
-                        }
-                        dao?.updateTaskDownloadedBytes(task.id, savedBytes)
-                        dao?.updateTaskStatus(
-                            taskId = task.id,
-                            status = DownloadStatus.FAILED.name,
-                            errorCode = null,
-                            errorMessage = errMsg
-                        )
-                    }
-                }
-            } finally {
-                if (currentJob != null) {
-                    runningJobs.remove(task.id, currentJob)
-                } else {
-                    runningJobs.remove(task.id)
-                }
-                scope.launch { pumpQueue() }
-            }
-        }
-
-        runningJobs[task.id] = job
-        job.start()
-    }
-
-    private suspend fun executeMediaTask(task: DownloadTask, counter: AtomicLong, speedReporterJob: Job) {
-        val ctx = appContext ?: throw IllegalStateException("Download engine not ready")
-        val dao = downloadDao
-        val source = MediaSourceRef.decode(task.extractorSourceUrl)
-        val session = MediaHttp.Session(
-            cookies = task.cookies,
-            cookieHost = MediaHttp.hostOf(source?.pageUrl ?: task.refererUrl ?: task.url),
-            userAgent = task.userAgent,
-            referer = task.refererUrl,
-            headers = decodeCustomHeadersMap(task.customHeadersJson),
-            allowBrowserCookies = source?.incognito != true
-        )
-        val job = MediaJob(
-            mode = task.downloadMode.orEmpty(),
-            url = task.url,
-            audioUrl = task.companionAudioUrl,
-            output = File(task.destinationPath),
-            session = session,
-            connections = task.requestedThreads.coerceIn(1, 16),
-            source = source
-        )
-        runtimeOverlays[task.id] = RuntimeTaskOverlay(
-            statusOverride = DownloadStatus.DOWNLOADING,
-            speedBytesPerSec = 0L,
-            activeThreads = job.connections,
-            liveDownloadedBytes = counter.get()
-        )
-        updateInMemoryTask(task.id) { it.copy(status = DownloadStatus.DOWNLOADING, errorCode = null, errorMessage = null) }
-        dao?.updateTaskStatus(taskId = task.id, status = DownloadStatus.DOWNLOADING.name, errorCode = null, errorMessage = null)
-
-        val host = object : MediaTransferHost {
-            override val context: Context = ctx
-            override val taskId: String = task.id
-            override val counter: AtomicLong = counter
-            @Volatile private var lastTotal = task.totalBytes
-            @Volatile private var lastTotalSavedAt = 0L
-
-            override suspend fun onBytes(bytes: Int) {
-                trackTransferredBytes(task.id, bytes.toLong())
-                offlineRetryCountsByTaskId.remove(task.id)
-                TokenBucketLimiter.consumePair(bytes, globalTokenBucket, taskTokenBuckets[task.id])
-            }
-
-            override fun accountOnly(bytes: Long) {
-                trackTransferredBytes(task.id, bytes)
-                offlineRetryCountsByTaskId.remove(task.id)
-            }
-
-            override fun setTotalBytes(bytes: Long) {
-                if (bytes <= 0L || bytes == lastTotal) return
-                lastTotal = bytes
-                updateInMemoryTask(task.id) { it.copy(totalBytes = bytes) }
-                val now = System.currentTimeMillis()
-                if (now - lastTotalSavedAt >= 5_000L) {
-                    lastTotalSavedAt = now
-                    scope.launch { runCatching { dao?.updateTaskTotalBytes(task.id, bytes) } }
-                }
-            }
-
-            override fun setStage(message: String?) {
-                if (message == null) transientStageMessages.remove(task.id) else transientStageMessages[task.id] = message
-                updateInMemoryTask(task.id) { cur ->
-                    if (cur.status == DownloadStatus.DOWNLOADING && cur.errorMessage != message) cur.copy(errorMessage = message) else cur
-                }
-            }
-
-            override fun setConnections(count: Int) {
-                runtimeOverlays[task.id]?.let { runtimeOverlays[task.id] = it.copy(activeThreads = count) }
-                updateInMemoryTask(task.id) { it.copy(activeThreads = count) }
-            }
-
-            override fun onFinalizing(message: String) {
-                speedReporterJob.cancel()
-                transientStageMessages.remove(task.id)
-                runtimeOverlays[task.id] = RuntimeTaskOverlay(
-                    statusOverride = DownloadStatus.MERGING,
-                    speedBytesPerSec = 0L,
-                    activeThreads = 0,
-                    liveDownloadedBytes = counter.get()
-                )
-                updateInMemoryTask(task.id) {
-                    it.copy(
-                        status = DownloadStatus.MERGING,
-                        speedBytesPerSec = 0L,
-                        activeThreads = 0,
-                        downloadedBytes = counter.get(),
-                        totalBytes = maxOf(it.totalBytes, counter.get()),
-                        errorMessage = message
-                    )
-                }
-            }
-
-            override fun currentLimitKbps(): Int {
-                val g = globalTokenBucket.getRateKbps()
-                val t = taskTokenBuckets[task.id]?.getRateKbps() ?: 0
-                return when {
-                    g > 0 && t > 0 -> min(g, t)
-                    g > 0 -> g
-                    else -> t
-                }
-            }
-
-            override suspend fun awaitNetwork() {
-                if (!NetworkMonitor.currentSnapshot(appContext).isConnected) {
-                    setStage("Waiting for connection…")
-                    NetworkMonitor.awaitConnectivity(45_000L)
-                    setStage(null)
-                }
-            }
-        }
-
-        val result = try {
-            MediaDownloader.run(job, host)
-        } catch (expired: MediaLinkExpiredException) {
-            throw ExpiredDownloadUrlException(expired.httpCode, expired.message ?: "HTTP ${expired.httpCode}: link expired")
-        }
-        speedReporterJob.cancel()
-
-        val finalBytes = result.length()
-        val resolvedMime = inferMimeType(result.name, result.absolutePath)
-        val category = MdmFileUtils.classifyCategory(result.name, task.url, resolvedMime)
-        if (result.absolutePath != task.destinationPath) {
-            updateInMemoryTask(task.id) { it.copy(title = result.name, destinationPath = result.absolutePath, mimeType = resolvedMime, category = category) }
-            dao?.updateTaskDestinationMetadata(
-                taskId = task.id,
-                title = result.name,
-                category = category.name,
-                mimeType = resolvedMime,
-                destinationPath = result.absolutePath
-            )
-        }
-        runtimeOverlays.remove(task.id)
-        transientStageMessages.remove(task.id)
-        updateInMemoryTask(task.id) { current ->
-            current.copy(
-                downloadedBytes = finalBytes,
-                totalBytes = finalBytes,
-                speedBytesPerSec = 0L,
-                activeThreads = 0,
-                status = DownloadStatus.COMPLETED,
-                mimeType = resolvedMime,
-                errorCode = null,
-                errorMessage = null
-            )
-        }
-        dao?.updateTaskProgressAndState(
-            taskId = task.id,
-            downloadedBytes = finalBytes,
-            totalBytes = finalBytes,
-            status = DownloadStatus.COMPLETED.name,
-            supportsRanges = true,
-            mimeType = resolvedMime,
-            errorCode = null,
-            errorMessage = null
-        )
-        val completedTask = task.copy(
-            title = result.name,
-            destinationPath = result.absolutePath,
-            downloadedBytes = finalBytes,
-            totalBytes = finalBytes,
-            speedBytesPerSec = 0L,
-            activeThreads = 0,
-            mimeType = resolvedMime,
-            category = category,
-            status = DownloadStatus.COMPLETED,
-            errorCode = null,
-            errorMessage = null
-        )
-        onTaskCompletedCleanly(ctx, completedTask, result, resolvedMime)
-    }
-
-    fun enqueueMediaDownload(
-        context: Context,
-        request: MediaDownloadRequest,
-        startImmediately: Boolean = true,
-        // Save into this folder instead of the category folder (a playlist's own folder).
-        directoryPath: String? = null
-    ): String {
-        init(context)
-        MediaPreferences.init(context)
-        val format = request.format
-        val taskId = UUID.randomUUID().toString()
-        hasExplicitTitle[taskId] = true
-        val ext = mediaContainerFor(request)
-        val fileName = mediaFileNameFor(request)
-        val mimeType = inferMimeType(fileName, format.url)
-        val category = MdmFileUtils.classifyCategory(fileName, format.url, mimeType)
-        val treeUri = UserPreferencesManager.downloadDirectoryTreeUri.value
-        val destinationFile = if (directoryPath != null) {
-            resolveDestinationFile(
-                cleanFileName = fileName,
-                category = category,
-                customDirectoryPath = directoryPath,
-                useCategorySubfolder = false
-            )
-        } else {
-            resolveDestinationFile(cleanFileName = fileName, category = category)
-        }
-        val headers = format.headers
-        val userAgent = mediaUserAgentFor(request)
-        val referer = mediaRefererFor(request)
-        // A live broadcast would record until storage runs out, so it isn't started.
-        if (request.item.isLive) throw MediaFailure(LIVE_BROADCAST_MESSAGE)
-        val source = mediaSourceFor(request)
-        val now = System.currentTimeMillis()
-        val initialStatus = if (startImmediately) DownloadStatus.QUEUED else DownloadStatus.PAUSED
-        val task = DownloadTask(
-            id = taskId,
-            title = destinationFile.name,
-            url = format.url,
-            refererUrl = referer,
-            totalBytes = format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate } ?: -1L,
-            downloadedBytes = 0L,
-            speedBytesPerSec = 0L,
-            activeThreads = 0,
-            status = initialStatus,
-            category = category,
-            mimeType = mimeType,
-            destinationPath = destinationFile.absolutePath,
-            cookies = request.cookies,
-            userAgent = userAgent,
-            requestedThreads = MediaPreferences.segmentConnections.value,
-            supportsRanges = format.mode != null,
-            errorMessage = if (startImmediately) null else DEFERRED_QUEUE_MESSAGE,
-            companionAudioUrl = format.audioUrl,
-            mergeContainer = ext,
-            extractorSourceUrl = source.encode(),
-            downloadMode = format.mode,
-            thumbnailUrl = request.item.thumbnailUrl,
-            destinationTreeUri = treeUri,
-            customHeadersJson = encodeCustomHeadersJson(headers),
-            createdAt = now
-        )
-        taskByteCounters[taskId] = AtomicLong(0L)
-        runtimeOverlays[taskId] = RuntimeTaskOverlay(statusOverride = initialStatus, liveDownloadedBytes = 0L)
-        _activeDownloads.update { current -> listOf(task) + current }
-        scope.launch {
-            awaitInitialized()
-            downloadDao?.upsertTask(task.toEntity(now))
-            runtimeOverlays.remove(taskId)
-            if (startImmediately) pumpQueue() else notifyServiceStateChanged()
-        }
-        return taskId
-    }
-
-    /**
-     * Adds one video-tools download per picked playlist entry, in playlist order. Each is fetched from
-     * its own page when its turn in the queue comes, so links can't go stale while the queue is long.
-     * Returns how many were added.
-     */
-    fun enqueueMediaPlaylist(
-        context: Context,
-        playlist: MediaPlaylist,
-        entries: List<MediaPlaylistEntry>,
-        options: MediaPlaylistOptions,
-        cookies: String?,
-        incognito: Boolean
-    ): Int {
-        init(context)
-        MediaPreferences.init(context)
-        val picked = entries.filter { !it.isPlaylist && it.available }.distinctBy { it.url }.sortedBy { it.index }
-        if (picked.isEmpty()) return 0
-        val container = options.container.lowercase(Locale.ROOT)
-        val selector = MediaPlaylists.selectorFor(options.maxHeight, options.audioOnly, container)
-        val highestIndex = picked.maxOf { it.index }
-        val folder = if (options.useFolder) {
-            val sampleName = "playlist.$container"
-            val category = MdmFileUtils.classifyCategory(sampleName, sampleName, inferMimeType(sampleName, sampleName))
-            File(File(UserPreferencesManager.downloadDirectory.value, category.folderName), MediaPlaylists.folderName(playlist)).absolutePath
-        } else {
-            null
-        }
-        var added = 0
-        for (entry in picked) {
-            val format = MediaFormat(
-                id = "playlist-${options.maxHeight}-${if (options.audioOnly) "a" else "v"}",
-                url = entry.url,
-                mode = MediaDownloadMode.YTDLP,
-                height = if (options.audioOnly) 0 else options.maxHeight,
-                ext = container,
-                isAudioOnly = options.audioOnly,
-                ytdlpSelector = selector,
-                note = if (options.maxHeight <= 0 && !options.audioOnly) "Best" else null,
-                source = "yt-dlp-playlist"
-            )
-            val title = MediaPlaylists.fileTitle(entry, options.numberFiles, highestIndex)
-            val item = MediaItem(
-                title = title,
-                pageUrl = entry.url,
-                thumbnailUrl = entry.thumbnailUrl,
-                durationSec = entry.durationSec,
-                formats = listOf(format),
-                extractor = "playlist"
-            )
-            val request = MediaDownloadRequest(
-                title = title,
-                format = format,
-                item = item,
-                cookies = cookies,
-                // The video tools pick their own user agent: a phone browser's makes sites such as
-                // YouTube answer with mobile pages the tools can't read.
-                userAgent = null,
-                refererUrl = null,
-                container = container,
-                incognito = incognito
-            )
-            runCatching { enqueueMediaDownload(context, request, startImmediately = true, directoryPath = folder) }
-                .onSuccess { added++ }
-                .onFailure { android.util.Log.w("GetterCore", "Couldn't add playlist entry ${entry.index}: $it") }
-        }
-        return added
-    }
-
-    private fun mediaContainerFor(request: MediaDownloadRequest): String =
-        request.container.lowercase(Locale.ROOT).ifBlank { request.format.ext }
-
-    private fun mediaFileNameFor(request: MediaDownloadRequest): String =
-        cleanMediaTitle(request.title).ifBlank { "video" } + "." + mediaContainerFor(request)
-
-    private fun mediaUserAgentFor(request: MediaDownloadRequest): String? =
-        request.format.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: request.userAgent
-
-    private fun mediaRefererFor(request: MediaDownloadRequest): String? =
-        request.format.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value
-            ?: request.refererUrl ?: request.item.pageUrl.takeIf { it != request.format.url }
-
-    private fun mediaSourceFor(request: MediaDownloadRequest): MediaSourceRef = MediaSourceRef(
-        pageUrl = request.item.pageUrl,
-        selector = request.format.ytdlpSelector,
-        height = request.format.height,
-        audioOnly = request.format.isAudioOnly,
-        streamUrl = request.format.url,
-        incognito = request.incognito
-    )
-
-    /** The page to open in the browser to get a fresh link: a video download's own page, else the referring page. */
-    fun refreshPageUrlFor(task: DownloadTask): String? {
-        val page = MediaSourceRef.decode(task.extractorSourceUrl)?.pageUrl
-            ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
-        return page ?: task.refererUrl?.takeIf { it.isNotBlank() }
-    }
-
-    /**
-     * Applies a video picked in "Download video" to the video download whose link is being refreshed
-     * ([taskId]) instead of adding a second download. The same quality and format carries on from
-     * where it stopped; another quality or format from the same page starts that download over with
-     * the new choice. Returns false when the pick isn't for that download (another site, a live
-     * broadcast, a download that is running or finished); the caller then adds a new download.
-     */
-    fun refreshMediaTaskFromPicker(context: Context, taskId: String, request: MediaDownloadRequest): Boolean {
-        init(context)
-        MediaPreferences.init(context)
-        if (request.item.isLive) return false
-        val task = _activeDownloads.value.firstOrNull { it.id == taskId } ?: return false
-        if (task.status != DownloadStatus.NEEDS_REFRESH &&
-            task.status != DownloadStatus.FAILED &&
-            task.status != DownloadStatus.PAUSED
-        ) return false
-        val format = request.format
-        val oldSource = MediaSourceRef.decode(task.extractorSourceUrl)
-        val container = mediaContainerFor(request)
-        val action = MediaRefreshPolicy.decide(
-            taskMode = task.downloadMode,
-            taskContainer = task.mergeContainer,
-            source = oldSource,
-            taskRefererUrl = task.refererUrl,
-            pickedPageUrl = request.item.pageUrl,
-            format = format,
-            pickedContainer = container
-        )
-        if (action == MediaRefreshPolicy.Action.NEW_DOWNLOAD) return false
-
-        val restart = action == MediaRefreshPolicy.Action.RESTART
-        val newSource = mediaSourceFor(request)
-        val userAgent = mediaUserAgentFor(request) ?: task.userAgent
-        val referer = mediaRefererFor(request) ?: task.refererUrl
-        val title: String
-        val destinationPath: String
-        val mimeType: String
-        val category: DownloadCategory
-        if (restart) {
-            // Keep the download's current name (it is already unique, and may have been edited);
-            // only the extension follows the newly picked container.
-            val oldFile = File(task.destinationPath)
-            val fileName = oldFile.nameWithoutExtension.ifBlank { cleanMediaTitle(request.title).ifBlank { "video" } } + "." + container
-            mimeType = inferMimeType(fileName, format.url)
-            category = MdmFileUtils.classifyCategory(fileName, format.url, mimeType)
-            val destination = if (fileName.equals(oldFile.name, ignoreCase = true)) {
-                oldFile
-            } else {
-                resolveDestinationFile(cleanFileName = fileName, category = category)
-            }
-            title = destination.name
-            destinationPath = destination.absolutePath
-        } else {
-            title = task.title
-            destinationPath = task.destinationPath
-            mimeType = task.mimeType
-            category = task.category
-        }
-        val totalBytes = if (restart) {
-            format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate } ?: -1L
-        } else {
-            task.totalBytes
-        }
-
-        _refreshingTaskId.value = null
-        stopRunningJob(taskId)
-        hasExplicitTitle[taskId] = true
-        autoRefreshAttemptsByTaskId.remove(taskId)
-        runtimeOverlays[taskId] = RuntimeTaskOverlay(statusOverride = DownloadStatus.QUEUED)
-        scope.launch {
-            awaitInitialized()
-            val dao = downloadDao ?: return@launch
-            if (restart) {
-                appContext?.let { MediaDownloader.cleanup(it, taskId) }
-                taskByteCounters[taskId]?.set(0L)
-                dao.updateTaskDownloadedBytes(taskId, 0L)
-            }
-            dao.updateResolvedMediaTask(
-                taskId = taskId,
-                title = title,
-                url = format.url,
-                refererUrl = referer,
-                totalBytes = totalBytes,
-                category = category.name,
-                mimeType = mimeType,
-                destinationPath = destinationPath,
-                cookies = request.cookies ?: task.cookies,
-                userAgent = userAgent,
-                supportsRanges = if (restart) format.mode != null else task.supportsRanges,
-                companionAudioUrl = format.audioUrl,
-                mergeContainer = container,
-                extractorSourceUrl = newSource.encode(),
-                downloadMode = format.mode,
-                thumbnailUrl = request.item.thumbnailUrl,
-                customHeadersJson = encodeCustomHeadersJson(format.headers),
-                errorMessage = null
-            )
-            dao.updateTaskStatus(taskId = taskId, status = DownloadStatus.QUEUED.name, errorCode = null, errorMessage = null)
-            updateInMemoryTask(taskId) {
-                it.copy(
-                    title = title,
-                    url = format.url,
-                    refererUrl = referer,
-                    totalBytes = totalBytes,
-                    downloadedBytes = if (restart) 0L else it.downloadedBytes,
-                    category = category,
-                    mimeType = mimeType,
-                    destinationPath = destinationPath,
-                    userAgent = userAgent,
-                    companionAudioUrl = format.audioUrl,
-                    mergeContainer = container,
-                    extractorSourceUrl = newSource.encode(),
-                    downloadMode = format.mode,
-                    status = DownloadStatus.QUEUED,
-                    errorCode = null,
-                    errorMessage = null
-                )
-            }
-            runtimeOverlays.remove(taskId)
-            pumpQueue()
-        }
-        return true
-    }
-
     /**
      * Adds a file the browser wrote itself (from a data: or blob: link) as a finished download: it
      * moves [stagedFile] into the download folder and then runs the normal completion steps (copy to
@@ -3344,68 +2169,6 @@ object DownloadManagerCore {
         return _activeDownloads.value.firstOrNull { it.id == taskId } ?: task
     }
 
-    private suspend fun tryRefreshMediaTask(task: DownloadTask): Boolean {
-        val ctx = appContext ?: return false
-        val dao = downloadDao ?: return false
-        val source = MediaSourceRef.decode(task.extractorSourceUrl) ?: return false
-        val refreshedMsg = "Link refreshed · Resuming…"
-        if (task.downloadMode == MediaDownloadMode.YTDLP) {
-            dao.updateTaskStatus(taskId = task.id, status = DownloadStatus.QUEUED.name, errorCode = null, errorMessage = refreshedMsg)
-            updateInMemoryTask(task.id) { it.copy(status = DownloadStatus.QUEUED, errorCode = null, errorMessage = refreshedMsg) }
-            return true
-        }
-        val outcome = runCatching {
-            withTimeoutOrNull(90_000L) {
-                MediaExtractor.extract(
-                    ctx,
-                    MediaExtractor.Request(
-                        pageUrl = source.pageUrl,
-                        sniffed = MediaSniffer.streamsForPage(source.pageUrl),
-                        cookies = task.cookies,
-                        userAgent = task.userAgent,
-                        referer = null,
-                        incognito = source.incognito
-                    )
-                )
-            }
-        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return false
-        val formats = outcome.items.flatMap { it.formats }
-        val match = formats.firstOrNull { source.selector != null && it.ytdlpSelector == source.selector }
-            ?: formats.filter { it.isAudioOnly == source.audioOnly && it.height == source.height }
-                .firstOrNull { it.mode == task.downloadMode }
-            ?: return false
-        if (match.mode != task.downloadMode) return false
-        dao.updateResolvedMediaTask(
-            taskId = task.id,
-            title = task.title,
-            url = match.url,
-            refererUrl = task.refererUrl,
-            totalBytes = task.totalBytes,
-            category = task.category.name,
-            mimeType = task.mimeType,
-            destinationPath = task.destinationPath,
-            cookies = task.cookies,
-            userAgent = match.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: task.userAgent,
-            supportsRanges = task.supportsRanges,
-            companionAudioUrl = match.audioUrl,
-            mergeContainer = task.mergeContainer,
-            extractorSourceUrl = source.copy(streamUrl = match.url).encode(),
-            downloadMode = match.mode,
-            errorMessage = refreshedMsg
-        )
-        dao.updateTaskStatus(taskId = task.id, status = DownloadStatus.QUEUED.name, errorCode = null, errorMessage = refreshedMsg)
-        updateInMemoryTask(task.id) {
-            it.copy(
-                url = match.url,
-                companionAudioUrl = match.audioUrl,
-                status = DownloadStatus.QUEUED,
-                errorCode = null,
-                errorMessage = refreshedMsg
-            )
-        }
-        return true
-    }
-
     internal fun flushSegmentSnapshotsToState(taskId: String) {
         val tracks = activeSegmentTracks[taskId] ?: return
         val snapshots = tracks.map { track ->
@@ -3424,7 +2187,7 @@ object DownloadManagerCore {
         _liveSegments.update { map -> map + (taskId to snapshots) }
     }
 
-    private fun markAllLiveSegmentsCompleted(taskId: String) {
+    internal fun markAllLiveSegmentsCompleted(taskId: String) {
         val tracks = activeSegmentTracks[taskId] ?: return
         val snapshots = tracks.map { track ->
             val cap = (track.endByte - track.startByte + 1L).coerceAtLeast(1L)
@@ -3441,116 +2204,6 @@ object DownloadManagerCore {
         _liveSegments.update { map -> map + (taskId to snapshots) }
     }
 
-    private suspend fun tryAutoRefreshExpiredTask(task: DownloadTask): Boolean {
-        val ctx = appContext ?: return false
-        val dao = downloadDao ?: return false
-        val priorAttempts = autoRefreshAttemptsByTaskId[task.id] ?: 0
-        if (priorAttempts >= MAX_AUTO_LINK_REFRESH_ATTEMPTS) {
-            return false
-        }
-        autoRefreshAttemptsByTaskId[task.id] = priorAttempts + 1
-
-        updateInMemoryTask(task.id) { current ->
-            current.copy(
-                status = DownloadStatus.DOWNLOADING,
-                speedBytesPerSec = 0L,
-                activeThreads = 0,
-                errorCode = null,
-                errorMessage = "Refreshing expired link…"
-            )
-        }
-
-        if (task.extractorSourceUrl != null) {
-            if (tryRefreshMediaTask(task)) return true
-        }
-
-        val debridCandidate = listOfNotNull(task.refererUrl, task.url)
-            .firstOrNull { DebridClient.isSupportedDebridHost(it) }
-        if (debridCandidate != null && DebridClient.hasAnyConfiguredKey()) {
-            val debridRes = runCatching { DebridClient.unrestrictIfApplicable(debridCandidate).getOrNull() }
-                .onFailure { if (it is CancellationException) throw it }
-                .getOrNull()
-            if (debridRes != null && debridRes.directUrl.startsWith("http", ignoreCase = true)) {
-                val probe = runCatching {
-                    probeRemoteResource(
-                        url = debridRes.directUrl,
-                        cookies = null,
-                        userAgent = task.userAgent,
-                        refererUrl = null
-                    )
-                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-                if (probe != null && probe.responseCode in 200..299) {
-                    val sizeMatches = task.totalBytes <= 0L || probe.contentLength <= 0L || task.totalBytes == probe.contentLength
-                    if (!sizeMatches) {
-                        dao.deleteSegmentsForTask(task.id)
-                        taskByteCounters[task.id]?.set(0L)
-                        dao.updateTaskDownloadedBytes(task.id, 0L)
-                    }
-                    dao.updateTaskUrlForRefresh(
-                        taskId = task.id,
-                        newUrl = debridRes.directUrl,
-                        refererUrl = task.refererUrl,
-                        cookies = null,
-                        userAgent = task.userAgent,
-                        status = DownloadStatus.QUEUED.name
-                    )
-                    updateInMemoryTask(task.id) {
-                        it.copy(
-                            url = debridRes.directUrl,
-                            status = DownloadStatus.QUEUED,
-                            errorCode = null,
-                            errorMessage = "Link refreshed · Resuming…"
-                        )
-                    }
-                    return true
-                }
-            }
-        }
-
-        return false
-    }
-
-    private suspend fun probeRemoteResourceWithRetry(
-        url: String,
-        cookies: String?,
-        userAgent: String?,
-        refererUrl: String?,
-        maxAttempts: Int = 5,
-        taskId: String? = null,
-        extraHeaders: Map<String, String> = emptyMap()
-    ): RemoteResourceProbe {
-        var attempt = 1
-        while (true) {
-            try {
-                return probeRemoteResource(url, cookies, userAgent, refererUrl, extraHeaders)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (retryHttp: RetryableHttpException) {
-                if (attempt >= maxAttempts) throw retryHttp
-                delay(retryHttp.retryAfterMs)
-                attempt++
-            } catch (e: IOException) {
-                if (attempt >= maxAttempts) throw e
-                if (NetworkMonitor.isTransientNetworkError(e) && !NetworkMonitor.currentSnapshot(appContext).isConnected) {
-                    if (taskId != null) {
-                        transientStageMessages[taskId] = "Waiting for connection…"
-                        updateInMemoryTask(taskId) { current ->
-                            if (current.status == DownloadStatus.DOWNLOADING) {
-                                current.copy(errorMessage = "Waiting for connection…")
-                            } else current
-                        }
-                    }
-                    NetworkMonitor.awaitConnectivity(45_000L)
-                    if (taskId != null) {
-                        transientStageMessages.remove(taskId)
-                    }
-                }
-                delay(NetworkMonitor.computeBackoffWithJitterMs(attempt, baseMs = 900L, maxMs = 12_000L))
-                attempt++
-            }
-        }
-    }
-
     internal fun updateInMemoryTask(id: String, transform: (DownloadTask) -> DownloadTask) {
         _activeDownloads.update { currentList ->
             currentList.map { task ->
@@ -3559,208 +2212,7 @@ object DownloadManagerCore {
         }
     }
 
-    fun isStreamableMediaTask(task: DownloadTask): Boolean {
-        if (task.status == DownloadStatus.COMPLETED ||
-            task.status == DownloadStatus.FAILED ||
-            task.status == DownloadStatus.NEEDS_REFRESH
-        ) {
-            return false
-        }
-        if (task.mimeType.startsWith("image/", ignoreCase = true)) return false
-        // Stream Now plays the growing ".part" file or the single source address. Playlist (HLS) and
-        // yt-dlp downloads have neither, and split video+audio needs merging first, so they can't stream.
-        if (task.downloadMode == MediaDownloadMode.HLS || task.downloadMode == MediaDownloadMode.YTDLP) return false
-        if (task.downloadMode == MediaDownloadMode.HTTP && !task.companionAudioUrl.isNullOrBlank()) return false
-        return task.category == DownloadCategory.VIDEO ||
-            task.category == DownloadCategory.MUSIC ||
-            TorrentFileHelper.isPlayableMediaName(task.title)
-    }
-
-    fun reportStreamPlayhead(taskId: String, trackType: String, byteOffset: Long) {
-        if (byteOffset < 0L) return
-        activeStreamPlayheads["$taskId:$trackType"] = StreamPlayheadHint(
-            byteOffset = byteOffset,
-            updatedAtMs = System.currentTimeMillis()
-        )
-    }
-
-    fun canSteerSegmentsToPlayhead(taskId: String): Boolean = streamSteerableTasks.contains(taskId)
-
-    fun clearStreamPlayhead(taskId: String) {
-        activeStreamPlayheads.remove("$taskId:MAIN")
-        activeStreamPlayheads.remove("$taskId:VIDEO")
-        activeStreamPlayheads.remove("$taskId:AUDIO")
-    }
-
-    fun isOffsetNearActiveWriteFrontier(
-        taskId: String,
-        trackType: String,
-        targetOffset: Long,
-        maxLagBytes: Long = 512L * 1024L
-    ): Boolean {
-        if (targetOffset < 0L) return false
-        val liveTracks = when (trackType) {
-            "AUDIO" -> activeAudioSegmentTracks[taskId]
-            else -> activeSegmentTracks[taskId]
-        } ?: return false
-        return liveTracks.any { tr ->
-            if (targetOffset !in tr.startByte..tr.endByte) return@any false
-            val done = tr.counter.get().coerceIn(0L, (tr.endByte - tr.startByte + 1L).coerceAtLeast(0L))
-            val writeFrontier = tr.startByte + done
-            writeFrontier < targetOffset && (targetOffset - writeFrontier) <= maxLagBytes
-        }
-    }
-
-    fun isTaskIncompleteForStreaming(taskId: String): Boolean {
-        val t = _activeDownloads.value.firstOrNull { it.id == taskId } ?: return true
-        return t.status != DownloadStatus.COMPLETED
-    }
-
-    fun getWrittenRangesSnapshot(taskId: String, trackType: String, stagingFile: File): List<LongRange> {
-        val liveTracks = when (trackType) {
-            "AUDIO" -> activeAudioSegmentTracks[taskId]
-            else -> activeSegmentTracks[taskId]
-        }
-        if (!liveTracks.isNullOrEmpty()) {
-            return liveTracks.mapNotNull { tr ->
-                val done = tr.counter.get().coerceIn(0L, (tr.endByte - tr.startByte + 1L).coerceAtLeast(0L))
-                if (done > 0L) tr.startByte..(tr.startByte + done - 1L) else null
-            }
-        }
-        val dbSegments = runCatching {
-            kotlinx.coroutines.runBlocking { downloadDao?.getSegmentsForTask(taskId, trackType).orEmpty() }
-        }.getOrDefault(emptyList())
-        if (dbSegments.isNotEmpty()) {
-            return dbSegments.mapNotNull { seg ->
-                val done = seg.downloadedBytes.coerceIn(0L, (seg.endByte - seg.startByte + 1L).coerceAtLeast(0L))
-                if (done > 0L) seg.startByte..(seg.startByte + done - 1L) else null
-            }
-        }
-        if (stagingFile.exists() && stagingFile.length() > 0L && !File("${stagingFile.absolutePath}.prealloc").exists()) {
-            return listOf(0L until stagingFile.length())
-        }
-        return emptyList()
-    }
-
-    fun refreshSessionUrlsForStreaming(taskId: String): DirectStreamSession? {
-        val ctx = appContext ?: return null
-        val cur = _activeDownloads.value.firstOrNull { it.id == taskId } ?: return null
-        val refreshedOk = runCatching {
-            kotlinx.coroutines.runBlocking { tryAutoRefreshExpiredTask(cur) }
-        }.getOrDefault(false)
-        if (!refreshedOk) return null
-        val updated = _activeDownloads.value.firstOrNull { it.id == taskId } ?: return null
-        return buildDirectStreamSession(ctx, updated, tokenOverride = "")
-    }
-
-    fun cancelDirectStreamPrep() {
-        activeDirectStreamPrepJob?.cancel()
-        activeDirectStreamPrepJob = null
-        _directStreamPrepState.value = null
-    }
-
-    fun streamMediaDownload(
-        context: Context,
-        taskId: String,
-        preferredPlayerPackage: String? = null
-    ) {
-        val appCtx = context.applicationContext
-        appContext = appCtx
-        cancelDirectStreamPrep()
-
-        val initial = _activeDownloads.value.firstOrNull { it.id == taskId } ?: return
-        if (initial.status == DownloadStatus.COMPLETED) {
-            SystemFileIntegration.openDownloadedFile(context, initial)
-            return
-        }
-
-        val job = scope.launch {
-            try {
-                val target = _activeDownloads.value.firstOrNull { it.id == taskId } ?: return@launch
-                val sessionSpec = buildDirectStreamSession(appCtx, target, tokenOverride = "")
-                if (sessionSpec == null) {
-                    withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(appCtx, "Unable to open live stream yet", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-
-                val registered = DirectMediaStreamServer.registerAndGetStreamTarget(appCtx, sessionSpec)
-
-                if (registered == null) {
-                    withContext(Dispatchers.Main) {
-                        android.widget.Toast.makeText(appCtx, "Unable to start local stream bridge", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-
-                val (streamUrl, streamMime) = registered
-                withContext(Dispatchers.Main) {
-                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(Uri.parse(streamUrl), streamMime)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        putExtra("title", target.title)
-                    }
-                    val launchedTargeted = if (!preferredPlayerPackage.isNullOrBlank()) {
-                        val targeted = Intent(viewIntent).setPackage(preferredPlayerPackage)
-                        runCatching { context.startActivity(targeted) }.isSuccess
-                    } else {
-                        false
-                    }
-                    if (!launchedTargeted) {
-                        val chooser = Intent.createChooser(viewIntent, "Stream ${target.title}").apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        val opened = runCatching { context.startActivity(chooser) }.isSuccess
-                        if (!opened) {
-                            android.widget.Toast.makeText(
-                                appCtx,
-                                "Install VLC Media Player to stream live downloads",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-            } finally {
-                if (activeDirectStreamPrepJob === coroutineContext[Job]) {
-                    activeDirectStreamPrepJob = null
-                    if (_directStreamPrepState.value?.taskId == taskId) {
-                        _directStreamPrepState.value = null
-                    }
-                }
-            }
-        }
-        activeDirectStreamPrepJob = job
-    }
-
-    private fun buildDirectStreamSession(
-        appCtx: Context,
-        task: DownloadTask,
-        tokenOverride: String
-    ): DirectStreamSession? {
-        if (!task.url.startsWith("http", true)) return null
-        val streamMime = task.mimeType.takeIf {
-            it.isNotBlank() && it != "application/octet-stream"
-        } ?: MdmFileUtils.guessMimeTypeFromExtension(task.title.substringAfterLast('.', ""))
-
-        return DirectStreamSession(
-            token = tokenOverride,
-            taskId = task.id,
-            kind = DirectStreamKind.PROGRESSIVE,
-            fileName = task.title,
-            mimeType = streamMime,
-            finalFilePath = task.destinationPath,
-            videoUrl = task.url,
-            videoPartPath = "${task.destinationPath}.part",
-            videoTotalBytes = task.totalBytes,
-            cookies = task.cookies,
-            userAgent = task.userAgent,
-            refererUrl = task.refererUrl,
-            extraHeaders = decodeCustomHeadersMap(task.customHeadersJson)
-        )
-    }
-
-    private fun notifyServiceStateChanged() {
+    internal fun notifyServiceStateChanged() {
         val ctx = appContext ?: return
         val hasDownloading = _activeDownloads.value.any {
             it.status == DownloadStatus.DOWNLOADING ||
