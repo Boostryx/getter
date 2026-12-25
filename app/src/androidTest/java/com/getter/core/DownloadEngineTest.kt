@@ -474,8 +474,14 @@ class DownloadEngineTest {
         waitFor(id, "paused") { it.status == DownloadStatus.PAUSED }
     }
 
-    private fun task(id: String): DownloadTask =
-        DownloadManagerCore.getTaskById(id) ?: throw AssertionError("Task $id is gone")
+    /** A task that was just added can be missing from the list for a moment, so this waits a little. */
+    private fun task(id: String): DownloadTask {
+        repeat(80) {
+            DownloadManagerCore.getTaskById(id)?.let { return it }
+            Thread.sleep(25)
+        }
+        throw AssertionError("Task $id is gone")
+    }
 
     /** Requests for the file itself, without the short first look at it. */
     private fun dataRequests(file: TestFile) = file.requests.filter { it.range != "bytes=0-511" }
@@ -485,7 +491,6 @@ class DownloadEngineTest {
     private fun waitFor(id: String, what: String, timeoutMs: Long = 20_000, condition: (DownloadTask) -> Boolean) {
         val reached = runBlocking {
             withTimeoutOrNull(timeoutMs) {
-                // A task that was just added can be missing from the list for a moment.
                 while (DownloadManagerCore.getTaskById(id)?.let(condition) != true) delay(25)
                 true
             }
