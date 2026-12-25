@@ -1450,5 +1450,7 @@
  "App Icon": "Значок приложения",
  "Getter logo": "Логотип Getter",
  "Match theme": "Как тема",
- "Your home screen updates when you leave Getter": "Главный экран обновится, когда вы выйдете из Getter"
+ "Your home screen updates when you leave Getter": "Главный экран обновится, когда вы выйдете из Getter",
+ "Peer Country Flags": "Флаги стран пиров",
+ "Sends peer IP addresses to ip-api.com over an unencrypted connection. Not used with a proxy.": "Отправляет IP-адреса пиров на ip-api.com по незашифрованному соединению. Не используется с прокси."
 }

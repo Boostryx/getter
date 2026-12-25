@@ -1452,5 +1452,7 @@
  "App Icon": "ऐप आइकन",
  "Getter logo": "Getter लोगो",
  "Match theme": "थीम जैसा",
- "Your home screen updates when you leave Getter": "Getter से बाहर जाने पर होम स्क्रीन अपडेट होती है"
+ "Your home screen updates when you leave Getter": "Getter से बाहर जाने पर होम स्क्रीन अपडेट होती है",
+ "Peer Country Flags": "पीयर के देश के झंडे",
+ "Sends peer IP addresses to ip-api.com over an unencrypted connection. Not used with a proxy.": "पीयर के IP पते बिना एन्क्रिप्शन वाले कनेक्शन से ip-api.com को भेजता है। प्रॉक्सी के साथ इस्तेमाल नहीं होता।"
 }

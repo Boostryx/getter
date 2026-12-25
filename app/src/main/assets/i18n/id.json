@@ -1417,5 +1417,7 @@
  "App Icon": "Ikon aplikasi",
  "Getter logo": "Logo Getter",
  "Match theme": "Sesuai tema",
- "Your home screen updates when you leave Getter": "Layar utama diperbarui saat Anda keluar dari Getter"
+ "Your home screen updates when you leave Getter": "Layar utama diperbarui saat Anda keluar dari Getter",
+ "Peer Country Flags": "Bendera negara peer",
+ "Sends peer IP addresses to ip-api.com over an unencrypted connection. Not used with a proxy.": "Mengirim alamat IP peer ke ip-api.com melalui koneksi tanpa enkripsi. Tidak digunakan dengan proxy."
 }

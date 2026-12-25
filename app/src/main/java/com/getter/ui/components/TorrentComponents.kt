@@ -3850,6 +3850,7 @@ fun TorrentSettingsCard(
     enableDht: Boolean,
     enablePex: Boolean,
     enableLsd: Boolean,
+    showPeerCountries: Boolean,
     encryptionMode: TorrentEncryptionMode,
     defaultSequential: Boolean,
     autoExportToPublicDownloads: Boolean = true,
@@ -3865,6 +3866,7 @@ fun TorrentSettingsCard(
     onEnableDhtChange: (Boolean) -> Unit,
     onEnablePexChange: (Boolean) -> Unit,
     onEnableLsdChange: (Boolean) -> Unit,
+    onShowPeerCountriesChange: (Boolean) -> Unit,
     onEncryptionModeChange: (TorrentEncryptionMode) -> Unit,
     onDefaultSequentialChange: (Boolean) -> Unit,
     onAutoExportToPublicDownloadsChange: (Boolean) -> Unit = {},
@@ -4160,6 +4162,15 @@ fun TorrentSettingsCard(
                 subtitle = tr("Find peers on the same Wi-Fi / LAN network"),
                 checked = enableLsd,
                 onCheckedChange = onEnableLsdChange
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            TorrentSettingSwitchRow(
+                title = tr("Peer Country Flags"),
+                subtitle = tr("Sends peer IP addresses to ip-api.com over an unencrypted connection. Not used with a proxy."),
+                checked = showPeerCountries,
+                onCheckedChange = onShowPeerCountriesChange
             )
 
             HorizontalDivider(

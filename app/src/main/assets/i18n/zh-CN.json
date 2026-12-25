@@ -1453,5 +1453,7 @@
  "App Icon": "应用图标",
  "Getter logo": "Getter 标志",
  "Match theme": "跟随主题",
- "Your home screen updates when you leave Getter": "离开 Getter 后主屏幕会更新"
+ "Your home screen updates when you leave Getter": "离开 Getter 后主屏幕会更新",
+ "Peer Country Flags": "节点国家/地区旗帜",
+ "Sends peer IP addresses to ip-api.com over an unencrypted connection. Not used with a proxy.": "通过未加密的连接将节点 IP 地址发送到 ip-api.com。使用代理时不启用。"
 }

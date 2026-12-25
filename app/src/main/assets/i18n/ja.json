@@ -1452,5 +1452,7 @@
  "App Icon": "アプリアイコン",
  "Getter logo": "Getter ロゴ",
  "Match theme": "テーマに合わせる",
- "Your home screen updates when you leave Getter": "Getter を離れるとホーム画面が更新されます"
+ "Your home screen updates when you leave Getter": "Getter を離れるとホーム画面が更新されます",
+ "Peer Country Flags": "ピアの国旗",
+ "Sends peer IP addresses to ip-api.com over an unencrypted connection. Not used with a proxy.": "ピアの IP アドレスを暗号化されていない接続で ip-api.com に送信します。プロキシ使用時は動作しません。"
 }

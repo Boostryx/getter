@@ -1414,5 +1414,7 @@
  "App Icon": "App-Symbol",
  "Getter logo": "Getter-Logo",
  "Match theme": "Wie Design",
- "Your home screen updates when you leave Getter": "Der Startbildschirm wird aktualisiert, wenn du Getter verlässt"
+ "Your home screen updates when you leave Getter": "Der Startbildschirm wird aktualisiert, wenn du Getter verlässt",
+ "Peer Country Flags": "Länderflaggen der Peers",
+ "Sends peer IP addresses to ip-api.com over an unencrypted connection. Not used with a proxy.": "Sendet die IP-Adressen der Peers über eine unverschlüsselte Verbindung an ip-api.com. Wird mit einem Proxy nicht verwendet."
 }

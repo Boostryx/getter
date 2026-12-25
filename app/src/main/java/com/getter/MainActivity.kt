@@ -614,6 +614,7 @@ fun GetterAppShell(
     val torrentEnableDht by UserPreferencesManager.torrentEnableDht.collectAsStateWithLifecycle()
     val torrentEnablePex by UserPreferencesManager.torrentEnablePex.collectAsStateWithLifecycle()
     val torrentEnableLsd by UserPreferencesManager.torrentEnableLsd.collectAsStateWithLifecycle()
+    val torrentPeerCountries by UserPreferencesManager.torrentPeerCountries.collectAsStateWithLifecycle()
     val torrentEncryptionMode by UserPreferencesManager.torrentEncryptionMode.collectAsStateWithLifecycle()
     val torrentDefaultSequential by UserPreferencesManager.torrentDefaultSequential.collectAsStateWithLifecycle()
     val torrentAutoExportToPublicDownloads by UserPreferencesManager.torrentAutoExportToPublicDownloads.collectAsStateWithLifecycle()
@@ -1490,6 +1491,7 @@ fun GetterAppShell(
                         torrentEnableDht = torrentEnableDht,
                         torrentEnablePex = torrentEnablePex,
                         torrentEnableLsd = torrentEnableLsd,
+                        torrentPeerCountries = torrentPeerCountries,
                         torrentEncryptionMode = torrentEncryptionMode,
                         torrentDefaultSequential = torrentDefaultSequential,
                         onTorrentMaxDownloadKbpsChange = { kbps ->
@@ -1519,6 +1521,9 @@ fun GetterAppShell(
                         onTorrentEnableLsdChange = { enabled ->
                             UserPreferencesManager.setTorrentEnableLsd(enabled)
                             TorrentEngineManager.applyEngineSettings()
+                        },
+                        onTorrentPeerCountriesChange = { enabled ->
+                            UserPreferencesManager.setTorrentPeerCountries(enabled)
                         },
                         onTorrentEncryptionModeChange = { mode ->
                             UserPreferencesManager.setTorrentEncryptionMode(mode)
@@ -3617,6 +3622,7 @@ private fun SettingsScreen(
     torrentEnableDht: Boolean,
     torrentEnablePex: Boolean,
     torrentEnableLsd: Boolean,
+    torrentPeerCountries: Boolean,
     torrentEncryptionMode: TorrentEncryptionMode,
     torrentDefaultSequential: Boolean,
     onTorrentMaxDownloadKbpsChange: (Int) -> Unit,
@@ -3626,6 +3632,7 @@ private fun SettingsScreen(
     onTorrentEnableDhtChange: (Boolean) -> Unit,
     onTorrentEnablePexChange: (Boolean) -> Unit,
     onTorrentEnableLsdChange: (Boolean) -> Unit,
+    onTorrentPeerCountriesChange: (Boolean) -> Unit,
     onTorrentEncryptionModeChange: (TorrentEncryptionMode) -> Unit,
     onTorrentDefaultSequentialChange: (Boolean) -> Unit,
     torrentAutoExportToPublicDownloads: Boolean,
@@ -4482,6 +4489,7 @@ private fun SettingsScreen(
                         enableDht = torrentEnableDht,
                         enablePex = torrentEnablePex,
                         enableLsd = torrentEnableLsd,
+                        showPeerCountries = torrentPeerCountries,
                         encryptionMode = torrentEncryptionMode,
                         defaultSequential = torrentDefaultSequential,
                         onMaxDownloadKbpsChange = onTorrentMaxDownloadKbpsChange,
@@ -4491,6 +4499,7 @@ private fun SettingsScreen(
                         onEnableDhtChange = onTorrentEnableDhtChange,
                         onEnablePexChange = onTorrentEnablePexChange,
                         onEnableLsdChange = onTorrentEnableLsdChange,
+                        onShowPeerCountriesChange = onTorrentPeerCountriesChange,
                         onEncryptionModeChange = onTorrentEncryptionModeChange,
                         onDefaultSequentialChange = onTorrentDefaultSequentialChange,
                         autoExportToPublicDownloads = torrentAutoExportToPublicDownloads,

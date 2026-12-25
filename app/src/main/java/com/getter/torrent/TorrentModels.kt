@@ -370,6 +370,15 @@ object TorrentFileHelper {
         return String.format(Locale.US, "%.2f", ratio.coerceAtLeast(0f))
     }
 
+    /** The bare IP of a peer as the engine reports it: "tcp://1.2.3.4:6881" -> "1.2.3.4". */
+    fun peerAddress(endpoint: String): String {
+        val address = endpoint.trim().substringAfter("://")
+        if (address.startsWith("[")) {
+            return address.substringAfter("[").substringBefore("]")
+        }
+        return if (address.count { it == ':' } == 1) address.substringBefore(':') else address
+    }
+
     fun countryCodeToFlagEmoji(code: String?): String {
         val clean = code?.trim()?.uppercase(Locale.ROOT).orEmpty()
         if (clean.length != 2 || !clean.all { it in 'A'..'Z' }) return ""

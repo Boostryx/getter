@@ -2,6 +2,14 @@
 
 All notable changes to Getter are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Country flags for torrent peers are now off by default, because finding them sends the peers' IP addresses to ip-api.com. You can turn them on in Settings > Torrents.
+
+### Fixed
+- Country flags for torrent peers never showed up, even though the addresses were sent.
+
 ## [1.0.2] - 2026-12-24
 
 ### Fixed

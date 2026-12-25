@@ -182,6 +182,7 @@ object UserPreferencesManager {
     private const val KEY_TORRENT_ENABLE_DHT = "pref_torrent_enable_dht_v1"
     private const val KEY_TORRENT_ENABLE_PEX = "pref_torrent_enable_pex_v1"
     private const val KEY_TORRENT_ENABLE_LSD = "pref_torrent_enable_lsd_v1"
+    private const val KEY_TORRENT_PEER_COUNTRIES = "pref_torrent_peer_countries_v1"
     private const val KEY_TORRENT_ENCRYPTION_MODE = "pref_torrent_encryption_mode_v1"
     private const val KEY_TORRENT_DEFAULT_SEQUENTIAL = "pref_torrent_default_sequential_v1"
     private const val KEY_TORRENT_AUTO_EXPORT_PUBLIC = "pref_torrent_auto_export_public_v2"
@@ -449,6 +450,10 @@ object UserPreferencesManager {
     private val _torrentEnableLsd = MutableStateFlow(true)
     val torrentEnableLsd: StateFlow<Boolean> = _torrentEnableLsd.asStateFlow()
 
+    /** Off by default: looking up countries sends peer addresses to an outside service. */
+    private val _torrentPeerCountries = MutableStateFlow(false)
+    val torrentPeerCountries: StateFlow<Boolean> = _torrentPeerCountries.asStateFlow()
+
     private val _torrentEncryptionMode = MutableStateFlow(TorrentEncryptionMode.PREFERRED)
     val torrentEncryptionMode: StateFlow<TorrentEncryptionMode> = _torrentEncryptionMode.asStateFlow()
 
@@ -609,6 +614,7 @@ object UserPreferencesManager {
             _torrentEnableDht.value = shared.getBoolean(KEY_TORRENT_ENABLE_DHT, true)
             _torrentEnablePex.value = shared.getBoolean(KEY_TORRENT_ENABLE_PEX, true)
             _torrentEnableLsd.value = shared.getBoolean(KEY_TORRENT_ENABLE_LSD, true)
+            _torrentPeerCountries.value = shared.getBoolean(KEY_TORRENT_PEER_COUNTRIES, false)
             _torrentEncryptionMode.value = TorrentEncryptionMode.fromName(
                 shared.getString(KEY_TORRENT_ENCRYPTION_MODE, TorrentEncryptionMode.PREFERRED.name)
             )
@@ -1070,6 +1076,11 @@ object UserPreferencesManager {
     fun setTorrentEnableLsd(enabled: Boolean) {
         _torrentEnableLsd.value = enabled
         prefs?.edit()?.putBoolean(KEY_TORRENT_ENABLE_LSD, enabled)?.apply()
+    }
+
+    fun setTorrentPeerCountries(enabled: Boolean) {
+        _torrentPeerCountries.value = enabled
+        prefs?.edit()?.putBoolean(KEY_TORRENT_PEER_COUNTRIES, enabled)?.apply()
     }
 
     fun setTorrentEncryptionMode(mode: TorrentEncryptionMode) {
