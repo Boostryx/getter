@@ -2,6 +2,11 @@
 
 All notable changes to Getter are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+- Updated four older libraries used for video downloads, which had known security holes.
+
 ## [1.0.3] - 2026-12-25
 
 ### Changed
