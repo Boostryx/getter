@@ -1,0 +1,531 @@
+package com.getter.core
+
+import android.content.Context
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Runs real downloads through the engine, from a server inside the test that can be slow, drop
+ * connections or change its files. Every finished file is compared byte by byte.
+ *
+ * Needs a phone, tablet or emulator: ./gradlew connectedDebugAndroidTest
+ */
+@RunWith(AndroidJUnit4::class)
+class DownloadEngineTest {
+
+    private lateinit var context: Context
+    private lateinit var server: TestFileServer
+    private lateinit var folder: File
+    private val taskIds = CopyOnWriteArrayList<String>()
+    private var maxConcurrentBefore = 0
+
+    @Before
+    fun setUp() {
+        context = InstrumentationRegistry.getInstrumentation().targetContext
+        DownloadManagerCore.init(context)
+        runBlocking { DownloadManagerCore.awaitTaskListLoaded() }
+        maxConcurrentBefore = UserPreferencesManager.maxConcurrentDownloads.value
+        UserPreferencesManager.setMaxConcurrentDownloads(3)
+        folder = File(context.getExternalFilesDir(null), "engine-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        server = TestFileServer()
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { taskIds.forEach { DownloadManagerCore.deleteDownloadSuspend(it, deleteFileFromDisk = true) } }
+        UserPreferencesManager.setMaxConcurrentDownloads(maxConcurrentBefore)
+        server.close()
+        folder.deleteRecursively()
+    }
+
+    // ---- Getting every byte ----
+
+    @Test
+    fun severalConnectionsMakeOneCorrectFile() {
+        val file = TestFile(size = 9 * MB + 123)
+        val id = download(server.add("parts.bin", file), threads = 6)
+        assertComplete(id, file)
+        assertTrue(dataRequests(file).map { it.rangeStart }.toSet().size >= 6)
+        assertFalse(partFile(id).exists())
+    }
+
+    @Test
+    fun smallFileUsesOneConnection() {
+        val file = TestFile(size = 700_001)
+        val id = download(server.add("small.bin", file), threads = 8)
+        assertComplete(id, file)
+        assertEquals(2, file.requests.size)
+    }
+
+    @Test
+    fun serverWithoutRanges() {
+        val file = TestFile(size = 3 * MB + 7, ranges = false)
+        val id = download(server.add("no-ranges.bin", file))
+        assertComplete(id, file)
+        assertFalse(task(id).supportsRanges)
+    }
+
+    @Test
+    fun serverThatDoesNotSayTheSize() {
+        val file = TestFile(size = 2 * MB + 11, ranges = false, sendLength = false)
+        val id = download(server.add("no-size.bin", file))
+        assertComplete(id, file)
+        assertEquals(file.size, task(id).totalBytes)
+    }
+
+    @Test
+    fun droppedConnectionsAreRetried() {
+        val file = TestFile(size = 8 * MB, cutAfterBytes = 300_000, cuts = 6)
+        val id = download(server.add("drops.bin", file), threads = 4)
+        assertComplete(id, file)
+        assertTrue(file.cutsLeft.get() <= 0)
+    }
+
+    @Test
+    fun droppedSingleConnectionContinuesWhereItStopped() {
+        val file = TestFile(size = 900_000, cutAfterBytes = 400_000, cuts = 1)
+        val id = download(server.add("one-drop.bin", file))
+        assertComplete(id, file)
+        assertEquals(400_000L, file.requests.last().rangeStart)
+    }
+
+    @Test
+    fun busyServerIsTriedAgain() {
+        val file = TestFile(size = 2 * MB, headers = mapOf("Retry-After" to "1"))
+        file.beforeAnswer = { count -> file.status = if (count in 2..4) 503 else 0 }
+        val id = download(server.add("busy.bin", file), threads = 2)
+        assertComplete(id, file)
+        assertTrue(file.requests.size > 4)
+    }
+
+    @Test
+    fun fasterConnectionsHelpTheSlowOne() {
+        val file = TestFile(size = 12 * MB, bytesPerSecond = 3 * MB)
+        val id = download(server.add("split.bin", file), threads = 4)
+        assertComplete(id, file)
+    }
+
+    @Test
+    fun partsNearThePlayerComeFirstAndTheFileStaysCorrect() {
+        val file = TestFile(size = 60 * MB, bytesPerSecond = MB)
+        val id = download(server.add("watch.mp4", file), threads = 4)
+        waitFor(id, "started") { it.downloadedBytes > MB }
+        val playhead = 38 * MB
+        val nearPlayhead = {
+            dataRequests(file).any { it.rangeStart in playhead - MB until playhead + 2 * MB }
+        }
+        assertTrue(DownloadManagerCore.canSteerSegmentsToPlayhead(id))
+        waitFor(id, "a connection near the player", 15_000) {
+            DownloadManagerCore.reportStreamPlayhead(id, "MAIN", playhead)
+            nearPlayhead()
+        }
+        waitFor(id, "readable data at the player", 10_000) {
+            DownloadManagerCore.getWrittenRangesSnapshot(id, "MAIN", partFile(id)).any { playhead in it }
+        }
+        DownloadManagerCore.clearStreamPlayhead(id)
+        file.bytesPerSecond = 0L
+        assertComplete(id, file)
+    }
+
+    // ---- Pausing and resuming ----
+
+    @Test
+    fun pauseAndResumeKeepsWhatWasDownloaded() {
+        val file = TestFile(size = 8 * MB, bytesPerSecond = MB)
+        val id = download(server.add("pause.bin", file), threads = 4)
+        waitFor(id, "some progress") { it.downloadedBytes > 2 * MB }
+        pause(id)
+        val saved = task(id).downloadedBytes
+        val requestsBefore = file.requests.size
+        assertTrue(partFile(id).exists())
+        Thread.sleep(1_000)
+        assertEquals("No request may follow a pause", requestsBefore, file.requests.size)
+        assertEquals(saved, task(id).downloadedBytes)
+
+        file.bytesPerSecond = 0L
+        DownloadManagerCore.resumeDownload(id)
+        assertComplete(id, file)
+        val restarted = dataRequests(file).any { it.rangeStart == 0L && file.requests.indexOf(it) >= requestsBefore }
+        assertFalse("Resuming started from the beginning", restarted)
+    }
+
+    @Test
+    fun pausingAgainAndAgainStillGivesACorrectFile() {
+        val file = TestFile(size = 6 * MB, bytesPerSecond = 2 * MB)
+        val id = download(server.add("pause-often.bin", file), threads = 3)
+        repeat(4) {
+            Thread.sleep(400)
+            pause(id)
+            DownloadManagerCore.resumeDownload(id)
+        }
+        file.bytesPerSecond = 0L
+        assertComplete(id, file)
+    }
+
+    @Test
+    fun changedFileStartsAgain() {
+        val file = TestFile(size = 6 * MB, eTag = "one", bytesPerSecond = MB)
+        val id = download(server.add("changed.bin", file), threads = 3)
+        waitFor(id, "some progress") { it.downloadedBytes > MB }
+        pause(id)
+        file.seed = 99
+        file.size = 5 * MB
+        file.eTag = "two"
+        file.bytesPerSecond = 0L
+        DownloadManagerCore.resumeDownload(id)
+        assertComplete(id, file)
+    }
+
+    @Test
+    fun fileThatChangesDuringTheDownloadIsNotMixed() {
+        val file = TestFile(size = 6 * MB, bytesPerSecond = MB, cutAfterBytes = 500_000, cuts = 3)
+        val id = download(server.add("swap.bin", file), threads = 3)
+        waitFor(id, "some progress") { it.downloadedBytes > MB }
+        file.seed = 50
+        file.size = 7 * MB
+        waitFor(id, "the change is noticed", 30_000) { it.status == DownloadStatus.FAILED }
+        assertTrue(task(id).errorMessage.orEmpty().contains("changed on the server"))
+        assertFalse(partFile(id).exists())
+
+        file.bytesPerSecond = 0L
+        DownloadManagerCore.resumeDownload(id)
+        assertComplete(id, file)
+    }
+
+    @Test
+    fun missingPartFileStartsAgain() {
+        val file = TestFile(size = 5 * MB, bytesPerSecond = MB)
+        val id = download(server.add("lost.bin", file), threads = 3)
+        waitFor(id, "some progress") { it.downloadedBytes > MB }
+        pause(id)
+        assertTrue(partFile(id).delete())
+        file.bytesPerSecond = 0L
+        DownloadManagerCore.resumeDownload(id)
+        assertComplete(id, file)
+    }
+
+    // ---- When a download can't work ----
+
+    @Test
+    fun expiredLinkAsksForANewOneAndContinues() {
+        val file = TestFile(size = 4 * MB, bytesPerSecond = MB)
+        val id = download(server.add("expired.bin", file), threads = 3)
+        waitFor(id, "some progress") { it.downloadedBytes > MB }
+        pause(id)
+        val saved = task(id).downloadedBytes
+        file.status = 403
+        DownloadManagerCore.resumeDownload(id)
+        waitFor(id, "needs a new link") { it.status == DownloadStatus.NEEDS_REFRESH }
+        assertEquals(403, task(id).errorCode)
+        assertTrue(task(id).downloadedBytes >= saved)
+
+        val fresh = TestFile(size = file.size)
+        DownloadManagerCore.refreshTaskDownloadUrl(id, server.add("fresh.bin", fresh), null, null, null)
+        assertComplete(id, fresh)
+        assertFalse(0L in dataRequests(fresh).map { it.rangeStart })
+    }
+
+    @Test
+    fun missingFileFails() {
+        val file = TestFile(size = MB, status = 404)
+        val id = download(server.add("missing.bin", file))
+        waitFor(id, "failed") { it.status == DownloadStatus.FAILED }
+        assertEquals("File unavailable or removed", task(id).errorMessage)
+    }
+
+    @Test
+    fun webPageIsNotSavedAsAFile() {
+        val page = TestFile(size = 0, contentType = "text/html", text = "<!doctype html><title>Sign in</title>")
+        val id = download(server.add("page.zip", page))
+        waitFor(id, "failed") { it.status == DownloadStatus.FAILED }
+        assertTrue(task(id).errorMessage.orEmpty().contains("webpage"))
+        assertFalse(File(task(id).destinationPath).exists())
+    }
+
+    @Test
+    fun redirectsAreFollowed() {
+        val file = TestFile(size = 3 * MB)
+        val target = server.add("real.bin", file)
+        val id = download(server.add("moved.bin", TestFile(size = 0, status = 302, headers = mapOf("Location" to target))))
+        assertComplete(id, file)
+    }
+
+    // ---- Names and details ----
+
+    @Test
+    fun serverNameIsUsedUnlessTheUserChoseOne() {
+        val headers = mapOf("Content-Disposition" to "attachment; filename=\"Real name.pdf\"")
+        val url = server.add("get", TestFile(size = 600_000, headers = headers))
+        val named = download(url)
+        waitFor(named, "finished") { it.status == DownloadStatus.COMPLETED }
+        assertEquals("Real_name.pdf", task(named).title)
+
+        val second = download(url)
+        waitFor(second, "finished") { it.status == DownloadStatus.COMPLETED }
+        assertEquals("Real_name_(1).pdf", task(second).title)
+
+        val chosen = download(url, title = "Mine.pdf")
+        waitFor(chosen, "finished") { it.status == DownloadStatus.COMPLETED }
+        assertEquals("Mine.pdf", task(chosen).title)
+    }
+
+    @Test
+    fun namesAreMadeSafe() {
+        val names = mapOf(
+            "a/b\\c:d*e?.txt" to "a_b_c_d_e_.txt",
+            "  two   words.zip " to "two_words.zip",
+            "..hidden.txt" to "hidden.txt",
+            "right\u202Eto\u2066left.mp3" to "righttoleft.mp3",
+            "no extension" to "no_extension.bin",
+            "Ünïcödé 文件.txt" to "Ünïcödé_文件.txt"
+        )
+        names.forEach { (raw, expected) ->
+            assertEquals(expected, task(add("http://127.0.0.1:1/x", title = raw)).title)
+        }
+        assertEquals("My_file.zip", task(add("http://127.0.0.1:1/dir/My%20file.zip?key=1#top")).title)
+        assertEquals("résumé.pdf", task(add("http://127.0.0.1:1/r%C3%A9sum%C3%A9.pdf")).title)
+        val long = task(add("http://127.0.0.1:1/x", title = "ж".repeat(300) + ".mkv")).title
+        assertTrue(long.toByteArray().size <= 210)
+        assertTrue(long.endsWith("ж.mkv"))
+    }
+
+    @Test
+    fun loginDetailsAreSentWithEveryRequest() {
+        val file = TestFile(size = 3 * MB)
+        val id = DownloadManagerCore.enqueueDownload(
+            url = server.add("private.bin", file),
+            customTitle = null,
+            threads = 3,
+            cookies = "session=abc",
+            userAgent = "Test browser",
+            refererUrl = "http://127.0.0.1/page",
+            customDirectoryPath = folder.absolutePath
+        ).also { taskIds.add(it) }
+        assertComplete(id, file)
+        file.requests.forEach {
+            assertEquals("session=abc", it.headers["cookie"])
+            assertEquals("Test browser", it.headers["user-agent"])
+            assertEquals("http://127.0.0.1/page", it.headers["referer"])
+        }
+    }
+
+    @Test
+    fun checkingALinkReportsWhatTheServerSays() {
+        val file = TestFile(size = 5 * MB, eTag = "v1", contentType = "application/zip")
+        val result = runBlocking { DownloadManagerCore.probeForPreFlight(server.add("look.zip", file)) }.getOrThrow()
+        assertEquals("look.zip", result.resolvedFileName)
+        assertEquals(5 * MB, result.contentLength)
+        assertTrue(result.supportsRanges)
+        assertFalse(result.isHtmlWarning)
+        assertEquals("application/zip", result.mimeType)
+        assertEquals("\"v1\"", result.eTag)
+        assertEquals(1, file.requests.size)
+    }
+
+    // ---- The queue and the user's actions ----
+
+    @Test
+    fun queueKeepsToTheLimit() {
+        UserPreferencesManager.setMaxConcurrentDownloads(1)
+        val file = TestFile(size = 1_500_000, bytesPerSecond = MB)
+        val ids = (1..3).map { download(server.add("queue$it.bin", file), threads = 1) }
+        var mostAtOnce = 0
+        waitFor(ids.last(), "all finished", 30_000) {
+            val now = ids.map { id -> DownloadManagerCore.getTaskById(id)?.status }
+            mostAtOnce = maxOf(mostAtOnce, now.count { status -> status == DownloadStatus.DOWNLOADING })
+            now.all { status -> status == DownloadStatus.COMPLETED }
+        }
+        assertEquals(1, mostAtOnce)
+        ids.forEach { assertComplete(it, file) }
+    }
+
+    @Test
+    fun pauseAllAndResumeAll() {
+        val file = TestFile(size = 4 * MB, bytesPerSecond = MB)
+        val ids = (1..2).map { download(server.add("all$it.bin", file), threads = 2) }
+        ids.forEach { id -> waitFor(id, "started") { it.downloadedBytes > 0 } }
+        runBlocking { DownloadManagerCore.pauseAllActiveSuspend() }
+        ids.forEach { id -> waitFor(id, "paused") { it.status == DownloadStatus.PAUSED } }
+        file.bytesPerSecond = 0L
+        DownloadManagerCore.resumeAllPaused()
+        ids.forEach { assertComplete(it, file) }
+    }
+
+    @Test
+    fun scheduleOnlyResumesWhatItPaused() {
+        val file = TestFile(size = 4 * MB, bytesPerSecond = MB)
+        val running = download(server.add("night.bin", file), threads = 2)
+        val pausedByUser = download(server.add("mine.bin", file), threads = 2)
+        listOf(running, pausedByUser).forEach { id -> waitFor(id, "started") { it.downloadedBytes > 0 } }
+        pause(pausedByUser)
+        runBlocking { DownloadManagerCore.pauseAllForScheduleSuspend() }
+        waitFor(running, "paused") { it.status == DownloadStatus.PAUSED }
+        file.bytesPerSecond = 0L
+        runBlocking { DownloadManagerCore.resumeScheduledQueueSuspend() }
+        assertComplete(running, file)
+        assertEquals(DownloadStatus.PAUSED, task(pausedByUser).status)
+    }
+
+    @Test
+    fun speedLimitIsKept() {
+        val file = TestFile(size = 2 * MB)
+        val id = add(server.add("limited.bin", file), threads = 2)
+        DownloadManagerCore.setTaskSpeedLimit(id, 512)
+        waitFor(id, "limit saved") { it.speedLimitKbps == 512 }
+        val startedAt = System.nanoTime()
+        DownloadManagerCore.resumeDownload(id)
+        assertComplete(id, file)
+        val seconds = (System.nanoTime() - startedAt) / 1e9
+        assertTrue("2 MB at 512 KB/s took only $seconds s", seconds > 2.5)
+    }
+
+    @Test
+    fun deletingStopsTheDownloadAndRemovesItsFiles() {
+        val file = TestFile(size = 8 * MB, bytesPerSecond = MB)
+        val id = download(server.add("delete.bin", file), threads = 4)
+        waitFor(id, "some progress") { it.downloadedBytes > MB }
+        val part = partFile(id)
+        assertTrue(part.exists())
+        runBlocking { DownloadManagerCore.deleteDownloadSuspend(id, deleteFileFromDisk = true) }
+        Thread.sleep(500)
+        assertFalse(part.exists())
+        assertNull(DownloadManagerCore.getTaskById(id))
+        assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
+    }
+
+    @Test
+    fun deletingFromTheListCanKeepTheFile() {
+        val file = TestFile(size = 600_000)
+        val id = download(server.add("keep.bin", file))
+        assertComplete(id, file)
+        val saved = File(task(id).destinationPath)
+        runBlocking { DownloadManagerCore.deleteDownloadSuspend(id, deleteFileFromDisk = false) }
+        assertNull(DownloadManagerCore.getTaskById(id))
+        assertTrue(saved.exists())
+    }
+
+    @Test
+    fun renamingAFinishedDownloadRenamesTheFile() {
+        val file = TestFile(size = 600_000)
+        val id = download(server.add("before.bin", file))
+        assertComplete(id, file)
+        val old = File(task(id).destinationPath)
+        assertNotNull(DownloadManagerCore.renameTask(id, "after.bin"))
+        waitFor(id, "renamed") { it.title == "after.bin" }
+        assertFalse(old.exists())
+        assertComplete(id, file)
+    }
+
+    @Test
+    fun downloadingAgainGetsAFreshCopy() {
+        val file = TestFile(size = 2 * MB)
+        val id = download(server.add("again.bin", file))
+        assertComplete(id, file)
+        val requestsBefore = file.requests.size
+        file.seed = 7
+        DownloadManagerCore.redownloadTask(id)
+        waitFor(id, "downloading again") { file.requests.size > requestsBefore + 1 }
+        assertComplete(id, file)
+    }
+
+    @Test
+    fun sameLinkIsFoundAsADuplicate() {
+        val file = TestFile(size = 600_000)
+        val url = server.add("twice.bin", file)
+        val id = download(url)
+        assertComplete(id, file)
+        assertEquals(id, DownloadManagerCore.findExistingDuplicate(url)?.matchedTask?.id)
+        assertNull(DownloadManagerCore.findExistingDuplicate(server.add("other.bin", file)))
+    }
+
+    // ---- Helpers ----
+
+    private fun download(url: String, title: String? = null, threads: Int = 4): String =
+        add(url, title, threads, start = true)
+
+    private fun add(url: String, title: String? = null, threads: Int = 4, start: Boolean = false): String =
+        DownloadManagerCore.enqueueDownload(
+            url = url,
+            customTitle = title,
+            threads = threads,
+            startImmediately = start,
+            customDirectoryPath = folder.absolutePath
+        ).also { taskIds.add(it) }
+
+    private fun pause(id: String) {
+        runBlocking { DownloadManagerCore.pauseDownloadSuspend(id) }
+        waitFor(id, "paused") { it.status == DownloadStatus.PAUSED }
+    }
+
+    /** A task that was just added can be missing from the list for a moment, so this waits a little. */
+    private fun task(id: String): DownloadTask {
+        repeat(80) {
+            DownloadManagerCore.getTaskById(id)?.let { return it }
+            Thread.sleep(25)
+        }
+        throw AssertionError("Task $id is gone")
+    }
+
+    /** Requests for the file itself, without the short first look at it. */
+    private fun dataRequests(file: TestFile) = file.requests.filter { it.range != "bytes=0-511" }
+
+    private fun partFile(id: String) = File("${task(id).destinationPath}.part")
+
+    private fun waitFor(id: String, what: String, timeoutMs: Long = 20_000, condition: (DownloadTask) -> Boolean) {
+        val reached = runBlocking {
+            withTimeoutOrNull(timeoutMs) {
+                while (DownloadManagerCore.getTaskById(id)?.let(condition) != true) delay(25)
+                true
+            }
+        }
+        val now = DownloadManagerCore.getTaskById(id)
+        assertNotNull("Never reached: $what (${now?.status}, ${now?.downloadedBytes} bytes, ${now?.errorMessage})", reached)
+    }
+
+    private fun assertComplete(id: String, file: TestFile) {
+        var failedAt = 0L
+        waitFor(id, "finished", 60_000) {
+            // Just after a resume the list can still show the old failure for a moment.
+            if (it.status != DownloadStatus.FAILED) failedAt = 0L else if (failedAt == 0L) failedAt = System.nanoTime()
+            if (failedAt != 0L && System.nanoTime() - failedAt > 2_000_000_000L) throw AssertionError(it.errorMessage)
+            it.status == DownloadStatus.COMPLETED
+        }
+        val saved = File(task(id).destinationPath)
+        assertEquals("Size", file.size, saved.length())
+        var offset = 0L
+        val buffer = ByteArray(256 * 1024)
+        saved.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                for (i in 0 until read) {
+                    if (buffer[i] != testByte(file.seed, offset + i)) throw AssertionError("Wrong byte at ${offset + i}")
+                }
+                offset += read
+            }
+        }
+        assertEquals(file.size, offset)
+        assertEquals(file.size, task(id).downloadedBytes)
+    }
+
+    private companion object {
+        const val MB = 1024L * 1024L
+    }
+}

@@ -29,6 +29,10 @@ import com.getter.core.DownloadStatus
 import com.getter.core.DownloadTask
 import com.getter.core.MdmFileUtils
 import com.getter.core.UserPreferencesManager
+import com.getter.core.cancelDirectStreamPrep
+import com.getter.core.onNetworkOrPolicyChanged
+import com.getter.core.refreshDynamicRateLimits
+import com.getter.core.refreshSchedulerState
 import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
 import com.getter.ui.components.DirectStreamPrepDialog

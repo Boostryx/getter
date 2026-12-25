@@ -29,9 +29,22 @@ Getter is a single Kotlin app module with a Jetpack Compose UI. The code is in `
 | `service` | Background service, notifications and alarms | `DownloadForegroundService.kt` |
 | `ui` | App frame, screens, dialogs and themes. The browser's windows are in `browser/` | `GetterAppShell.kt`, `screens/` |
 
-The scripts the browser adds to web pages are in `app/src/main/assets/scripts`, unit tests are in `app/src/test`, and library versions are in `gradle/libs.versions.toml`.
+The scripts the browser adds to web pages are in `app/src/main/assets/scripts`, unit tests are in `app/src/test`, download tests that need a device are in `app/src/androidTest`, and library versions are in `gradle/libs.versions.toml`.
+
+The download engine is one object, `DownloadManagerCore`. That file holds its shared state, the queue, and adding, pausing and deleting downloads. The rest of the engine is next to it in `core`:
+
+| File | What it does |
+| --- | --- |
+| `DownloadRunner.kt` | Runs one download from the first request to the finished file |
+| `MultiConnectionTransfer.kt`, `SingleConnectionTransfer.kt` | Fetch the bytes, retry and resume |
+| `RemoteProbe.kt` | Asks the server for the size, name and type of a file |
+| `DownloadStorage.kt`, `DownloadNames.kt` | Folders, files and safe file names |
+| `DownloadPolicy.kt`, `DownloadSpeedLimits.kt`, `DownloadSchedule.kt` | Wi-Fi and data rules, speed limits, timed downloads |
+| `MediaDownloads.kt`, `DownloadStreaming.kt` | Video downloads, and watching a file while it downloads |
 
 ## Good to know
+
+- After changing the download engine, run its tests on a connected device or emulator with `./gradlew connectedDebugAndroidTest`. They use the debug version of the app, which is removed afterwards.
 
 - New text shown in the app goes through `tr("...")`, with translations in `app/src/main/assets/i18n`.
 - Changing a database table needs a higher database version and a migration, so people keep their downloads.

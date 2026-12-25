@@ -15,6 +15,9 @@ import com.getter.core.OemBackgroundGuide
 import com.getter.core.OemBackgroundSettings
 import com.getter.core.ProxyType
 import com.getter.core.UserPreferencesManager
+import com.getter.core.onNetworkOrPolicyChanged
+import com.getter.core.refreshDynamicRateLimits
+import com.getter.core.refreshSchedulerState
 import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
 import com.getter.ui.screens.SettingsScreen
