@@ -44,6 +44,10 @@ import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloader
 import kotlin.math.max
 
+/**
+ * The download engine: its shared state, the queue, and adding, pausing and deleting downloads.
+ * The other parts are extension functions in the files next to this one; see CONTRIBUTING.md.
+ */
 object DownloadManagerCore {
 
     const val DEFERRED_QUEUE_MESSAGE = "Queued · Waiting to start"
