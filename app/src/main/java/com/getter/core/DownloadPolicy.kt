@@ -1,6 +1,8 @@
 package com.getter.core
 
 import com.getter.data.DownloadDao
+import com.getter.torrent.onNetworkOrPolicyChanged
+import com.getter.torrent.onNetworkOrPolicyChangedSuspend
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlinx.coroutines.launch

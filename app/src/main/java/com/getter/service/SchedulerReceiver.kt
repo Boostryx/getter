@@ -19,6 +19,7 @@ import com.getter.core.resumeScheduledQueueSuspend
 import com.getter.core.startScheduledTaskSuspend
 import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
+import com.getter.torrent.startScheduledTorrentSuspend
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

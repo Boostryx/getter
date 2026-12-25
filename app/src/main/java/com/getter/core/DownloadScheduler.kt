@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import com.getter.service.SchedulerReceiver
+import com.getter.torrent.rescheduleTorrentAlarms
 import java.util.Calendar
 import java.util.Locale
 

@@ -2,7 +2,6 @@ package com.getter.torrent
 
 import com.getter.core.MdmFileUtils
 import com.getter.core.TransferPriority
-import java.io.File
 import java.util.Locale
 import com.getter.core.tr
 

@@ -104,6 +104,8 @@ import com.getter.torrent.exportTorrentToPublicDownloads
 import com.getter.torrent.forceReannounce
 import com.getter.torrent.getPeersSnapshot
 import com.getter.torrent.getTrackersSnapshot
+import com.getter.torrent.setTorrentPriority
+import com.getter.torrent.setTorrentSpeedLimits
 import com.getter.torrent.streamOrOpenTorrentFile
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
