@@ -1,26 +1,26 @@
 {
-  "versionCode": 11,
-  "versionName": "1.0.2",
-  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2.apk",
-  "apkSha256": "22DC0B96C5C0F168703DF54F4896B554F1EBA9421A265424C3FAE71F2724A9EA",
+  "versionCode": 12,
+  "versionName": "1.0.3",
+  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3.apk",
+  "apkSha256": "0977DF6A91D5D3D084EE7F204B853CABCE842C8398C08B4537B7CD90043BE4DF",
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2-arm64-v8a.apk",
-      "sha256": "F854A77AA9E48D15D783669AE9C8DC5665A2228BEA4EBE58435D5A9887766985",
-      "size": 64637347
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3-arm64-v8a.apk",
+      "sha256": "3FDADB21E3E3DD27EA9971123CFA695FDBACDD679AB24507689278F996E1B266",
+      "size": 64637351
     },
     "armeabi-v7a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2-armeabi-v7a.apk",
-      "sha256": "41A35D3E052A8AEE05F147F8C68286762534DF34BF2BC4A3734C9F4EBA24F3E9",
-      "size": 57197040
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3-armeabi-v7a.apk",
+      "sha256": "3BE25DC472307E449BFBCC370B2B154D95DF290935A1E3CBE5C9EE5D75D5D289",
+      "size": 57197058
     },
     "x86_64": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.2/Getter-v1.0.2-x86_64.apk",
-      "sha256": "B07BBF96B22C47B88D5074BAEE95E27CD4C1F2FF7E670DED426397ACF08C8957",
-      "size": 67444349
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3-x86_64.apk",
+      "sha256": "EAB24AAEE68E3CA9EEA25AE757ECA64DB1A4F658386DE6C8FE1C7077361865CB",
+      "size": 67444357
     }
   },
-  "changelog": "Fixed\n- With an encrypted DNS such as Cloudflare chosen, app updates and downloads failed when one of a site's addresses didn't answer. Getter now tries the other ones.",
+  "changelog": "Changed\n- Country flags for torrent peers are now off by default, because finding them sends the peers' IP addresses to ip-api.com. You can turn them on in Settings > Torrents.\n\nFixed\n- Country flags for torrent peers never showed up, even though the addresses were sent.",
   "mandatory": false,
-  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.2"
+  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.3"
 }
