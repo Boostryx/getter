@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 
 private const val KB = 1024L
 private const val MB = 1024L * 1024L
+private const val NAME = "getter-test-"
 
 /** Runs the real torrent engine against [TestSeeder]. Needs a phone or an emulator that is online. */
 @RunWith(AndroidJUnit4::class)
@@ -32,13 +33,15 @@ class TorrentEngineTest {
     private lateinit var seeder: TestSeeder
     private lateinit var folder: File
     private val hashes = ArrayList<String>()
-    private val name = "getter-test-${System.nanoTime()}"
+    private val name = "$NAME${System.nanoTime()}"
 
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         TorrentEngineManager.init(context)
         runBlocking { TorrentEngineManager.awaitInitialized() }
+        // A test run that was stopped halfway leaves torrents behind, which would take up the download slots.
+        TorrentEngineManager.torrents.value.filter { it.name.startsWith(NAME) }.forEach { delete(it.infoHash) }
         // The cache folder counts as a normal folder, so nothing is copied to the public Downloads folder.
         folder = File(context.cacheDir, "torrent-test").apply {
             deleteRecursively()
@@ -49,8 +52,7 @@ class TorrentEngineTest {
 
     @After
     fun tearDown() {
-        hashes.forEach { TorrentEngineManager.deleteTorrent(it, deleteFilesFromDisk = true) }
-        hashes.forEach { hash -> waitUntil("$hash deleted") { saved(hash) == null } }
+        hashes.forEach { delete(it) }
         Thread.sleep(300)
         seeder.close()
         folder.deleteRecursively()
@@ -369,6 +371,11 @@ class TorrentEngineTest {
     }
 
     // ---- Helpers ----
+
+    private fun delete(hash: String) {
+        TorrentEngineManager.deleteTorrent(hash, deleteFilesFromDisk = true)
+        waitUntil("$hash deleted") { saved(hash) == null }
+    }
 
     private fun withoutPublicTrackers(block: () -> Unit) {
         val before = UserPreferencesManager.torrentAutoInjectPublicTrackers.value
