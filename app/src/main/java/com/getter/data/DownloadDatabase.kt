@@ -450,6 +450,27 @@ interface DownloadDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
+    /** One write, so nobody can read the new progress together with the old status. */
+    @Query(
+        """
+        UPDATE download_tasks
+        SET status = :status,
+            downloadedBytes = :downloadedBytes,
+            errorCode = :errorCode,
+            errorMessage = :errorMessage,
+            updatedAt = :updatedAt
+        WHERE id = :taskId
+        """
+    )
+    suspend fun updateTaskStatusAndBytes(
+        taskId: String,
+        status: String,
+        downloadedBytes: Long,
+        errorCode: Int? = null,
+        errorMessage: String? = null,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
     @Query(
         """
         UPDATE download_tasks

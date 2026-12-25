@@ -347,13 +347,14 @@ private suspend fun DownloadManagerCore.autoPauseTaskForPolicy(
 
     val dao = downloadDao
     if (dao != null) {
+        awaitFirstSave(id)
         val existing = dao.getTaskById(id)
         if (existing != null) {
             val safeBytes = max(existing.downloadedBytes, frozenBytes)
-            dao.updateTaskDownloadedBytes(id, safeBytes)
-            dao.updateTaskStatus(
+            dao.updateTaskStatusAndBytes(
                 taskId = id,
                 status = DownloadStatus.PAUSED.name,
+                downloadedBytes = safeBytes,
                 errorCode = null,
                 errorMessage = reasonMessage
             )

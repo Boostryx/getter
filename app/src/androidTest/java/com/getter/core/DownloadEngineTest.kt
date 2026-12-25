@@ -3,7 +3,11 @@ package com.getter.core
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
@@ -348,7 +352,7 @@ class DownloadEngineTest {
         val ids = (1..3).map { download(server.add("queue$it.bin", file), threads = 1) }
         var mostAtOnce = 0
         waitFor(ids.last(), "all finished", 30_000) {
-            val now = ids.map { id -> DownloadManagerCore.getTaskById(id)?.status }
+            val now = ids.map { id -> task(id).status }
             mostAtOnce = maxOf(mostAtOnce, now.count { status -> status == DownloadStatus.DOWNLOADING })
             now.all { status -> status == DownloadStatus.COMPLETED }
         }
@@ -455,7 +459,121 @@ class DownloadEngineTest {
         assertNull(DownloadManagerCore.findExistingDuplicate(server.add("other.bin", file)))
     }
 
+    // ---- The list on screen ----
+
+    @Test
+    fun aNewDownloadNeverDisappearsFromTheList() {
+        val lists = recordLists {
+            repeat(60) { add("http://127.0.0.1:1/new$it.bin") }
+            Thread.sleep(500)
+        }
+        taskIds.forEach { id ->
+            val firstShown = lists.indexOfFirst { list -> list.any { it.id == id } }
+            assertTrue("Never shown", firstShown >= 0)
+            val missing = lists.drop(firstShown).count { list -> list.none { it.id == id } }
+            assertEquals("Lists without a download that was already shown", 0, missing)
+        }
+    }
+
+    @Test
+    fun aDeletedDownloadNeverComesBack() {
+        val ids = (1..40).map { add("http://127.0.0.1:1/old$it.bin") }
+        Thread.sleep(500)
+        val lists = recordLists {
+            ids.forEach { DownloadManagerCore.deleteDownload(it, deleteFileFromDisk = false) }
+            Thread.sleep(1_000)
+        }
+        ids.forEach { id ->
+            val gone = lists.indexOfFirst { list -> list.none { it.id == id } }
+            assertTrue("Never deleted", gone >= 0)
+            assertEquals("Lists with a deleted download", 0, lists.drop(gone).count { list -> list.any { it.id == id } })
+        }
+    }
+
+    @Test
+    fun theStatusNeverGoesBack() {
+        val file = TestFile(size = 20_000, status = 404)
+        val url = server.add("status.bin", file)
+        repeat(25) { round ->
+            file.status = 404
+            var id = ""
+            val lists = recordLists {
+                id = download(url, title = "status$round.bin")
+                waitFor(id, "failed") { it.status == DownloadStatus.FAILED }
+                Thread.sleep(60)
+                file.status = 0
+                DownloadManagerCore.resumeDownload(id)
+                waitFor(id, "finished") { it.status == DownloadStatus.COMPLETED }
+                Thread.sleep(60)
+            }
+            val seen = ArrayList<DownloadStatus>()
+            lists.mapNotNull { list -> list.firstOrNull { it.id == id }?.status }.forEach { if (seen.lastOrNull() != it) seen.add(it) }
+            val allowed = listOf(
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.FAILED,
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.COMPLETED
+            )
+            var at = 0
+            seen.forEach { status ->
+                while (at < allowed.size && allowed[at] != status) at++
+                assertTrue("Round $round went back: $seen", at < allowed.size)
+            }
+        }
+    }
+
+    // ---- Changes made right after adding ----
+
+    @Test
+    fun changesRightAfterAddingAreSaved() {
+        val ids = (1..40).map { round ->
+            val id = add("http://127.0.0.1:1/changed$round.bin")
+            DownloadManagerCore.setTaskSpeedLimit(id, 512)
+            DownloadManagerCore.setTaskPriority(listOf(id), TransferPriority.LOW)
+            id
+        }
+        Thread.sleep(1_000)
+        val saved = ids.map { savedTask(it) }
+        assertEquals("Lost speed limits", 0, saved.count { it?.speedLimitKbps != 512 })
+        assertEquals("Lost priorities", 0, saved.count { it?.priority != TransferPriority.LOW.code })
+    }
+
+    @Test
+    fun pausingRightAfterAddingWorks() {
+        val url = server.add("paused.bin", TestFile(size = 8 * MB))
+        val ids = (1..20).map { round -> add(url, title = "paused$round.bin", start = true).also { pause(it) } }
+        Thread.sleep(1_000)
+        assertEquals("Not saved as paused", 0, ids.count { savedTask(it)?.status != DownloadStatus.PAUSED.name })
+        assertEquals("Not shown as paused", 0, ids.count { task(it).status != DownloadStatus.PAUSED })
+    }
+
+    @Test
+    fun deletingRightAfterAddingWorks() {
+        val ids = (1..40).map { round ->
+            val id = add("http://127.0.0.1:1/deleted$round.bin")
+            runBlocking { DownloadManagerCore.deleteDownloadSuspend(id, deleteFileFromDisk = false) }
+            id
+        }
+        Thread.sleep(1_000)
+        assertEquals("Still saved", 0, ids.count { savedTask(it) != null })
+        assertEquals("Still shown", 0, ids.count { DownloadManagerCore.getTaskById(it) != null })
+    }
+
     // ---- Helpers ----
+
+    private fun savedTask(id: String) = runBlocking { DownloadManagerCore.downloadDao?.getTaskById(id) }
+
+
+    /** Every list the app would show while [block] runs. */
+    private fun recordLists(block: () -> Unit): List<List<DownloadTask>> {
+        val lists = CopyOnWriteArrayList<List<DownloadTask>>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        scope.launch { DownloadManagerCore.activeDownloads.collect { lists.add(it) } }
+        try {
+            block()
+        } finally {
+            scope.cancel()
+        }
+        return lists
+    }
 
     private fun download(url: String, title: String? = null, threads: Int = 4): String =
         add(url, title, threads, start = true)
@@ -474,14 +592,8 @@ class DownloadEngineTest {
         waitFor(id, "paused") { it.status == DownloadStatus.PAUSED }
     }
 
-    /** A task that was just added can be missing from the list for a moment, so this waits a little. */
-    private fun task(id: String): DownloadTask {
-        repeat(80) {
-            DownloadManagerCore.getTaskById(id)?.let { return it }
-            Thread.sleep(25)
-        }
-        throw AssertionError("Task $id is gone")
-    }
+    private fun task(id: String): DownloadTask =
+        DownloadManagerCore.getTaskById(id) ?: throw AssertionError("Task $id is gone")
 
     /** Requests for the file itself, without the short first look at it. */
     private fun dataRequests(file: TestFile) = file.requests.filter { it.range != "bytes=0-511" }
@@ -491,7 +603,7 @@ class DownloadEngineTest {
     private fun waitFor(id: String, what: String, timeoutMs: Long = 20_000, condition: (DownloadTask) -> Boolean) {
         val reached = runBlocking {
             withTimeoutOrNull(timeoutMs) {
-                while (DownloadManagerCore.getTaskById(id)?.let(condition) != true) delay(25)
+                while (!condition(task(id))) delay(25)
                 true
             }
         }
@@ -500,11 +612,8 @@ class DownloadEngineTest {
     }
 
     private fun assertComplete(id: String, file: TestFile) {
-        var failedAt = 0L
         waitFor(id, "finished", 60_000) {
-            // Just after a resume the list can still show the old failure for a moment.
-            if (it.status != DownloadStatus.FAILED) failedAt = 0L else if (failedAt == 0L) failedAt = System.nanoTime()
-            if (failedAt != 0L && System.nanoTime() - failedAt > 2_000_000_000L) throw AssertionError(it.errorMessage)
+            if (it.status == DownloadStatus.FAILED) throw AssertionError(it.errorMessage)
             it.status == DownloadStatus.COMPLETED
         }
         val saved = File(task(id).destinationPath)

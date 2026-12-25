@@ -67,6 +67,32 @@ object DownloadManagerCore {
     private val queueMutex = Mutex()
 
     internal val _activeDownloads = MutableStateFlow<List<DownloadTask>>(emptyList())
+    internal val unsavedListChanges = UnsavedListChanges()
+
+    // New downloads are saved in the background. Until that's done there is no row to change or delete,
+    // so anything else that writes to a download waits for it first.
+    private val firstSaves = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+
+    internal fun showNewTasks(tasks: List<DownloadTask>) {
+        tasks.forEach { task ->
+            unsavedListChanges.added(task.id)
+            firstSaves[task.id] = CompletableDeferred()
+        }
+        _activeDownloads.update { current -> tasks + current }
+    }
+
+    internal suspend fun saveNewTask(task: DownloadTask) {
+        try {
+            downloadDao?.upsertTask(task.toEntity(task.createdAt))
+        } finally {
+            runtimeOverlays.remove(task.id)
+            firstSaves.remove(task.id)?.complete(Unit)
+        }
+    }
+
+    internal suspend fun awaitFirstSave(id: String) {
+        firstSaves[id]?.await()
+    }
     val activeDownloads: StateFlow<List<DownloadTask>> = _activeDownloads.asStateFlow()
 
     private val _liveSegments = MutableStateFlow<Map<String, List<SegmentSnapshot>>>(emptyMap())
@@ -306,10 +332,6 @@ object DownloadManagerCore {
                         }
                     }
                     val mapped = entities.map { entity ->
-                        if ((userTaskLimitKbps[entity.id] ?: 0) != entity.speedLimitKbps.coerceAtLeast(0)) {
-                            setUserTaskLimit(entity.id, entity.speedLimitKbps)
-                        }
-
                         val overlay = runtimeOverlays[entity.id]
                         val dbStatus = DownloadStatus.fromName(entity.status)
                         val effectiveStatus = overlay?.statusOverride ?: dbStatus
@@ -370,7 +392,13 @@ object DownloadManagerCore {
                             priority = TransferPriority.fromCode(entity.priority)
                         )
                     }
-                    _activeDownloads.value = mapped
+                    val savedAt = entities.associate { it.id to it.updatedAt }
+                    _activeDownloads.update { shown -> unsavedListChanges.merge(mapped, savedAt, shown) }
+                    _activeDownloads.value.forEach { task ->
+                        if ((userTaskLimitKbps[task.id] ?: 0) != task.speedLimitKbps.coerceAtLeast(0)) {
+                            setUserTaskLimit(task.id, task.speedLimitKbps)
+                        }
+                    }
                     tasksLoaded = true
                     firstTaskListLoaded.complete(Unit)
                 }
@@ -625,12 +653,11 @@ object DownloadManagerCore {
             activeThreads = 0,
             liveDownloadedBytes = 0L
         )
-        _activeDownloads.update { current -> listOf(initialTask) + current }
+        showNewTasks(listOf(initialTask))
 
         scope.launch {
             awaitInitialized()
-            downloadDao?.upsertTask(initialTask.toEntity(now))
-            runtimeOverlays.remove(taskId)
+            saveNewTask(initialTask)
             if (startImmediately) {
                 pumpQueue()
             } else {
@@ -706,14 +733,11 @@ object DownloadManagerCore {
             newTasks.add(task)
         }
 
-        _activeDownloads.update { current -> newTasks.reversed() + current }
+        showNewTasks(newTasks.reversed())
 
         scope.launch {
             awaitInitialized()
-            newTasks.forEach { t ->
-                downloadDao?.upsertTask(t.toEntity(t.createdAt))
-                runtimeOverlays.remove(t.id)
-            }
+            newTasks.forEach { saveNewTask(it) }
             if (startImmediately) {
                 pumpQueue()
             } else {
@@ -732,7 +756,10 @@ object DownloadManagerCore {
         ids.forEach { id -> updateInMemoryTask(id) { it.copy(priority = priority) } }
         scope.launch {
             val now = System.currentTimeMillis()
-            ids.forEach { id -> downloadDao?.updateTaskPriority(id, priority.code, now) }
+            ids.forEach { id ->
+                awaitFirstSave(id)
+                downloadDao?.updateTaskPriority(id, priority.code, now)
+            }
             if (priority == TransferPriority.HIGH) pumpQueue()
         }
     }
@@ -824,14 +851,14 @@ object DownloadManagerCore {
 
         withContext(NonCancellable) {
             val dao = downloadDao
+            awaitFirstSave(id)
             // Under queueMutex so a queue pass that already read this task as QUEUED can't
             // write DOWNLOADING over the PAUSED status afterwards.
             if (dao != null && currentTaskEpoch(id) == pauseEpoch) queueMutex.withLock {
                 val existing = dao.getTaskById(id)
                 if (existing != null && currentTaskEpoch(id) == pauseEpoch) {
                     val safeBytes = max(existing.downloadedBytes, max(taskByteCounters[id]?.get() ?: 0L, frozenBytes))
-                    dao.updateTaskDownloadedBytes(id, safeBytes)
-                    dao.updateTaskStatus(id, DownloadStatus.PAUSED.name)
+                    dao.updateTaskStatusAndBytes(id, DownloadStatus.PAUSED.name, safeBytes)
                 }
             }
             if (currentTaskEpoch(id) == pauseEpoch) {
@@ -903,6 +930,7 @@ object DownloadManagerCore {
 
         scope.launch {
             awaitInitialized()
+            awaitFirstSave(id)
             if (currentTaskEpoch(id) != resumeEpoch) return@launch
             downloadDao?.updateTaskStatus(
                 taskId = id,
@@ -944,6 +972,7 @@ object DownloadManagerCore {
         }
 
         scope.launch {
+            awaitFirstSave(id)
             downloadDao?.updateTaskDestinationMetadata(
                 taskId = id,
                 title = cleanTitle,
@@ -993,6 +1022,7 @@ object DownloadManagerCore {
             awaitInitialized()
             withContext(NonCancellable) {
                 runCatching { oldJob?.join() }
+                awaitFirstSave(id)
                 runCatching {
                     val path = task.destinationPath
                     if (!path.startsWith("content://", ignoreCase = true)) {
@@ -1011,8 +1041,7 @@ object DownloadManagerCore {
                 downloadDao?.deleteSegmentsForTask(id)
                 downloadDao?.deleteSegmentsForTask("${id}_aud")
                 appContext?.let { MediaDownloader.cleanup(it, id) }
-                downloadDao?.updateTaskDownloadedBytes(id, 0L)
-                downloadDao?.updateTaskStatus(id, DownloadStatus.QUEUED.name, null, null)
+                downloadDao?.updateTaskStatusAndBytes(id, DownloadStatus.QUEUED.name, 0L)
                 runtimeOverlays.remove(id)
             }
             pumpQueue()
@@ -1104,11 +1133,13 @@ object DownloadManagerCore {
             _refreshingTaskId.value = null
         }
 
+        unsavedListChanges.removed(listOf(id))
         _activeDownloads.update { list -> list.filterNot { it.id == id } }
 
         awaitInitialized()
         withContext(NonCancellable) {
             runCatching { oldJob?.join() }
+            awaitFirstSave(id)
             val dbEntity = downloadDao?.getTaskById(id)
             downloadDao?.deleteSegmentsForTask(id)
             downloadDao?.deleteSegmentsForTask("${id}_aud")
@@ -1150,6 +1181,7 @@ object DownloadManagerCore {
             activeAudioSegmentTracks.remove(id)
             FileSafetyScanner.removeReport(FileSafetyScanner.downloadKey(id))
         }
+        unsavedListChanges.removed(completedIds)
         _activeDownloads.update { list -> list.filterNot { it.id in completedIds } }
         _liveSegments.update { map -> map - completedIds }
         scope.launch {
@@ -1186,6 +1218,7 @@ object DownloadManagerCore {
         writeSchedulerPausedIds(emptySet())
         _liveSegments.value = emptyMap()
         _refreshingTaskId.value = null
+        unsavedListChanges.removed(taskIds)
         _activeDownloads.value = emptyList()
 
         scope.launch {
@@ -1193,6 +1226,7 @@ object DownloadManagerCore {
             withContext(NonCancellable) {
                 withTimeoutOrNull(10_000L) { inFlightJobs.forEach { runCatching { it.join() } } }
 
+                taskIds.forEach { awaitFirstSave(it) }
                 val dbTasks = runCatching { downloadDao?.getAllTasksOnce() }.getOrNull().orEmpty()
                 downloadDao?.deleteAllTasks()
                 downloadDao?.deleteAllSegments()
@@ -1443,6 +1477,7 @@ object DownloadManagerCore {
             destinationTreeUri = treeUri,
             createdAt = now
         )
+        unsavedListChanges.added(taskId)
         _activeDownloads.update { current -> listOf(task) + current }
         downloadDao?.upsertTask(task.toEntity(now))
         onTaskCompletedCleanly(context.applicationContext, task, destination, resolvedMime)
@@ -1487,7 +1522,15 @@ object DownloadManagerCore {
     internal fun updateInMemoryTask(id: String, transform: (DownloadTask) -> DownloadTask) {
         _activeDownloads.update { currentList ->
             currentList.map { task ->
-                if (task.id == id) transform(task) else task
+                if (task.id != id) return@map task
+                val changed = transform(task)
+                if (changed.status != task.status || changed.title != task.title ||
+                    changed.speedLimitKbps != task.speedLimitKbps || changed.priority != task.priority ||
+                    changed.scheduledStartTime != task.scheduledStartTime
+                ) {
+                    unsavedListChanges.changed(id)
+                }
+                changed
             }
         }
     }

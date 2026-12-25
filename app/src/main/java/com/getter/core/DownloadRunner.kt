@@ -458,10 +458,10 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                         errorMessage = dataLimitPaused.reasonMessage
                     )
                 }
-                dao?.updateTaskDownloadedBytes(task.id, savedBytes)
-                dao?.updateTaskStatus(
+                dao?.updateTaskStatusAndBytes(
                     taskId = task.id,
                     status = DownloadStatus.PAUSED.name,
+                    downloadedBytes = savedBytes,
                     errorCode = null,
                     errorMessage = dataLimitPaused.reasonMessage
                 )
@@ -548,10 +548,10 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                             errorMessage = friendlyWaitMsg
                         )
                     }
-                    dao?.updateTaskDownloadedBytes(task.id, savedBytes)
-                    dao?.updateTaskStatus(
+                    dao?.updateTaskStatusAndBytes(
                         taskId = task.id,
                         status = DownloadStatus.PAUSED.name,
+                        downloadedBytes = savedBytes,
                         errorCode = null,
                         errorMessage = friendlyWaitMsg
                     )
@@ -578,10 +578,10 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                             errorMessage = errMsg
                         )
                     }
-                    dao?.updateTaskDownloadedBytes(task.id, savedBytes)
-                    dao?.updateTaskStatus(
+                    dao?.updateTaskStatusAndBytes(
                         taskId = task.id,
                         status = DownloadStatus.FAILED.name,
+                        downloadedBytes = savedBytes,
                         errorCode = null,
                         errorMessage = errMsg
                     )
