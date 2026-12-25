@@ -28,6 +28,7 @@ import com.getter.core.UserPreferencesManager
 import com.getter.torrent.TorrentEngineManager
 import com.getter.torrent.TorrentStatusState
 import com.getter.torrent.TorrentTask
+import com.getter.torrent.onNetworkOrPolicyChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

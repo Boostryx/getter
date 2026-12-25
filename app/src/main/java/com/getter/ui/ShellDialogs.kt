@@ -35,6 +35,8 @@ import com.getter.core.refreshDynamicRateLimits
 import com.getter.core.refreshSchedulerState
 import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
+import com.getter.torrent.cancelStreamBuffering
+import com.getter.torrent.forceLaunchBufferedStream
 import com.getter.ui.components.DirectStreamPrepDialog
 import com.getter.ui.components.DownloadSchedulerDialog
 import com.getter.ui.components.FreeNightDataDialog

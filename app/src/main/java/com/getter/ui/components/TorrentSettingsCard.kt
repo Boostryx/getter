@@ -60,6 +60,7 @@ import com.getter.core.TorrentEncryptionMode
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
+import com.getter.torrent.refreshPublicTrackersList
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

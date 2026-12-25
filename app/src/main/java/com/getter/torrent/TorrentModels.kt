@@ -2,7 +2,6 @@ package com.getter.torrent
 
 import com.getter.core.MdmFileUtils
 import com.getter.core.TransferPriority
-import java.io.File
 import java.util.Locale
 import com.getter.core.tr
 
@@ -271,6 +270,57 @@ data class TorrentTask(
             return sequentialDownload && (media.isPlayableNow || status == TorrentStatusState.DOWNLOADING)
         }
 }
+
+/** What the running engine knows about a torrent; it wins over the saved row. */
+internal data class LiveTorrentRuntime(
+    val downloadSpeedBps: Long = 0L,
+    val uploadSpeedBps: Long = 0L,
+    val connectedSeeds: Int = 0,
+    val totalSeeds: Int = 0,
+    val connectedPeers: Int = 0,
+    val totalPeers: Int = 0,
+    val downloadedBytes: Long? = null,
+    val uploadedBytes: Long? = null,
+    val selectedSizeBytes: Long? = null,
+    val totalSizeBytes: Long? = null,
+    val pieceCount: Int? = null,
+    val pieceLength: Int? = null,
+    val statusOverride: TorrentStatusState? = null,
+    val pieceMap: TorrentPieceMap? = null,
+    val files: List<TorrentFileItem> = emptyList(),
+    val errorMessageOverride: String? = null,
+    val maxDownloadKbpsOverride: Int? = null,
+    val maxUploadKbpsOverride: Int? = null,
+    val exportedToPublicOverride: Boolean? = null,
+    val priorityOverride: Int? = null
+)
+
+enum class TorrentAutoPauseReason {
+    OFFLINE,
+    WIFI_ONLY,
+    METERED_DATA,
+    DAILY_CAP,
+    MOBILE_SEEDING,
+    TASK_CAP,
+    SCHEDULE,
+    /** Android's dataSync time limit ran out; resumes once the user opens Getter. */
+    TIME_LIMIT,
+    /** The process died mid-transfer (OEM task killer, low memory, reboot, update). */
+    INTERRUPTED
+}
+
+data class TorrentStreamBufferingState(
+    val infoHash: String,
+    val fileName: String,
+    val completedBootstrapPieces: Int,
+    val totalBootstrapPieces: Int,
+    val downloadedBootstrapBytes: Long,
+    val totalBootstrapBytes: Long,
+    val downloadSpeedBps: Long,
+    val connectedSeeds: Int,
+    val connectedPeers: Int,
+    val statusText: String
+)
 
 object TorrentFileHelper {
     private val STREAMABLE_VIDEO_EXTENSIONS = setOf(
