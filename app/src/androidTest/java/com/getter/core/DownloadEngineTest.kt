@@ -9,7 +9,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -207,7 +206,6 @@ class DownloadEngineTest {
 
         file.bytesPerSecond = 0L
         DownloadManagerCore.resumeDownload(id)
-        waitFor(id, "started again") { it.status != DownloadStatus.FAILED }
         assertComplete(id, file)
     }
 
@@ -497,8 +495,11 @@ class DownloadEngineTest {
     }
 
     private fun assertComplete(id: String, file: TestFile) {
+        var failedAt = 0L
         waitFor(id, "finished", 60_000) {
-            assertNotEquals(it.errorMessage, DownloadStatus.FAILED, it.status)
+            // Just after a resume the list can still show the old failure for a moment.
+            if (it.status != DownloadStatus.FAILED) failedAt = 0L else if (failedAt == 0L) failedAt = System.nanoTime()
+            if (failedAt != 0L && System.nanoTime() - failedAt > 2_000_000_000L) throw AssertionError(it.errorMessage)
             it.status == DownloadStatus.COMPLETED
         }
         val saved = File(task(id).destinationPath)
