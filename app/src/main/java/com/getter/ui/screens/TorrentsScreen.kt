@@ -97,6 +97,7 @@ import com.getter.torrent.TorrentFileItem
 import com.getter.torrent.TorrentSortOption
 import com.getter.torrent.TorrentStatusState
 import com.getter.torrent.TorrentTask
+import com.getter.torrent.streamOrOpenTorrentFile
 import com.getter.ui.components.FileSafetyReportDialog
 import com.getter.ui.components.NerdModeToggleButton
 import com.getter.ui.components.PriorityPickerDialog
