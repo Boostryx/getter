@@ -182,6 +182,24 @@ internal fun TorrentEngineManager.applySequentialStreamingHints(
     )
 }
 
+/**
+ * The next [count] missing pieces to load in order: from [cursor] to the end of its file ([first] to [last]),
+ * then the start of that file, then the other wanted files.
+ */
+internal fun nextMissingPieces(
+    cursor: Int,
+    first: Int,
+    last: Int,
+    have: BooleanArray,
+    wanted: BooleanArray,
+    count: Int
+): List<Int> =
+    sequenceOf(cursor..last, first until cursor, 0 until first, last + 1 until have.size)
+        .flatten()
+        .filter { !have[it] && wanted[it] }
+        .take(count)
+        .toList()
+
 internal fun TorrentEngineManager.reinforceSequentialHeaderAndTail(
     hash: String,
     handle: TorrentHandle,
@@ -273,7 +291,6 @@ internal fun TorrentEngineManager.reinforceSequentialHeaderAndTail(
             val allowedPieces = BooleanArray(numPieces)
             val deadlineCandidates = ArrayList<Int>(8)
             var criticalPiece = -1
-            var frontierPiece = -1
 
             for (p in 0 until numPieces) {
                 if (tinySupportAllowedPieces[p] || pieceHave[p]) {
@@ -300,51 +317,6 @@ internal fun TorrentEngineManager.reinforceSequentialHeaderAndTail(
                 }
             }
 
-            if (headIncomplete || tailIncomplete) {
-                for (p in (cursorHeadEnd + 1)..lastPiece) {
-                    if (!pieceHave[p] && !allowedPieces[p]) {
-                        allowedPieces[p] = true
-                        frontierPiece = p
-                        break
-                    }
-                }
-                if (frontierPiece < 0) {
-                    for (p in firstPiece until cursor) {
-                        if (!pieceHave[p] && !allowedPieces[p]) {
-                            allowedPieces[p] = true
-                            frontierPiece = p
-                            break
-                        }
-                    }
-                }
-            } else {
-                val steadyWindowCount = ((64L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong())
-                    .toInt()
-                    .coerceIn(3, 1024)
-                var opened = 0
-                for (p in cursor..lastPiece) {
-                    if (!pieceHave[p]) {
-                        allowedPieces[p] = true
-                        if (criticalPiece < 0) criticalPiece = p
-                        opened++
-                        if (opened >= steadyWindowCount) break
-                    }
-                }
-                if (opened < steadyWindowCount && cursor > firstPiece) {
-                    for (p in firstPiece until cursor) {
-                        if (!pieceHave[p]) {
-                            allowedPieces[p] = true
-                            if (criticalPiece < 0) criticalPiece = p
-                            opened++
-                            if (opened >= steadyWindowCount) break
-                        }
-                    }
-                }
-                if (criticalPiece >= 0 && deadlineCandidates.isEmpty()) {
-                    deadlineCandidates.add(criticalPiece)
-                }
-            }
-
             val selectedFilePiece = BooleanArray(numPieces)
             for (i in 0 until fs.numFiles()) {
                 if (fs.padFileAt(i)) continue
@@ -355,12 +327,34 @@ internal fun TorrentEngineManager.reinforceSequentialHeaderAndTail(
                 for (p in fp..lp) selectedFilePiece[p] = true
             }
 
+            // Never run out of wanted pieces while some are missing: libtorrent would take the torrent for
+            // finished, leave its seeds, and only connect to the same ones again after a minute.
+            val windowCount = ((64L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong())
+                .toInt()
+                .coerceIn(3, 1024)
+            val window = nextMissingPieces(cursor, firstPiece, lastPiece, pieceHave, selectedFilePiece, windowCount)
+            val backgroundPieces = BooleanArray(numPieces)
+            if (headIncomplete || tailIncomplete) {
+                for (p in window) {
+                    if (!allowedPieces[p]) {
+                        allowedPieces[p] = true
+                        backgroundPieces[p] = true
+                    }
+                }
+            } else {
+                for (p in window) allowedPieces[p] = true
+                window.firstOrNull()?.let {
+                    criticalPiece = it
+                    deadlineCandidates.add(it)
+                }
+            }
+
             val desiredPriorities = Array(numPieces) { p ->
                 when {
                     pieceHave[p] -> if (selectedFilePiece[p]) Priority.DEFAULT else Priority.IGNORE
                     !selectedFilePiece[p] -> Priority.IGNORE
                     !allowedPieces[p] -> Priority.IGNORE
-                    p == frontierPiece -> Priority.LOW
+                    backgroundPieces[p] -> Priority.LOW
                     p == criticalPiece || p in tailStart..lastPiece -> Priority.TOP_PRIORITY
                     else -> Priority.DEFAULT
                 }

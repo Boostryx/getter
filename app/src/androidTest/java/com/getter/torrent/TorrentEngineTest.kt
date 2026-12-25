@@ -284,6 +284,23 @@ class TorrentEngineTest {
     }
 
     @Test
+    fun inOrderDownloadsKeepGoing() {
+        // Small pieces: the first few arrive at once. Running out of them would look like a finished torrent,
+        // and the client then leaves its seeds for a minute.
+        assertComplete(add(mapOf("video.mp4" to 4 * MB), sequential = true))
+    }
+
+    @Test
+    fun inOrderDownloadsGoOnWithTheNextVideo() {
+        assertComplete(add(mapOf("one.mp4" to 3 * MB, "two.mp4" to 3 * MB, "three.mp4" to 2 * MB), sequential = true))
+    }
+
+    @Test
+    fun inOrderDownloadsIncludeOtherBigFiles() {
+        assertComplete(add(mapOf("video.mp4" to 3 * MB, "extras.zip" to 5 * MB, "readme.txt" to 4 * KB), sequential = true))
+    }
+
+    @Test
     fun trackersAndPeersAreListed() {
         seeder.limitUpload(200 * 1024)
         val torrent = add(mapOf("a.bin" to 2 * MB))
