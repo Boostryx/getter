@@ -99,6 +99,8 @@ import com.getter.torrent.TorrentEngineManager
 import com.getter.torrent.TorrentFileHelper
 import com.getter.torrent.TorrentParseState
 import com.getter.torrent.TorrentTask
+import com.getter.torrent.addCustomTrackers
+import com.getter.torrent.forceReannounce
 import com.getter.ui.components.AddDownloadUrlDialog
 import com.getter.ui.components.AddTorrentPreFlightDialog
 import com.getter.ui.components.AddTorrentSourceDialog

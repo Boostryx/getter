@@ -49,12 +49,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 import org.libtorrent4j.AddTorrentParams
 import org.libtorrent4j.StorageMode
 import org.libtorrent4j.AlertListener
 import org.libtorrent4j.AnnounceEntry
-import org.libtorrent4j.PeerInfo
 import org.libtorrent4j.Priority
 import org.libtorrent4j.SessionHandle
 import org.libtorrent4j.SessionManager
@@ -79,71 +77,16 @@ import org.libtorrent4j.alerts.TorrentFinishedAlert
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.libtorrent
 import org.libtorrent4j.swig.load_torrent_limits
-import org.libtorrent4j.swig.peer_info
 import org.libtorrent4j.swig.settings_pack
 import org.libtorrent4j.swig.string_vector
 import org.libtorrent4j.swig.torrent_flags_t
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLDecoder
-import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
-
-private data class LiveTorrentRuntime(
-    val downloadSpeedBps: Long = 0L,
-    val uploadSpeedBps: Long = 0L,
-    val connectedSeeds: Int = 0,
-    val totalSeeds: Int = 0,
-    val connectedPeers: Int = 0,
-    val totalPeers: Int = 0,
-    val downloadedBytes: Long? = null,
-    val uploadedBytes: Long? = null,
-    val selectedSizeBytes: Long? = null,
-    val totalSizeBytes: Long? = null,
-    val pieceCount: Int? = null,
-    val pieceLength: Int? = null,
-    val statusOverride: TorrentStatusState? = null,
-    val pieceMap: TorrentPieceMap? = null,
-    val files: List<TorrentFileItem> = emptyList(),
-    val errorMessageOverride: String? = null,
-    val maxDownloadKbpsOverride: Int? = null,
-    val maxUploadKbpsOverride: Int? = null,
-    val exportedToPublicOverride: Boolean? = null,
-    val priorityOverride: Int? = null
-)
-
-enum class TorrentAutoPauseReason {
-    OFFLINE,
-    WIFI_ONLY,
-    METERED_DATA,
-    DAILY_CAP,
-    MOBILE_SEEDING,
-    TASK_CAP,
-    SCHEDULE,
-    /** Android's dataSync time limit ran out; resumes once the user opens Getter. */
-    TIME_LIMIT,
-    /** The process died mid-transfer (OEM task killer, low memory, reboot, update). */
-    INTERRUPTED
-}
-
-data class TorrentStreamBufferingState(
-    val infoHash: String,
-    val fileName: String,
-    val completedBootstrapPieces: Int,
-    val totalBootstrapPieces: Int,
-    val downloadedBootstrapBytes: Long,
-    val totalBootstrapBytes: Long,
-    val downloadSpeedBps: Long,
-    val connectedSeeds: Int,
-    val connectedPeers: Int,
-    val statusText: String
-)
 
 object TorrentEngineManager {
 
@@ -156,10 +99,10 @@ object TorrentEngineManager {
         "router.bittorrent.com:6881,dht.transmissionbt.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881"
     private const val PIECE_MAP_BUCKETS = 128
     private const val MAX_TORRENT_FILE_BYTES = 25L * 1024L * 1024L
-    private const val MAX_PEER_GEO_CACHE = 1000
-    private const val SELECTED_NONE_SENTINEL = "NONE"
+    internal const val MAX_PEER_GEO_CACHE = 1000
+    internal const val SELECTED_NONE_SENTINEL = "NONE"
 
-    private val PUBLIC_TRACKER_FEED_URLS = listOf(
+    internal val PUBLIC_TRACKER_FEED_URLS = listOf(
         "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt",
         "https://cf.trackerslist.com/best.txt",
         "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_best.txt"
@@ -171,7 +114,7 @@ object TorrentEngineManager {
         }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private val sessionLock = Any()
     private val operationMutex = Mutex()
     private val initialized = AtomicBoolean(false)
@@ -181,10 +124,10 @@ object TorrentEngineManager {
     private var appContext: Context? = null
 
     @Volatile
-    private var torrentDao: TorrentDao? = null
+    internal var torrentDao: TorrentDao? = null
 
     @Volatile
-    private var sessionManager: SessionManager? = null
+    internal var sessionManager: SessionManager? = null
 
     @Volatile
     private var nativeEngineAvailable: Boolean = true
@@ -241,17 +184,17 @@ object TorrentEngineManager {
     private val lastFileListBuildMsByHash = ConcurrentHashMap<String, Long>()
     private const val SEEDING_MAX_SESSION_MS = 4L * 60L * 60L * 1000L
     private val pendingMetadataFetchHashes = ConcurrentHashMap.newKeySet<String>()
-    private val deletedHashes = ConcurrentHashMap.newKeySet<String>()
+    internal val deletedHashes = ConcurrentHashMap.newKeySet<String>()
     private val pendingMetadataSaveMap = ConcurrentHashMap<String, CompletableDeferred<ByteArray?>>()
     private val exportingHashes = ConcurrentHashMap.newKeySet<String>()
-    private val activeStreamPieceByHash = ConcurrentHashMap<String, Int>()
+    internal val activeStreamPieceByHash = ConcurrentHashMap<String, Int>()
     // Which file of the torrent the player is reading, so streaming favours that file and not
     // simply the largest unfinished video (an episode picked from a season pack, say).
-    private val activeStreamFileByHash = ConcurrentHashMap<String, Int>()
-    private val lastCriticalDeadlineMsByHash = ConcurrentHashMap<String, Pair<Int, Long>>()
-    private val lastAppliedPrioritiesByHash = ConcurrentHashMap<String, Array<Priority>>()
-    private val piecePriorityLock = Any()
-    private val sequentialModeByHash = ConcurrentHashMap<String, Boolean>()
+    internal val activeStreamFileByHash = ConcurrentHashMap<String, Int>()
+    internal val lastCriticalDeadlineMsByHash = ConcurrentHashMap<String, Pair<Int, Long>>()
+    internal val lastAppliedPrioritiesByHash = ConcurrentHashMap<String, Array<Priority>>()
+    internal val piecePriorityLock = Any()
+    internal val sequentialModeByHash = ConcurrentHashMap<String, Boolean>()
     private val lastPriorityRepairMsByHash = ConcurrentHashMap<String, Long>()
     private val lastResumeSaveMsByHash = ConcurrentHashMap<String, Long>()
     private val lastStorageCheckMsByHash = ConcurrentHashMap<String, Long>()
@@ -261,8 +204,8 @@ object TorrentEngineManager {
 
     private fun isSequentialOn(entity: TorrentTaskEntity): Boolean =
         sequentialModeByHash[entity.infoHash] ?: entity.sequentialDownload
-    private val peerCountryCache = ConcurrentHashMap<String, String>()
-    private val pendingGeoIpSet = ConcurrentHashMap.newKeySet<String>()
+    internal val peerCountryCache = ConcurrentHashMap<String, String>()
+    internal val pendingGeoIpSet = ConcurrentHashMap.newKeySet<String>()
 
     private val _streamBufferingState = MutableStateFlow<TorrentStreamBufferingState?>(null)
     val streamBufferingState: StateFlow<TorrentStreamBufferingState?> = _streamBufferingState.asStateFlow()
@@ -277,7 +220,7 @@ object TorrentEngineManager {
     private var activeStreamLaunchCallback: (() -> Unit)? = null
 
     @Volatile
-    private var latestDbEntities: List<TorrentTaskEntity> = emptyList()
+    internal var latestDbEntities: List<TorrentTaskEntity> = emptyList()
 
     @Volatile
     private var lastDhtSaveMs: Long = 0L
@@ -1427,130 +1370,6 @@ object TorrentEngineManager {
         )
     }
 
-    private fun extractTrackersFromMagnet(magnetUri: String?): List<String> {
-        if (magnetUri.isNullOrBlank()) return emptyList()
-        val query = magnetUri.substringAfter("?", "")
-        if (query.isBlank()) return emptyList()
-        return query.split("&")
-            .filter { it.startsWith("tr=", ignoreCase = true) }
-            .mapNotNull { param ->
-                val rawVal = param.substringAfter("=")
-                runCatching { URLDecoder.decode(rawVal, "UTF-8").trim() }.getOrNull()
-                    ?.takeIf { it.isNotBlank() }
-            }
-            .distinct()
-    }
-
-    /**
-     * Only plain BitTorrent trackers are used. WebTorrent (wss:// / ws://) trackers make libtorrent open WebRTC
-     * connections, and the bundled WebRTC stack (libdatachannel / libjuice) corrupts the native heap and aborts
-     * the whole app when several such torrents run together.
-     */
-    private fun isSupportedTrackerUrl(url: String): Boolean {
-        val u = url.trim()
-        return u.startsWith("udp://", true) || u.startsWith("http://", true) || u.startsWith("https://", true)
-    }
-
-    private fun mergeTrackersList(
-        existingTrackers: List<String>,
-        magnetUri: String?,
-        includePublicFallbacks: Boolean
-    ): List<String> {
-        val merged = LinkedHashSet<String>()
-        existingTrackers.forEach { tr -> if (isSupportedTrackerUrl(tr)) merged.add(tr.trim()) }
-        extractTrackersFromMagnet(magnetUri).forEach { if (isSupportedTrackerUrl(it)) merged.add(it) }
-        val shouldInjectPublic = includePublicFallbacks &&
-            UserPreferencesManager.torrentAutoInjectPublicTrackers.value
-        if (shouldInjectPublic) {
-            val publicPool = UserPreferencesManager.torrentPublicTrackers.value
-                .ifEmpty { UserPreferencesManager.DEFAULT_PUBLIC_TRACKERS }
-            for (tr in publicPool) {
-                if (merged.size >= 30) break
-                if (isSupportedTrackerUrl(tr)) merged.add(tr.trim())
-            }
-        }
-        return merged.toList()
-    }
-
-    /** Safety net: drops any WebTorrent tracker that still reached a live torrent. */
-    private fun stripWebTorrentTrackers(handle: TorrentHandle) {
-        runCatching {
-            val current = handle.trackers()
-            if (current.any { !isSupportedTrackerUrl(it.url()) }) {
-                handle.replaceTrackers(current.filter { isSupportedTrackerUrl(it.url()) })
-            }
-        }
-    }
-
-    suspend fun refreshPublicTrackersList(): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
-            var fetched: List<String> = emptyList()
-            var lastError: Throwable? = null
-            for (feedUrl in PUBLIC_TRACKER_FEED_URLS) {
-                val attempt = runCatching {
-                    val conn = NetworkConnectionFactory.openConnection(feedUrl).apply {
-                        connectTimeout = 10_000
-                        readTimeout = 12_000
-                        instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "Getter/1.0")
-                    }
-                    try {
-                        if (conn.responseCode !in 200..299) {
-                            throw IllegalStateException("HTTP ${conn.responseCode}")
-                        }
-                        conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                            reader.lineSequence()
-                                .map { it.trim() }
-                                .filter { line ->
-                                    line.isNotEmpty() && (
-                                        line.startsWith("udp://", true) ||
-                                            line.startsWith("http://", true) ||
-                                            line.startsWith("https://", true)
-                                        )
-                                }
-                                .distinct()
-                                .take(50)
-                                .toList()
-                        }
-                    } finally {
-                        conn.disconnect()
-                    }
-                }
-                if (attempt.isSuccess && attempt.getOrNull().orEmpty().size >= 5) {
-                    fetched = attempt.getOrNull().orEmpty()
-                    break
-                } else {
-                    lastError = attempt.exceptionOrNull()
-                }
-            }
-
-            if (fetched.isEmpty()) {
-                throw IllegalStateException(lastError?.message ?: "Unable to fetch public trackers list")
-            }
-
-            UserPreferencesManager.setTorrentPublicTrackers(fetched)
-
-            val sm = sessionManager
-            if (sm != null && sm.isRunning) {
-                val topTrackers = fetched.take(20)
-                for (entity in latestDbEntities) {
-                    val handle = findHandle(sm, entity.infoHash) ?: continue
-                    val ti = runCatching { handle.torrentFile() }.getOrNull()
-                    if (ti?.isPrivate() == true) continue
-                    for (tr in topTrackers) {
-                        runCatching { handle.addTracker(AnnounceEntry(tr)) }
-                    }
-                    runCatching {
-                        handle.forceReannounce()
-                        handle.saveResumeData()
-                    }
-                }
-            }
-
-            fetched.size
-        }
-    }
-
     private suspend fun addTorrentSync(
         sm: SessionManager,
         hash: String,
@@ -2223,259 +2042,6 @@ object TorrentEngineManager {
                     )
                 }
                 rebuildTorrentList()
-            }
-        }
-    }
-
-    fun getTrackersSnapshot(infoHash: String): List<TorrentTrackerInfo> {
-        val hash = infoHash.lowercase(Locale.ROOT)
-        val sm = sessionManager ?: return emptyList()
-        if (!sm.isRunning) return emptyList()
-        val handle = findHandle(sm, hash) ?: return emptyList()
-        if (!handle.isValid) return emptyList()
-
-        return runCatching {
-            val entries = handle.trackers().orEmpty()
-            entries.map { entry ->
-                val url = entry.url().orEmpty()
-                val tier = entry.tier().toInt()
-                val endpoints = runCatching { entry.endpoints().orEmpty() }.getOrDefault(emptyList())
-
-                var isUpdating = false
-                var hasSuccess = false
-                var bestSeeds = -1
-                var bestPeers = -1
-                var maxFails = 0
-                var lastErrMsg = ""
-
-                for (ep in endpoints) {
-                    val ih = runCatching { ep.infohashV1()?.swig() }.getOrNull() ?: continue
-                    val updating = runCatching { ih.getUpdating() }.getOrDefault(false)
-                    val fails = runCatching { ih.getFails().toInt() }.getOrDefault(0)
-                    val errCode = runCatching { ih.getLast_error() }.getOrNull()
-                    val errFailed = errCode != null && runCatching { errCode.failed() }.getOrDefault(false)
-                    val errText = if (errFailed) runCatching { errCode?.message().orEmpty() }.getOrDefault("") else ""
-                    val msgText = runCatching { ih.getMessage().orEmpty() }.getOrDefault("")
-                    val scrapeSeeds = runCatching { ih.getScrape_complete() }.getOrDefault(-1)
-                    val scrapePeers = runCatching { ih.getScrape_incomplete() }.getOrDefault(-1)
-                    val startSent = runCatching { ih.getStart_sent() }.getOrDefault(false)
-
-                    if (updating) isUpdating = true
-                    if (scrapeSeeds > bestSeeds) bestSeeds = scrapeSeeds
-                    if (scrapePeers > bestPeers) bestPeers = scrapePeers
-                    if (fails > maxFails) maxFails = fails
-                    if (startSent && !errFailed && fails == 0) hasSuccess = true
-                    if (lastErrMsg.isBlank()) {
-                        lastErrMsg = errText.ifBlank { msgText }
-                    }
-                }
-
-                val status = when {
-                    isUpdating -> TorrentTrackerStatus.UPDATING
-                    hasSuccess -> TorrentTrackerStatus.WORKING
-                    maxFails > 0 || lastErrMsg.isNotBlank() -> TorrentTrackerStatus.ERROR
-                    else -> TorrentTrackerStatus.IDLE
-                }
-
-                TorrentTrackerInfo(
-                    url = url,
-                    tier = tier,
-                    status = status,
-                    seeds = bestSeeds,
-                    peers = bestPeers,
-                    fails = maxFails,
-                    message = lastErrMsg
-                )
-            }.sortedWith(
-                compareBy<TorrentTrackerInfo> {
-                    when (it.status) {
-                        TorrentTrackerStatus.WORKING -> 0
-                        TorrentTrackerStatus.UPDATING -> 1
-                        TorrentTrackerStatus.IDLE -> 2
-                        TorrentTrackerStatus.ERROR -> 3
-                    }
-                }.thenBy { it.tier }.thenBy { it.url }
-            )
-        }.getOrDefault(emptyList())
-    }
-
-    fun forceReannounce(infoHash: String) {
-        scope.launch {
-            val hash = infoHash.lowercase(Locale.ROOT)
-            val sm = sessionManager ?: return@launch
-            if (!sm.isRunning) return@launch
-            val handle = findHandle(sm, hash) ?: return@launch
-            if (handle.isValid) {
-                runCatching {
-                    handle.forceReannounce()
-                    handle.forceDHTAnnounce()
-                }
-            }
-        }
-    }
-
-    fun addCustomTrackers(infoHash: String, rawTrackersText: String): Int {
-        val hash = infoHash.lowercase(Locale.ROOT)
-        val urls = rawTrackersText
-            .split('\n', '\r', ' ', '\t', ',')
-            .map { it.trim() }
-            .filter {
-                it.startsWith("udp://", true) ||
-                    it.startsWith("http://", true) ||
-                    it.startsWith("https://", true)
-            }
-            .distinct()
-        if (urls.isEmpty()) return 0
-
-        scope.launch {
-            val sm = sessionManager
-            if (sm != null && sm.isRunning) {
-                val handle = findHandle(sm, hash)
-                if (handle != null && handle.isValid) {
-                    urls.forEach { url ->
-                        runCatching { handle.addTracker(AnnounceEntry(url)) }
-                    }
-                    runCatching {
-                        handle.forceReannounce()
-                        handle.saveResumeData()
-                    }
-                }
-            }
-
-            val dao = torrentDao ?: return@launch
-            val entity = dao.getTorrentByHash(hash) ?: return@launch
-            val existingMagnet = entity.magnetUri
-            if (!existingMagnet.isNullOrBlank()) {
-                val existingSet = extractTrackersFromMagnet(existingMagnet).toSet()
-                val extra = urls.filter { it !in existingSet }
-                if (extra.isNotEmpty()) {
-                    val appended = buildString {
-                        append(existingMagnet)
-                        extra.forEach { tr ->
-                            append("&tr=")
-                            append(runCatching { URLEncoder.encode(tr, "UTF-8") }.getOrDefault(tr))
-                        }
-                    }
-                    dao.upsertTorrent(entity.copy(magnetUri = appended, updatedAt = System.currentTimeMillis()))
-                }
-            }
-        }
-
-        return urls.size
-    }
-
-    fun getPeersSnapshot(infoHash: String): List<TorrentPeerInfo> {
-        val hash = infoHash.lowercase(Locale.ROOT)
-        val sm = sessionManager ?: return emptyList()
-        if (!sm.isRunning) return emptyList()
-        val handle = findHandle(sm, hash) ?: return emptyList()
-        if (!handle.isValid) return emptyList()
-
-        return runCatching {
-            val rawPeers: List<PeerInfo> = handle.peerInfo().orEmpty()
-            val encMask = peer_info.rc4_encrypted.to_int() or peer_info.plaintext_encrypted.to_int()
-            val utpMask = peer_info.utp_socket.to_int()
-            val seedMask = peer_info.seed.to_int()
-
-            val showCountries = UserPreferencesManager.torrentPeerCountries.value
-            val ipsToResolve = mutableListOf<String>()
-            val result = rawPeers.map { p ->
-                val fullIp = p.ip().orEmpty()
-                val cleanIp = TorrentFileHelper.peerAddress(fullIp)
-                val cachedCountry = resolveCachedOrLanCountry(cleanIp).takeIf { showCountries || it == "LAN" }.orEmpty()
-                if (showCountries && cachedCountry.isEmpty() && cleanIp.isNotBlank()) {
-                    ipsToResolve.add(cleanIp)
-                }
-                val flags = p.flags()
-                TorrentPeerInfo(
-                    ip = fullIp.ifBlank { cleanIp },
-                    client = p.client()?.takeIf { it.isNotBlank() } ?: "Unknown client",
-                    countryCode = cachedCountry,
-                    isEncrypted = (flags and encMask) != 0,
-                    isUtp = (flags and utpMask) != 0,
-                    isSeed = (flags and seedMask) != 0,
-                    progressPercent = (p.progress() * 100f).toInt().coerceIn(0, 100),
-                    downloadSpeedBps = p.downSpeed().toLong().coerceAtLeast(0L),
-                    uploadSpeedBps = p.upSpeed().toLong().coerceAtLeast(0L),
-                    totalDownloadedBytes = p.totalDownload().coerceAtLeast(0L),
-                    totalUploadedBytes = p.totalUpload().coerceAtLeast(0L)
-                )
-            }.sortedWith(
-                compareByDescending<TorrentPeerInfo> { it.downloadSpeedBps }
-                    .thenByDescending { it.uploadSpeedBps }
-                    .thenByDescending { it.progressPercent }
-            )
-
-            if (ipsToResolve.isNotEmpty()) {
-                scheduleGeoIpLookup(ipsToResolve)
-            }
-            result
-        }.getOrDefault(emptyList())
-    }
-
-    private fun resolveCachedOrLanCountry(ip: String): String {
-        if (ip.isBlank()) return ""
-        peerCountryCache[ip]?.let { return it }
-        val isLan = ip.startsWith("10.") ||
-            ip.startsWith("192.168.") ||
-            ip.startsWith("127.") ||
-            ip == "::1" ||
-            ip.startsWith("fe80:", true) ||
-            ip.startsWith("fc", true) ||
-            ip.startsWith("fd", true) ||
-            (ip.startsWith("172.") && ip.split('.').getOrNull(1)?.toIntOrNull() in 16..31)
-        if (isLan) {
-            peerCountryCache[ip] = "LAN"
-            return "LAN"
-        }
-        return ""
-    }
-
-    private fun scheduleGeoIpLookup(ips: List<String>) {
-        val fresh = ips.distinct().filter { ip ->
-            !peerCountryCache.containsKey(ip) && pendingGeoIpSet.add(ip)
-        }.take(40)
-        if (fresh.isEmpty()) return
-        // The free lookup service only speaks plain HTTP. With a proxy set the user wants their
-        // traffic hidden, so don't send the peer list anywhere; flags just stay blank.
-        if (NetworkConnectionFactory.buildConfiguredProxy() != java.net.Proxy.NO_PROXY) {
-            fresh.forEach { pendingGeoIpSet.remove(it) }
-            return
-        }
-
-        scope.launch {
-            try {
-                val body = JSONArray(fresh).toString()
-                val conn = NetworkConnectionFactory.openConnection("http://ip-api.com/batch?fields=query,countryCode").apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 6_000
-                    readTimeout = 8_000
-                    setRequestProperty("Content-Type", "application/json")
-                }
-                try {
-                    conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                    if (conn.responseCode in 200..299) {
-                        val respText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                        val arr = JSONArray(respText)
-                        for (i in 0 until arr.length()) {
-                            val obj = arr.optJSONObject(i) ?: continue
-                            val q = obj.optString("query")
-                            val cc = obj.optString("countryCode")
-                            if (q.isNotBlank() && cc.length == 2) {
-                                if (peerCountryCache.size >= MAX_PEER_GEO_CACHE) {
-                                    peerCountryCache.clear()
-                                }
-                                peerCountryCache[q] = cc.uppercase(Locale.ROOT)
-                            }
-                        }
-                    }
-                } finally {
-                    conn.disconnect()
-                }
-            } catch (_: Throwable) {
-            } finally {
-                fresh.forEach { pendingGeoIpSet.remove(it) }
             }
         }
     }
@@ -3489,96 +3055,6 @@ object TorrentEngineManager {
         return flags
     }
 
-    private fun toLibtorrentPriority(priority: TorrentFilePriority): Priority = when (priority) {
-        TorrentFilePriority.HIGH -> Priority.TOP_PRIORITY
-        TorrentFilePriority.NORMAL -> Priority.DEFAULT
-        TorrentFilePriority.LOW -> Priority.LOW
-        TorrentFilePriority.SKIP -> Priority.IGNORE
-    }
-
-    private fun buildPriorityArray(
-        ti: TorrentInfo,
-        selectedIndices: Set<Int>?,
-        priorityMap: Map<Int, TorrentFilePriority> = emptyMap()
-    ): Array<Priority> {
-        val count = ti.numFiles()
-        if (count <= 0) return emptyArray()
-        return Array(count) { idx ->
-            val explicit = priorityMap[idx]
-            when {
-                explicit != null -> toLibtorrentPriority(explicit)
-                selectedIndices == null || idx in selectedIndices -> Priority.DEFAULT
-                else -> Priority.IGNORE
-            }
-        }
-    }
-
-    private fun piecePrioritiesFromFiles(ti: TorrentInfo, filePriorities: Array<Priority>): Array<Priority>? {
-        val numPieces = ti.numPieces()
-        if (numPieces <= 0) return null
-        val fs = ti.files()
-        val out = Array(numPieces) { Priority.IGNORE }
-        for (i in 0 until fs.numFiles()) {
-            if (fs.padFileAt(i) || fs.fileSize(i) <= 0L) continue
-            val prio = filePriorities.getOrNull(i) ?: continue
-            if (prio == Priority.IGNORE) continue
-            val fp = fs.pieceIndexAtFile(i).coerceIn(0, numPieces - 1)
-            val lp = fs.lastPieceIndexAtFile(i).coerceIn(fp, numPieces - 1)
-            for (p in fp..lp) {
-                if (out[p].swig() < prio.swig()) out[p] = prio
-            }
-        }
-        return out
-    }
-
-    private fun applyFilePrioritiesToHandle(
-        handle: TorrentHandle,
-        ti: TorrentInfo,
-        selectedIndices: Set<Int>?,
-        priorityMap: Map<Int, TorrentFilePriority> = emptyMap()
-    ) {
-        val filePriorities = buildPriorityArray(ti, selectedIndices, priorityMap)
-        if (filePriorities.isEmpty()) return
-        val piecePriorities = runCatching { piecePrioritiesFromFiles(ti, filePriorities) }.getOrNull()
-        val hash = runCatching { handle.infoHash().toHex().lowercase(Locale.ROOT) }.getOrNull()
-        synchronized(piecePriorityLock) {
-            if (piecePriorities != null && hash != null) {
-                val prev = lastAppliedPrioritiesByHash[hash]
-                if (prev != null && prev.contentEquals(piecePriorities)) return
-            }
-            runCatching { handle.prioritizeFiles(filePriorities) }
-            if (piecePriorities != null) {
-                runCatching { handle.prioritizePieces(piecePriorities) }
-                if (hash != null) lastAppliedPrioritiesByHash[hash] = piecePriorities
-            }
-        }
-    }
-
-    private fun snapshotHavePieces(status: TorrentStatus?, numPieces: Int): BooleanArray? {
-        if (status == null || numPieces <= 0) return null
-        val bits = runCatching { status.pieces() }.getOrNull() ?: return null
-        val haveCount = runCatching { status.numPieces() }.getOrDefault(-1)
-        val out = BooleanArray(numPieces)
-        val size = runCatching { bits.size() }.getOrDefault(0)
-        if (size < numPieces) {
-            return when (haveCount) {
-                0 -> out
-                numPieces -> out.apply { fill(true) }
-                else -> null
-            }
-        }
-        if (haveCount == numPieces || runCatching { bits.isAllSet }.getOrDefault(false)) {
-            out.fill(true)
-            return out
-        }
-        if (haveCount == 0) return out
-        for (p in 0 until numPieces) out[p] = bits.getBit(p)
-        return out
-    }
-
-    private fun snapshotHavePieces(handle: TorrentHandle, numPieces: Int): BooleanArray? =
-        snapshotHavePieces(runCatching { handle.status(TorrentHandle.QUERY_PIECES) }.getOrNull(), numPieces)
-
     private fun applyPerTorrentSpeedLimitsToHandle(
         handle: TorrentHandle,
         maxDownloadKbps: Int,
@@ -3704,269 +3180,6 @@ object TorrentEngineManager {
         scope.launch {
             val now = System.currentTimeMillis()
             hashes.forEach { hash -> runCatching { torrentDao?.updatePriority(hash, priority.code, now) } }
-        }
-    }
-
-    private fun hasIncompleteSelectedPieces(
-        have: BooleanArray,
-        ti: TorrentInfo,
-        selectedIndices: Set<Int>?,
-        priorityMap: Map<Int, TorrentFilePriority>
-    ): Boolean {
-        val fs = ti.files()
-        val numPieces = minOf(ti.numPieces(), have.size)
-        if (numPieces <= 0) return false
-        for (i in 0 until fs.numFiles()) {
-            if (fs.padFileAt(i)) continue
-            if (selectedIndices != null && i !in selectedIndices) continue
-            if (priorityMap[i] == TorrentFilePriority.SKIP) continue
-            if (fs.fileSize(i) <= 0L) continue
-            val firstPiece = fs.pieceIndexAtFile(i).coerceIn(0, numPieces - 1)
-            val lastPiece = fs.lastPieceIndexAtFile(i).coerceIn(firstPiece, numPieces - 1)
-            for (p in firstPiece..lastPiece) {
-                if (!have[p]) return true
-            }
-        }
-        return false
-    }
-
-    private fun hasIncompleteSelectedPieces(
-        handle: TorrentHandle,
-        ti: TorrentInfo,
-        selectedIndices: Set<Int>?,
-        priorityMap: Map<Int, TorrentFilePriority>
-    ): Boolean {
-        val have = snapshotHavePieces(handle, ti.numPieces()) ?: return false
-        return hasIncompleteSelectedPieces(have, ti, selectedIndices, priorityMap)
-    }
-
-    private fun applySequentialStreamingHints(
-        handle: TorrentHandle,
-        ti: TorrentInfo,
-        selectedIndices: Set<Int>?,
-        priorityMap: Map<Int, TorrentFilePriority> = emptyMap(),
-        // The key Getter stores this torrent under. For hybrid v1+v2 torrents it can differ from the
-        // handle's own hash, and the streaming state is looked up by it.
-        key: String? = null
-    ) {
-        val hash = key?.lowercase(Locale.ROOT)
-            ?: runCatching { handle.infoHash().toHex().lowercase(Locale.ROOT) }.getOrNull()
-            ?: return
-        reinforceSequentialHeaderAndTail(
-            hash = hash,
-            handle = handle,
-            ti = ti,
-            selectedIndices = selectedIndices,
-            priorityMap = priorityMap
-        )
-    }
-
-    private fun reinforceSequentialHeaderAndTail(
-        hash: String,
-        handle: TorrentHandle,
-        ti: TorrentInfo,
-        selectedIndices: Set<Int>?,
-        priorityMap: Map<Int, TorrentFilePriority>,
-        urgentTargetPiece: Int? = null,
-        have: BooleanArray? = null
-    ) {
-        synchronized(piecePriorityLock) {
-            if (deletedHashes.contains(hash) || !handle.isValid) return
-            if (sequentialModeByHash[hash] == false) return
-            runCatching {
-                val fs = ti.files()
-                val numPieces = ti.numPieces()
-                if (numPieces <= 0) return@runCatching
-                val pieceLen = ti.pieceLength().coerceAtLeast(16 * 1024)
-                val pieceHave = have?.takeIf { it.size == numPieces }
-                    ?: snapshotHavePieces(handle, numPieces)
-                    ?: return@runCatching
-
-                var primaryIdx = -1
-                var primaryIncompleteSize = -1L
-                var fallbackMediaIdx = -1
-                var fallbackMediaSize = -1L
-                val tinySupportAllowedPieces = BooleanArray(numPieces)
-
-                for (i in 0 until fs.numFiles()) {
-                    if (fs.padFileAt(i)) continue
-                    if (selectedIndices != null && i !in selectedIndices) continue
-                    if (priorityMap[i] == TorrentFilePriority.SKIP) continue
-                    val name = fs.fileName(i)
-                    val sz = fs.fileSize(i)
-                    val fp = fs.pieceIndexAtFile(i).coerceIn(0, numPieces - 1)
-                    val lp = fs.lastPieceIndexAtFile(i).coerceIn(fp, numPieces - 1)
-
-                    if (!TorrentFileHelper.isPlayableMediaName(name) && sz in 1L..(2L * 1024L * 1024L)) {
-                        for (p in fp..lp) tinySupportAllowedPieces[p] = true
-                        continue
-                    }
-                    if (!TorrentFileHelper.isPlayableMediaName(name)) continue
-
-                    if (sz > fallbackMediaSize) {
-                        fallbackMediaSize = sz
-                        fallbackMediaIdx = i
-                    }
-                    var hasMissing = false
-                    for (p in fp..lp) {
-                        if (!pieceHave[p]) {
-                            hasMissing = true
-                            break
-                        }
-                    }
-                    if (hasMissing && sz > primaryIncompleteSize) {
-                        primaryIncompleteSize = sz
-                        primaryIdx = i
-                    }
-                }
-
-                if (primaryIdx < 0) primaryIdx = fallbackMediaIdx
-                // The file being streamed wins over the largest one while it still has pieces missing.
-                // Once it is complete the rest of the torrent carries on as before.
-                activeStreamFileByHash[hash]?.let { streamed ->
-                    val usable = streamed in 0 until fs.numFiles() && !fs.padFileAt(streamed) &&
-                        (selectedIndices == null || streamed in selectedIndices) &&
-                        priorityMap[streamed] != TorrentFilePriority.SKIP
-                    if (usable) {
-                        val fp = fs.pieceIndexAtFile(streamed).coerceIn(0, numPieces - 1)
-                        val lp = fs.lastPieceIndexAtFile(streamed).coerceIn(fp, numPieces - 1)
-                        if ((fp..lp).any { !pieceHave[it] }) primaryIdx = streamed
-                    }
-                }
-                if (primaryIdx < 0) {
-                    applyFilePrioritiesToHandle(handle, ti, selectedIndices, priorityMap)
-                    return@runCatching
-                }
-
-                handle.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
-
-                val firstPiece = fs.pieceIndexAtFile(primaryIdx).coerceIn(0, numPieces - 1)
-                val lastPiece = fs.lastPieceIndexAtFile(primaryIdx).coerceIn(firstPiece, numPieces - 1)
-                val cursor = (urgentTargetPiece ?: activeStreamPieceByHash[hash] ?: firstPiece).coerceIn(firstPiece, lastPiece)
-
-                val tailCount = ((4L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong()).toInt().coerceIn(1, 3)
-                val tailStart = maxOf(firstPiece, lastPiece - tailCount + 1)
-                val headCount = ((8L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong()).toInt().coerceIn(1, 4)
-                val cursorHeadEnd = minOf(lastPiece, cursor + headCount - 1)
-
-                val allowedPieces = BooleanArray(numPieces)
-                val deadlineCandidates = ArrayList<Int>(8)
-                var criticalPiece = -1
-                var frontierPiece = -1
-
-                for (p in 0 until numPieces) {
-                    if (tinySupportAllowedPieces[p] || pieceHave[p]) {
-                        allowedPieces[p] = true
-                    }
-                }
-
-                var tailIncomplete = false
-                for (p in tailStart..lastPiece) {
-                    if (!pieceHave[p]) {
-                        tailIncomplete = true
-                        allowedPieces[p] = true
-                        deadlineCandidates.add(p)
-                    }
-                }
-
-                var headIncomplete = false
-                for (p in cursor..cursorHeadEnd) {
-                    if (!pieceHave[p]) {
-                        headIncomplete = true
-                        allowedPieces[p] = true
-                        if (criticalPiece < 0) criticalPiece = p
-                        deadlineCandidates.add(p)
-                    }
-                }
-
-                if (headIncomplete || tailIncomplete) {
-                    for (p in (cursorHeadEnd + 1)..lastPiece) {
-                        if (!pieceHave[p] && !allowedPieces[p]) {
-                            allowedPieces[p] = true
-                            frontierPiece = p
-                            break
-                        }
-                    }
-                    if (frontierPiece < 0) {
-                        for (p in firstPiece until cursor) {
-                            if (!pieceHave[p] && !allowedPieces[p]) {
-                                allowedPieces[p] = true
-                                frontierPiece = p
-                                break
-                            }
-                        }
-                    }
-                } else {
-                    val steadyWindowCount = ((64L * 1024L * 1024L + pieceLen.toLong() - 1L) / pieceLen.toLong())
-                        .toInt()
-                        .coerceIn(3, 1024)
-                    var opened = 0
-                    for (p in cursor..lastPiece) {
-                        if (!pieceHave[p]) {
-                            allowedPieces[p] = true
-                            if (criticalPiece < 0) criticalPiece = p
-                            opened++
-                            if (opened >= steadyWindowCount) break
-                        }
-                    }
-                    if (opened < steadyWindowCount && cursor > firstPiece) {
-                        for (p in firstPiece until cursor) {
-                            if (!pieceHave[p]) {
-                                allowedPieces[p] = true
-                                if (criticalPiece < 0) criticalPiece = p
-                                opened++
-                                if (opened >= steadyWindowCount) break
-                            }
-                        }
-                    }
-                    if (criticalPiece >= 0 && deadlineCandidates.isEmpty()) {
-                        deadlineCandidates.add(criticalPiece)
-                    }
-                }
-
-                val selectedFilePiece = BooleanArray(numPieces)
-                for (i in 0 until fs.numFiles()) {
-                    if (fs.padFileAt(i)) continue
-                    if (selectedIndices != null && i !in selectedIndices) continue
-                    if (priorityMap[i] == TorrentFilePriority.SKIP) continue
-                    val fp = fs.pieceIndexAtFile(i).coerceIn(0, numPieces - 1)
-                    val lp = fs.lastPieceIndexAtFile(i).coerceIn(fp, numPieces - 1)
-                    for (p in fp..lp) selectedFilePiece[p] = true
-                }
-
-                val desiredPriorities = Array(numPieces) { p ->
-                    when {
-                        pieceHave[p] -> if (selectedFilePiece[p]) Priority.DEFAULT else Priority.IGNORE
-                        !selectedFilePiece[p] -> Priority.IGNORE
-                        !allowedPieces[p] -> Priority.IGNORE
-                        p == frontierPiece -> Priority.LOW
-                        p == criticalPiece || p in tailStart..lastPiece -> Priority.TOP_PRIORITY
-                        else -> Priority.DEFAULT
-                    }
-                }
-                val prevPriorities = lastAppliedPrioritiesByHash[hash]
-                if (prevPriorities == null || !prevPriorities.contentEquals(desiredPriorities)) {
-                    handle.prioritizePieces(desiredPriorities)
-                    lastAppliedPrioritiesByHash[hash] = desiredPriorities
-                }
-
-                val nowMs = System.currentTimeMillis()
-                val prevDeadline = lastCriticalDeadlineMsByHash[hash]
-                val leadPiece = criticalPiece.takeIf { it >= 0 } ?: deadlineCandidates.firstOrNull() ?: -1
-                val shouldApplyDeadlines = urgentTargetPiece != null ||
-                    prevDeadline == null ||
-                    prevDeadline.first != leadPiece ||
-                    (nowMs - prevDeadline.second >= 6_000L)
-
-                if (shouldApplyDeadlines && deadlineCandidates.isNotEmpty()) {
-                    deadlineCandidates.forEachIndexed { idx, p ->
-                        if (!pieceHave[p]) {
-                            handle.setPieceDeadline(p, if (idx == 0 || p in tailStart..lastPiece) 0 else idx * 1_000)
-                        }
-                    }
-                    lastCriticalDeadlineMsByHash[hash] = leadPiece to nowMs
-                }
-            }
         }
     }
 
@@ -4601,38 +3814,7 @@ object TorrentEngineManager {
         return list
     }
 
-    private fun parseSelectedCsv(csv: String?): Set<Int>? {
-        if (csv.isNullOrBlank()) return null
-        if (csv.trim().equals(SELECTED_NONE_SENTINEL, ignoreCase = true)) return emptySet()
-        val parsed = csv.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
-        return if (parsed.isEmpty()) emptySet() else parsed
-    }
-
-    private fun parseFilePrioritiesCsv(csv: String?): Map<Int, TorrentFilePriority> {
-        if (csv.isNullOrBlank()) return emptyMap()
-        val map = HashMap<Int, TorrentFilePriority>()
-        csv.split(",").forEach { entry ->
-            val parts = entry.trim().split(":")
-            if (parts.size == 2) {
-                val idx = parts[0].toIntOrNull()
-                val code = parts[1].toIntOrNull()
-                if (idx != null && code != null) {
-                    map[idx] = TorrentFilePriority.fromCode(code)
-                }
-            }
-        }
-        return map
-    }
-
-    private fun encodeFilePrioritiesCsv(map: Map<Int, TorrentFilePriority>): String? {
-        val nonDefault = map.entries
-            .filter { it.value != TorrentFilePriority.NORMAL }
-            .sortedBy { it.key }
-        if (nonDefault.isEmpty()) return null
-        return nonDefault.joinToString(",") { "${it.key}:${it.value.levelCode}" }
-    }
-
-    private fun findHandle(sm: SessionManager, hexHash: String): TorrentHandle? {
+    internal fun findHandle(sm: SessionManager, hexHash: String): TorrentHandle? {
         return runCatching {
             val h = sm.find(Sha1Hash.parseHex(hexHash))
             if (h != null && h.isValid) h else null

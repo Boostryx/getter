@@ -20,6 +20,7 @@ import com.getter.core.refreshDynamicRateLimits
 import com.getter.core.refreshSchedulerState
 import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
+import com.getter.torrent.refreshPublicTrackersList
 import com.getter.ui.screens.SettingsScreen
 import com.getter.ui.theme.AppFontFamily
 import com.getter.ui.theme.AppThemeStyle
