@@ -4,6 +4,9 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Removed
+- A Wi-Fi permission that Getter never used.
+
 ### Security
 - Updated four older libraries used for video downloads, which had known security holes.
 
