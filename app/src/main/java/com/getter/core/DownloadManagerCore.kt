@@ -5,7 +5,6 @@ package com.getter.core
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.webkit.MimeTypeMap
 import com.getter.data.AppDatabase
 import com.getter.data.DownloadDao
 import com.getter.data.DownloadSegmentEntity
@@ -22,8 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -45,16 +42,12 @@ import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
-import java.net.SocketTimeoutException
-import java.net.URLDecoder
-import java.net.UnknownHostException
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import javax.net.ssl.SSLException
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaDownloader
@@ -76,163 +69,6 @@ import com.getter.media.MediaSourceRef
 import com.getter.media.MediaTransferHost
 import kotlin.math.max
 import kotlin.math.min
-
-enum class DownloadStatus {
-    QUEUED,
-    DOWNLOADING,
-    MERGING,
-    PAUSED,
-    COMPLETED,
-    FAILED,
-    NEEDS_REFRESH;
-
-    companion object {
-        fun fromName(raw: String?): DownloadStatus {
-            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PAUSED
-        }
-    }
-}
-
-class ExpiredDownloadUrlException(
-    val httpCode: Int,
-    override val message: String
-) : Exception(message)
-
-data class SegmentSnapshot(
-    val taskId: String,
-    val segmentIndex: Int,
-    val startByte: Long,
-    val endByte: Long,
-    val downloadedBytes: Long,
-    val isCompleted: Boolean,
-    val workerSlot: Int = segmentIndex
-) {
-    val capacityBytes: Long
-        get() = (endByte - startByte + 1L).coerceAtLeast(1L)
-
-    val progressFraction: Float
-        get() = (downloadedBytes.toFloat() / capacityBytes.toFloat()).coerceIn(0f, 1f)
-}
-
-data class PreFlightProbeResult(
-    val url: String,
-    val resolvedFileName: String,
-    val fileExtension: String,
-    val mimeType: String,
-    val suggestedCategory: DownloadCategory,
-    val contentLength: Long,
-    val supportsRanges: Boolean,
-    val latencyMs: Long,
-    val responseCode: Int,
-    val detectedCdn: String?,
-    val httpStatusLine: String?,
-    val rawResponseHeaders: String,
-    val eTag: String?,
-    val isHtmlWarning: Boolean,
-    val debridProvider: String? = null
-)
-
-enum class DuplicateMatchType {
-    SAME_URL,
-    SAME_FILE_NAME,
-    FILE_ON_DISK
-}
-
-data class DuplicateMatch(
-    val matchType: DuplicateMatchType,
-    val matchedTask: DownloadTask? = null,
-    val matchedFilePath: String? = null,
-    val matchedFileName: String
-)
-
-data class DownloadTask(
-    val id: String,
-    val title: String,
-    val url: String,
-    val refererUrl: String? = null,
-    val totalBytes: Long,
-    val downloadedBytes: Long,
-    val speedBytesPerSec: Long,
-    val activeThreads: Int,
-    val status: DownloadStatus,
-    val category: DownloadCategory,
-    val mimeType: String,
-    val destinationPath: String,
-    val cookies: String? = null,
-    val userAgent: String? = null,
-    val requestedThreads: Int = 8,
-    val supportsRanges: Boolean = false,
-    val speedLimitKbps: Int = 0,
-    val errorCode: Int? = null,
-    val errorMessage: String? = null,
-    val serverLatencyMs: Long = -1L,
-    val detectedCdn: String? = null,
-    val httpStatusLine: String? = null,
-    val rawResponseHeaders: String? = null,
-    val serverETag: String? = null,
-    val companionAudioUrl: String? = null,
-    val mergeContainer: String? = null,
-    val extractorSourceUrl: String? = null,
-    val downloadMode: String? = null,
-    val thumbnailUrl: String? = null,
-    val destinationTreeUri: String? = null,
-    val scheduledStartTime: Long? = null,
-    val customHeadersJson: String? = null,
-    val createdAt: Long = System.currentTimeMillis(),
-    val priority: TransferPriority = TransferPriority.NORMAL
-) {
-    val progressPercent: Int
-        get() = if (totalBytes > 0L) {
-            ((downloadedBytes.toDouble() / totalBytes.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-        } else {
-            0
-        }
-
-    val remainingSeconds: Long
-        get() = if (speedBytesPerSec > 0L && totalBytes > downloadedBytes) {
-            (totalBytes - downloadedBytes) / speedBytesPerSec
-        } else {
-            -1L
-        }
-}
-
-private data class RuntimeTaskOverlay(
-    val statusOverride: DownloadStatus? = null,
-    val speedBytesPerSec: Long = 0L,
-    val activeThreads: Int = 0,
-    val liveDownloadedBytes: Long? = null
-)
-
-private data class LiveSegmentTrack(
-    val segmentIndex: Int,
-    val workerSlot: Int,
-    val startByte: Long,
-    val endByte: Long,
-    val counter: AtomicLong
-)
-
-data class DirectStreamPrepState(
-    val taskId: String,
-    val fileName: String,
-    val statusText: String
-)
-
-private enum class AutoPauseReason {
-    OFFLINE,
-    WIFI_ONLY,
-    METERED_DATA,
-    DAILY_CAP,
-    TASK_CAP,
-    /** Android's dataSync time limit ran out; resumes once the user opens Getter. */
-    TIME_LIMIT,
-    /** The process died mid-transfer (OEM task killer, low memory, reboot, update). */
-    INTERRUPTED
-}
-
-private class DataLimitPausedException(
-    val reason: AutoPauseReason,
-    val reasonMessage: String
-) : Exception(reasonMessage)
 
 object DownloadManagerCore {
 
@@ -313,7 +149,6 @@ object DownloadManagerCore {
     private val streamSteerableTasks: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private const val STREAM_PLAYHEAD_TTL_MS = 20_000L
     private const val MAX_OFFLINE_AUTO_RETRIES = 5
-    private val BLOCKED_WORDS = Regex("""\b(age|age-restricted|bot|captcha)\b""")
     private const val RETRY_BUDGET_REFUND_BYTES = 1L * 1024L * 1024L
 
     private fun currentTaskEpoch(taskId: String): Long =
@@ -829,37 +664,6 @@ object DownloadManagerCore {
         }
 
         return taskId
-    }
-
-    private fun encodeCustomHeadersJson(headers: Map<String, String>): String? {
-        val filtered = headers.filter { (k, v) ->
-            val lower = k.trim().lowercase(Locale.ROOT)
-            lower.isNotBlank() && v.isNotBlank() &&
-                lower !in setOf("cookie", "user-agent", "referer", "host", "connection", "content-length", "range", "accept-encoding")
-        }
-        if (filtered.isEmpty()) return null
-        return runCatching {
-            val obj = org.json.JSONObject()
-            filtered.forEach { (k, v) -> obj.put(k, v) }
-            obj.toString()
-        }.getOrNull()
-    }
-
-    private fun decodeCustomHeadersMap(rawJson: String?): Map<String, String> {
-        if (rawJson.isNullOrBlank()) return emptyMap()
-        return runCatching {
-            val obj = org.json.JSONObject(rawJson)
-            buildMap<String, String> {
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    val valStr = obj.optString(key, "").trim()
-                    if (key.isNotBlank() && valStr.isNotBlank()) {
-                        put(key, valStr)
-                    }
-                }
-            }
-        }.getOrDefault(emptyMap())
     }
 
     fun enqueueBatch(
@@ -1914,20 +1718,6 @@ object DownloadManagerCore {
         return cleanTitle
     }
 
-    /** Keeps spaces and Unicode, but no path separators, reserved characters or "."/"..", so it stays in its folder. */
-    private fun cleanRenameTitle(raw: String): String? {
-        val cleaned = raw
-            .replace(Regex("[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]"), "")
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .trim()
-            // No leading dot (a hidden file, which Android also renames to "_.name") and no trailing dot.
-            .trim('.')
-            .trim()
-        if (cleaned.isBlank()) return null
-        if (cleaned.toByteArray(Charsets.UTF_8).size > 240) return null
-        return cleaned
-    }
-
     /** Moves the task's file (or its partial file) to [newName]; returns the new path, or null on failure. */
     private fun renameFileOnStorage(task: DownloadTask, newName: String): String? {
         val path = task.destinationPath
@@ -2116,42 +1906,6 @@ object DownloadManagerCore {
                 resumeDownload(task.id, overrideDataLimits = false)
             }
         }
-    }
-
-    private fun normalizeComparableUrl(rawUrl: String): String {
-        val trimmed = rawUrl.trim().substringBefore("#").trim()
-        if (trimmed.isBlank()) return ""
-        val parsed = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return trimmed.lowercase(Locale.ROOT)
-        val rawHost = parsed.host?.lowercase(Locale.ROOT).orEmpty()
-        if (rawHost.isBlank()) return trimmed.lowercase(Locale.ROOT)
-
-        val scheme = parsed.scheme?.lowercase(Locale.ROOT)?.ifBlank { "https" } ?: "https"
-        val normalizedHost = rawHost.removePrefix("www.").removePrefix("m.")
-        val rawPath = parsed.encodedPath.orEmpty()
-        val normalizedPath = if (rawPath.length > 1) rawPath.trimEnd('/') else rawPath
-        val ignoredParams = setOf(
-            "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
-            "fbclid", "gclid", "si", "feature", "pp", "t", "ref_src", "ref_url", "igshid", "igsh", "s"
-        )
-        val queryPart = runCatching {
-            parsed.queryParameterNames
-                .filter { it.lowercase(Locale.ROOT) !in ignoredParams }
-                .sorted()
-                .flatMap { name ->
-                    parsed.getQueryParameters(name).map { value -> "$name=$value" }
-                }
-                .joinToString("&")
-        }.getOrDefault("")
-
-        return buildString {
-            append(scheme).append("://").append(normalizedHost).append(normalizedPath)
-            if (queryPart.isNotEmpty()) append('?').append(queryPart)
-        }
-    }
-
-    private fun taskMatchesNormalizedUrl(task: DownloadTask, normalizedCandidate: String): Boolean {
-        if (normalizedCandidate.isBlank()) return false
-        return normalizeComparableUrl(task.url) == normalizedCandidate
     }
 
     private fun findExistingFileOnStorage(
@@ -3720,20 +3474,6 @@ object DownloadManagerCore {
         return _activeDownloads.value.firstOrNull { it.id == taskId } ?: task
     }
 
-    private fun cleanMediaTitle(raw: String): String {
-        val cleaned = raw
-            .replace(Regex("[\\u0000-\\u001F\\u007F\\u202A-\\u202E\\u2066-\\u2069]"), "")
-            .replace(Regex("[\\\\/:*?\"<>|]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim(' ', '.', '-')
-        var out = if (cleaned.length <= 120) cleaned else cleaned.take(120).trimEnd(' ', '.', '-')
-        while (out.toByteArray(Charsets.UTF_8).size > 180 && out.isNotEmpty()) {
-            out = out.dropLast(1)
-            if (out.isNotEmpty() && Character.isHighSurrogate(out.last())) out = out.dropLast(1)
-        }
-        return out.trimEnd(' ', '.', '-')
-    }
-
     private suspend fun tryRefreshMediaTask(task: DownloadTask): Boolean {
         val ctx = appContext ?: return false
         val dao = downloadDao ?: return false
@@ -3888,18 +3628,6 @@ object DownloadManagerCore {
             )
         }
     }
-
-    private class SlowSegmentSocketException(message: String) : IOException(message)
-
-    private class RemoteFileChangedException(message: String) : IllegalStateException(message)
-
-    private class PermanentHttpException(val httpCode: Int, message: String) : IllegalStateException(message)
-
-    private class RetryableHttpException(
-        val httpCode: Int,
-        val retryAfterMs: Long,
-        message: String
-    ) : IOException(message)
 
     private fun verifySufficientStorage(parentDir: File?, requiredBytes: Long) {
         if (parentDir == null || requiredBytes <= 0L) return
@@ -4318,26 +4046,6 @@ object DownloadManagerCore {
                 throw IllegalStateException("Download ended early: $problem")
             }
         }
-    }
-
-    private fun checkRemoteTotalUnchanged(contentRange: String, expectedTotal: Long) {
-        if (expectedTotal <= 0L) return
-        val remoteTotal = contentRange.substringAfterLast('/', "").trim().toLongOrNull() ?: return
-        if (remoteTotal != expectedTotal) {
-            throw RemoteFileChangedException(
-                "The file changed on the server ($remoteTotal bytes, was $expectedTotal) · Tap Resume to download it again"
-            )
-        }
-    }
-
-    private fun isThrottledMediaCdnHost(url: String): Boolean {
-        val lower = url.lowercase(Locale.ROOT)
-        return lower.contains("googlevideo.com") ||
-            lower.contains("gvt1.com") ||
-            lower.contains("fbcdn.net") ||
-            lower.contains("cdninstagram.com") ||
-            lower.contains("tiktokcdn") ||
-            lower.contains("ttwstatic.com")
     }
 
     private suspend fun downloadSegmentWithRetry(
@@ -4963,56 +4671,6 @@ object DownloadManagerCore {
         }
     }
 
-    private data class RemoteResourceProbe(
-        val responseCode: Int,
-        val contentLength: Long,
-        val supportsRanges: Boolean,
-        val mimeType: String?,
-        val dispositionFileName: String?,
-        val latencyMs: Long,
-        val detectedCdn: String?,
-        val httpStatusLine: String?,
-        val rawHeaders: String,
-        val eTag: String?,
-        val detectedManifestKind: String? = null,
-        val detectedHtmlPage: Boolean = false
-    )
-
-    private fun formatFriendlyError(error: Throwable): String {
-        val raw = error.message?.trim().orEmpty()
-        if (error is MediaFailure && raw.isNotBlank()) return raw.take(200)
-        if (UserPreferencesManager.nerdModeEnabled.value && raw.isNotBlank()) {
-            return raw.take(180)
-        }
-        val lower = raw.lowercase(Locale.ROOT)
-        if (NetworkMonitor.isLocalStorageError(error)) {
-            val fullDisk = generateSequence(error) { it.cause?.takeIf { c -> c !== it } }.take(6).any { t ->
-                val m = t.message?.lowercase(Locale.ROOT).orEmpty()
-                m.contains("enospc") || m.contains("no space left") || m.contains("not enough storage") ||
-                    m.contains("edquot") || m.contains("quota")
-            }
-            return if (fullDisk) {
-                "Storage full · Free up space, then tap Resume"
-            } else {
-                "Can't write to the download folder · Check the storage, then tap Resume"
-            }
-        }
-        return when {
-            error is UnknownHostException -> "Host unreachable · Check connection or DNS"
-            error is SocketTimeoutException || lower.contains("timed out") || lower.contains("timeout") ->
-                "Request timed out · Tap Resume to retry"
-            error is SSLException -> "Secure connection failed"
-            lower.contains("403") || lower.contains("forbidden") || lower.contains("sign in") ||
-                lower.contains("login") || BLOCKED_WORDS.containsMatchIn(lower) || lower.contains("private") ||
-                lower.contains("confirm you") ->
-                "Site blocked access · Open in Browser and sign in, then retry"
-            lower.contains("404") || lower.contains("unavailable") || lower.contains("removed") ->
-                "File unavailable or removed"
-            raw.isNotBlank() -> raw.take(120)
-            else -> "Network error · Tap Resume to retry"
-        }
-    }
-
     private suspend fun tryAutoRefreshExpiredTask(task: DownloadTask): Boolean {
         val ctx = appContext ?: return false
         val dao = downloadDao ?: return false
@@ -5123,146 +4781,6 @@ object DownloadManagerCore {
         }
     }
 
-    private fun probeRemoteResource(
-        url: String,
-        cookies: String?,
-        userAgent: String?,
-        refererUrl: String?,
-        extraHeaders: Map<String, String> = emptyMap()
-    ): RemoteResourceProbe {
-        var connection: HttpURLConnection? = null
-        try {
-            val startNano = System.nanoTime()
-            connection = NetworkConnectionFactory.openFollowingRedirects(
-                rawUrl = url,
-                method = "GET",
-                rangeHeader = "bytes=0-511",
-                cookies = cookies,
-                userAgent = userAgent,
-                refererUrl = refererUrl,
-                readTimeoutMs = 15_000,
-                extraHeaders = extraHeaders,
-                redirectCache = NetworkConnectionFactory.RedirectCache.REFRESH
-            )
-
-            var code = connection.responseCode
-            var latencyMs = ((System.nanoTime() - startNano) / 1_000_000L).coerceAtLeast(1L)
-            var usedHeadFallback = false
-
-            if (code == 416 || code == HttpURLConnection.HTTP_BAD_METHOD || code == HttpURLConnection.HTTP_NOT_IMPLEMENTED) {
-                connection.disconnect()
-                val retryStartNano = System.nanoTime()
-                connection = NetworkConnectionFactory.openFollowingRedirects(
-                    rawUrl = url,
-                    method = "HEAD",
-                    rangeHeader = null,
-                    cookies = cookies,
-                    userAgent = userAgent,
-                    refererUrl = refererUrl,
-                    readTimeoutMs = 15_000,
-                    extraHeaders = extraHeaders
-                )
-                code = connection.responseCode
-                latencyMs = ((System.nanoTime() - retryStartNano) / 1_000_000L).coerceAtLeast(1L)
-                usedHeadFallback = true
-            }
-            if (code == 429 || code == HttpURLConnection.HTTP_UNAVAILABLE) {
-                throw RetryableHttpException(
-                    httpCode = code,
-                    retryAfterMs = NetworkConnectionFactory.parseRetryAfterMs(connection, 2_500L),
-                    message = "HTTP $code during probe"
-                )
-            }
-
-            val acceptRanges = connection.getHeaderField("Accept-Ranges")
-            val contentRange = connection.getHeaderField("Content-Range")
-            val supportsRange = code == HttpURLConnection.HTTP_PARTIAL ||
-                acceptRanges?.contains("bytes", ignoreCase = true) == true ||
-                contentRange != null
-
-            val totalLength = when {
-                contentRange != null && contentRange.contains("/") -> {
-                    contentRange.substringAfterLast("/").trim().toLongOrNull() ?: -1L
-                }
-                // A 206 without Content-Range only tells the size of the probed slice, not the file.
-                code == HttpURLConnection.HTTP_PARTIAL -> -1L
-                else -> connection.contentLengthLong
-            }
-
-            val contentType = connection.contentType?.substringBefore(";")?.trim()
-            val dispositionName = MdmFileUtils.parseContentDispositionFileName(
-                connection.getHeaderField("Content-Disposition")
-            )
-            val headerFields = connection.headerFields
-            val (statusLine, formattedHeaders) = MdmFileUtils.formatResponseHeaders(headerFields)
-            val finalUrlStr = NetworkConnectionFactory.finalUrlOf(connection) ?: url
-            val detectedCdn = MdmFileUtils.detectCdnFromHeaders(headerFields, finalUrlStr)
-            val eTag = connection.getHeaderField("ETag")?.trim()
-
-            var detectedManifestKind: String? = null
-            var detectedHtmlPage = contentType?.startsWith("text/html", ignoreCase = true) == true
-
-            if (!usedHeadFallback && code in 200..299 && detectedManifestKind == null) {
-                runCatching {
-                    val buf = ByteArray(512)
-                    val input = connection.inputStream
-                    var totalRead = 0
-                    while (totalRead < buf.size) {
-                        val n = input.read(buf, totalRead, buf.size - totalRead)
-                        if (n <= 0) break
-                        totalRead += n
-                    }
-                    if (totalRead > 0) {
-                        val headText = String(buf, 0, totalRead, Charsets.UTF_8)
-                            .removePrefix("\uFEFF")
-                            .trimStart()
-                        val headUpper = headText.uppercase(Locale.ROOT)
-                        val headLower = headText.lowercase(Locale.ROOT)
-                        when {
-                            headUpper.startsWith("#EXTM3U") ||
-                                headUpper.contains("#EXT-X-TARGETDURATION") ||
-                                headUpper.contains("#EXT-X-STREAM-INF") ||
-                                headUpper.contains("#EXT-X-VERSION") -> {
-                                detectedManifestKind = "HLS"
-                            }
-                            headUpper.startsWith("<MPD") ||
-                                (headUpper.contains("<MPD") && headLower.contains("urn:mpeg:dash")) -> {
-                                detectedManifestKind = "DASH"
-                            }
-                            headLower.startsWith("<!doctype html") ||
-                                headLower.startsWith("<html") ||
-                                headLower.startsWith("<head") ||
-                                headLower.startsWith("<body") ||
-                                headLower.startsWith("<script") ||
-                                headLower.contains("just a moment...") ||
-                                headLower.contains("attention required! | cloudflare") ||
-                                headLower.contains("cf-browser-verification") -> {
-                                detectedHtmlPage = true
-                            }
-                        }
-                    }
-                }
-            }
-
-            return RemoteResourceProbe(
-                responseCode = code,
-                contentLength = totalLength,
-                supportsRanges = supportsRange,
-                mimeType = contentType,
-                dispositionFileName = dispositionName,
-                latencyMs = latencyMs,
-                detectedCdn = detectedCdn,
-                httpStatusLine = statusLine,
-                rawHeaders = formattedHeaders,
-                eTag = eTag,
-                detectedManifestKind = detectedManifestKind,
-                detectedHtmlPage = detectedHtmlPage
-            )
-        } finally {
-            connection?.disconnect()
-        }
-    }
-
     private fun isDirectoryWritable(dir: File): Boolean {
         val now = System.currentTimeMillis()
         val key = dir.absolutePath
@@ -5340,190 +4858,12 @@ object DownloadManagerCore {
         return candidate
     }
 
-    private fun sanitizeFileName(rawName: String): String {
-        val stripped = rawName
-            .replace(Regex("[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]"), "")
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .replace(Regex("\\s+"), "_")
-            .trim('_', '.', ' ')
-        if (stripped.isEmpty()) return ""
-
-        if (stripped.toByteArray(Charsets.UTF_8).size <= 210) return stripped
-        val dotIdx = stripped.lastIndexOf('.')
-        val ext = if (dotIdx > 0 && stripped.length - dotIdx <= 12) stripped.substring(dotIdx) else ""
-        val stem = if (ext.isNotEmpty()) stripped.substring(0, dotIdx) else stripped
-        val extBytes = ext.toByteArray(Charsets.UTF_8).size
-        val maxStemBytes = (210 - extBytes).coerceAtLeast(16)
-        val sb = StringBuilder()
-        var used = 0
-        for (ch in stem) {
-            val b = ch.toString().toByteArray(Charsets.UTF_8).size
-            if (used + b > maxStemBytes) break
-            sb.append(ch)
-            used += b
-        }
-        return (sb.toString().trim('_', '.') + ext).ifBlank { stripped.take(64) }
-    }
-
-    private fun decodePercentSequencesSafe(raw: String): String {
-        val out = StringBuilder(raw.length)
-        var i = 0
-        while (i < raw.length) {
-            val ch = raw[i]
-            if (ch == '%' && i + 2 < raw.length) {
-                val hex = raw.substring(i + 1, i + 3)
-                val code = hex.toIntOrNull(16)
-                if (code != null) {
-                    val bytes = mutableListOf(code.toByte())
-                    var j = i + 3
-                    while (j + 2 < raw.length && raw[j] == '%') {
-                        val nextCode = raw.substring(j + 1, j + 3).toIntOrNull(16) ?: break
-                        bytes.add(nextCode.toByte())
-                        j += 3
-                    }
-                    out.append(String(bytes.toByteArray(), Charsets.UTF_8))
-                    i = j
-                    continue
-                }
-            }
-            out.append(ch)
-            i++
-        }
-        return out.toString()
-    }
-
-    private fun resolveCleanFileName(url: String, customTitle: String?, mimeHint: String? = null): String {
-        val rawCandidate = customTitle?.takeIf { it.isNotBlank() } ?: run {
-            val pathPart = url.substringBefore("?").substringBefore("#")
-            val decoded = runCatching { decodePercentSequencesSafe(pathPart) }.getOrDefault(pathPart)
-            decoded.substringAfterLast("/").ifBlank { "getter_download_${System.currentTimeMillis()}.bin" }
-        }
-
-        val sanitized = sanitizeFileName(rawCandidate)
-            .ifBlank { "getter_download_${System.currentTimeMillis()}.bin" }
-
-        return if (sanitized.contains(".")) {
-            sanitized
-        } else {
-            val ext = MdmFileUtils.extractMatchedMdmExtension(url) ?: extensionForMime(mimeHint) ?: "bin"
-            "$sanitized.$ext"
-        }
-    }
-
-    /** "video/mp4" -> "mp4"; null for unknown or generic types. */
-    private fun extensionForMime(mime: String?): String? {
-        val clean = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
-            ?.takeIf { it.isNotBlank() && it != "application/octet-stream" } ?: return null
-        return runCatching { MimeTypeMap.getSingleton().getExtensionFromMimeType(clean) }.getOrNull()
-            ?.takeIf { it.isNotBlank() }
-    }
-
-    /**
-     * A name that ended up as "something.bin" only because the address had no extension: once the
-     * server says what the file is, give it the right one ("something.mp4"). Null when nothing changes.
-     */
-    private fun nameWithServerExtension(title: String, mime: String?): String? {
-        if (!title.endsWith(".bin", ignoreCase = true)) return null
-        val ext = extensionForMime(mime) ?: return null
-        if (ext.equals("bin", ignoreCase = true)) return null
-        return title.dropLast(4) + "." + ext
-    }
-
-    private fun inferMimeType(fileName: String, url: String): String {
-        val ext = fileName.substringAfterLast(".", "").lowercase(Locale.ROOT)
-        val fromExt = if (ext.isNotEmpty()) {
-            MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-                ?: MdmFileUtils.guessMimeTypeFromExtension(ext)
-        } else {
-            null
-        }
-        if (!fromExt.isNullOrBlank() && fromExt != "application/octet-stream") return fromExt
-        return MdmFileUtils.guessMimeTypeFromUrl(url)
-    }
-
     private fun updateInMemoryTask(id: String, transform: (DownloadTask) -> DownloadTask) {
         _activeDownloads.update { currentList ->
             currentList.map { task ->
                 if (task.id == id) transform(task) else task
             }
         }
-    }
-
-    private fun DownloadTask.toEntity(updatedAt: Long = System.currentTimeMillis()): DownloadTaskEntity {
-        return DownloadTaskEntity(
-            id = id,
-            title = title,
-            url = url,
-            refererUrl = refererUrl,
-            totalBytes = totalBytes,
-            downloadedBytes = downloadedBytes,
-            status = status.name,
-            category = category.name,
-            mimeType = mimeType,
-            destinationPath = destinationPath,
-            cookies = cookies,
-            userAgent = userAgent,
-            requestedThreads = requestedThreads,
-            supportsRanges = supportsRanges,
-            speedLimitKbps = speedLimitKbps,
-            errorCode = errorCode,
-            errorMessage = errorMessage,
-            serverLatencyMs = serverLatencyMs,
-            detectedCdn = detectedCdn,
-            httpStatusLine = httpStatusLine,
-            rawResponseHeaders = rawResponseHeaders,
-            serverETag = serverETag,
-            companionAudioUrl = companionAudioUrl,
-            mergeContainer = mergeContainer,
-            extractorSourceUrl = extractorSourceUrl,
-            downloadMode = downloadMode,
-            thumbnailUrl = thumbnailUrl,
-            destinationTreeUri = destinationTreeUri,
-            scheduledStartTime = scheduledStartTime,
-            customHeadersJson = customHeadersJson,
-            createdAt = createdAt,
-            updatedAt = updatedAt,
-            priority = priority.code
-        )
-    }
-
-    private fun DownloadTaskEntity.toDomainTask(): DownloadTask {
-        return DownloadTask(
-            id = id,
-            title = title,
-            url = url,
-            refererUrl = refererUrl,
-            totalBytes = totalBytes,
-            downloadedBytes = downloadedBytes,
-            speedBytesPerSec = 0L,
-            activeThreads = requestedThreads,
-            status = DownloadStatus.fromName(status),
-            category = DownloadCategory.fromName(category),
-            mimeType = mimeType,
-            destinationPath = destinationPath,
-            cookies = cookies,
-            userAgent = userAgent,
-            requestedThreads = requestedThreads,
-            supportsRanges = supportsRanges,
-            speedLimitKbps = speedLimitKbps,
-            errorCode = errorCode,
-            errorMessage = errorMessage,
-            serverLatencyMs = serverLatencyMs,
-            detectedCdn = detectedCdn,
-            httpStatusLine = httpStatusLine,
-            rawResponseHeaders = rawResponseHeaders,
-            serverETag = serverETag,
-            companionAudioUrl = companionAudioUrl,
-            mergeContainer = mergeContainer,
-            extractorSourceUrl = extractorSourceUrl,
-            downloadMode = downloadMode,
-            thumbnailUrl = thumbnailUrl,
-            destinationTreeUri = destinationTreeUri,
-            scheduledStartTime = scheduledStartTime,
-            customHeadersJson = customHeadersJson,
-            createdAt = createdAt,
-            priority = TransferPriority.fromCode(priority)
-        )
     }
 
     fun isStreamableMediaTask(task: DownloadTask): Boolean {
