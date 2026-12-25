@@ -1,49 +1,36 @@
 package com.getter.ui.screens
 
-import android.annotation.SuppressLint
-import java.util.concurrent.atomic.AtomicReference
-import androidx.core.content.ContextCompat
-import android.webkit.SslErrorHandler
-import android.webkit.PermissionRequest
-import android.webkit.HttpAuthHandler
-import android.webkit.GeolocationPermissions
-import android.net.http.SslError
-import android.content.pm.PackageManager
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Bundle
-import android.os.Message
+import android.net.http.SslError
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.content.ClipDescription
-import android.content.ClipboardManager
-import android.graphics.Canvas
-import android.view.WindowManager
-import android.view.MotionEvent
-import android.view.ViewConfiguration
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.foundation.layout.offset
-import android.view.textclassifier.TextClassifier
+import android.os.Message
 import android.os.SystemClock
-import android.util.Patterns
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.GeolocationPermissions
+import android.webkit.HttpAuthHandler
 import android.webkit.JavascriptInterface
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -60,173 +47,117 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.getter.browser.BrowserDnsProxy
-import com.getter.browser.ClosedTabSnapshot
-import com.getter.browser.ScrollCollapseTracker
-import com.getter.browser.SearchSuggestions
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.Snackbar
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NorthWest
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -234,6 +165,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -241,9 +173,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -252,118 +189,121 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.getter.browser.AdBlockEngine
 import com.getter.browser.BookmarkToggleResult
-import com.getter.browser.BrowserBookmark
 import com.getter.browser.BridgeToken
+import com.getter.browser.BrowserDnsProxy
 import com.getter.browser.BrowserTab
+import com.getter.browser.ClosedTabSnapshot
 import com.getter.browser.CosmeticRules
 import com.getter.browser.DataUriParser
 import com.getter.browser.IntentUrlParser
+import com.getter.browser.ScrollCollapseTracker
+import com.getter.browser.SearchSuggestions
 import com.getter.browser.ShieldHostRules
+import com.getter.browser.TabManager
 import com.getter.browser.WebFileNames
 import com.getter.browser.WebFileSaver
-import com.getter.browser.TabManager
-import com.getter.core.BrowserSearchEngine
 import com.getter.core.DownloadCategory
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadTask
 import com.getter.core.DuplicateMatch
 import com.getter.core.MdmFileUtils
-import com.getter.core.SystemFileIntegration
 import com.getter.core.PopupBlockMode
+import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
+import com.getter.core.tr
+import com.getter.core.trDynamic
 import com.getter.media.DecodedPlaylists
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
 import com.getter.media.StreamKind
-import com.getter.ui.components.menuMaxHeight
-import com.getter.ui.components.AdaptiveButtonRow
+import com.getter.ui.browser.BlockedOpenKind
+import com.getter.ui.browser.BlockedOpenNotice
+import com.getter.ui.browser.BlockedOpenPill
+import com.getter.ui.browser.BookmarkEditorDialog
+import com.getter.ui.browser.BrowserJsDialog
+import com.getter.ui.browser.BrowserJsDialogKind
+import com.getter.ui.browser.BrowserJsDialogState
+import com.getter.ui.browser.BrowserLibrarySheet
+import com.getter.ui.browser.BrowserLinkSheet
+import com.getter.ui.browser.BrowserShieldSheet
+import com.getter.ui.browser.BrowserStartPage
+import com.getter.ui.browser.BrowserTextZoomDialog
+import com.getter.ui.browser.ExternalAppDialog
+import com.getter.ui.browser.ExternalAppPrompt
+import com.getter.ui.browser.GetterWebView
+import com.getter.ui.browser.GuardVerdict
+import com.getter.ui.browser.HttpAuthDialog
+import com.getter.ui.browser.HttpAuthPrompt
+import com.getter.ui.browser.IncognitoCookieFallback
+import com.getter.ui.browser.LongPressTarget
+import com.getter.ui.browser.OmniboxQuickActions
+import com.getter.ui.browser.PROTECTION_SYNC_JS
+import com.getter.ui.browser.PopupApproval
+import com.getter.ui.browser.PopupGuard
+import com.getter.ui.browser.SearchEngineDialog
+import com.getter.ui.browser.SitePermissionDialog
+import com.getter.ui.browser.SitePermissionPrompt
+import com.getter.ui.browser.SslErrorDialog
+import com.getter.ui.browser.SslErrorPrompt
+import com.getter.ui.browser.TabSwitcherOverlay
+import com.getter.ui.browser.WebSaveDialog
+import com.getter.ui.browser.WebSavePrompt
+import com.getter.ui.browser.buildCosmeticFilterScript
+import com.getter.ui.browser.buildPopupDefuserScript
+import com.getter.ui.browser.buildTargetUrl
+import com.getter.ui.browser.captureViewThumbnail
+import com.getter.ui.browser.clipboardLooksLikeUrl
+import com.getter.ui.browser.clipboardUrlText
+import com.getter.ui.browser.cookieManagerForTab
+import com.getter.ui.browser.decodeJsStringResult
+import com.getter.ui.browser.destroyWebViewSafely
+import com.getter.ui.browser.emptyOkResponse
+import com.getter.ui.browser.findHostActivity
+import com.getter.ui.browser.formatDisplayOmnibox
+import com.getter.ui.browser.guessMimeFromUrl
+import com.getter.ui.browser.isExternalAppScheme
+import com.getter.ui.browser.isHostWhitelisted
+import com.getter.ui.browser.isHttpUrl
+import com.getter.ui.browser.isPermissionDeclared
+import com.getter.ui.browser.isSameDocumentUrl
+import com.getter.ui.browser.isSavableImageUrl
+import com.getter.ui.browser.isWebUrl
+import com.getter.ui.browser.loadAssetScript
+import com.getter.ui.browser.loadAssetText
+import com.getter.ui.browser.mapFriendlyWebError
+import com.getter.ui.browser.parseHostName
+import com.getter.ui.browser.setWebSqlEnabled
+import com.getter.ui.browser.sslErrorReason
 import com.getter.ui.components.AutoFitText
-import com.getter.ui.components.DuplicateDownloadConfirmDialog
+import com.getter.ui.components.GrabbedLinkItem
 import com.getter.ui.components.MediaDetectedButton
 import com.getter.ui.components.MediaFinderSheet
-import com.getter.ui.components.GrabbedLinkItem
 import com.getter.ui.components.WebPageGrabberSheet
+import com.getter.ui.components.menuMaxHeight
+import java.io.File
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.IOException
-import kotlinx.coroutines.CancellationException
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
-import com.getter.core.tr
-import com.getter.core.trDynamic
 
 private const val MAX_LIVE_WEBVIEWS = 5
-
-private enum class BrowserJsDialogKind { ALERT, CONFIRM, PROMPT }
-
-private data class BrowserJsDialogState(
-    val kind: BrowserJsDialogKind,
-    val title: String,
-    val message: String,
-    val defaultValue: String = "",
-    val jsResult: JsResult? = null,
-    val jsPromptResult: JsPromptResult? = null
-)
 
 private data class BrowserDuplicateConfirmationState(
     val duplicateMatch: DuplicateMatch,
     val onProceedAnyway: () -> Unit,
     val onRedownloadExisting: (() -> Unit)? = null
-)
-
-private data class SslErrorPrompt(
-    val tabId: String,
-    val url: String,
-    val host: String,
-    val reason: String,
-    val handler: SslErrorHandler
-)
-
-private data class HttpAuthPrompt(
-    val tabId: String,
-    val host: String,
-    val realm: String,
-    val isRetry: Boolean,
-    val handler: HttpAuthHandler
-)
-
-// A site asking for the camera, microphone or location. Shown only when Getter could grant it.
-private data class SitePermissionPrompt(
-    val host: String,
-    val what: String,
-    val onAllow: () -> Unit,
-    val onDeny: () -> Unit
-)
-
-private data class ExternalAppPrompt(
-    val appLabel: String?,
-    val intent: Intent,
-    val sourceHost: String
-)
-
-// "Save file?" for a data: or blob: download, which skips the usual download sheet.
-private data class WebSavePrompt(
-    val fileName: String,
-    val sizeBytes: Long,
-    val sourceHost: String,
-    val onSave: () -> Unit,
-    val onCancel: () -> Unit
 )
 
 data class BrowserNavigationRequest(
@@ -373,51 +313,15 @@ data class BrowserNavigationRequest(
 
 private const val INCOGNITO_WEBVIEW_PROFILE = "getter_incognito"
 
-// Tells the page scripts to re-read the Shield state (popup guards and cosmetic CSS).
-private const val PROTECTION_SYNC_JS =
-    "window.__opdSyncProtectionState && window.__opdSyncProtectionState();" +
-        "window.__opdSyncCosmeticFilter && window.__opdSyncCosmeticFilter();"
-
 // How long the page script's "this popup followed a real tap" note stays valid for onCreateWindow.
 private const val POPUP_APPROVAL_TTL_MS = 3_000L
+
 // A cross-site navigation of the opener this soon after it opened a popup is a tab-under.
 private const val TAB_UNDER_WINDOW_MS = 2_000L
 private const val ALLOW_ONCE_MS = 20_000L
 private const val POPUP_ALLOWANCE_MS = 30_000L
 private const val BLOCKED_NOTICE_VISIBLE_MS = 5_000L
 private const val UNDO_CLOSE_WINDOW_MS = 5_000L
-private const val THUMBNAIL_WIDTH_PX = 320
-private val TEXT_ZOOM_PRESETS = listOf(75, 90, 100, 115, 130, 150)
-
-// What a long press on a page pointed at: a link, an image, or an image inside a link (both).
-private data class LongPressTarget(val linkUrl: String?, val imageUrl: String?)
-
-private enum class GuardVerdict { ALLOW, BLOCK_SILENT, BLOCK_OFFER }
-
-// A popup tab that has not finished its first page yet.
-private data class PopupGuard(
-    val parentTabId: String,
-    val parentUrl: String,
-    val parentHost: String,
-    // Site of the link the user tapped, or of the address the page script approved. Blank when unknown.
-    val expectedHost: String,
-    // The page script saw a real tap on a real control before this popup opened.
-    val jsApproved: Boolean,
-    val parentTrusted: Boolean,
-    val firstUrl: String? = null
-)
-
-private data class PopupApproval(val url: String, val atMs: Long)
-
-private enum class BlockedOpenKind { POPUP, NAVIGATION }
-
-private data class BlockedOpenNotice(
-    val id: Long,
-    val tabId: String,
-    val url: String,
-    val kind: BlockedOpenKind,
-    val shownAtMs: Long
-)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -492,8 +396,6 @@ fun BrowserScreen(
             strictMode = UserPreferencesManager.browserPopupBlockMode.value == PopupBlockMode.STRICT
         }
     }
-    val adblockDynamicDomainCount by UserPreferencesManager.adblockDynamicDomainCount.collectAsStateWithLifecycle()
-    val adblockFiltersUpdatedAtMs by UserPreferencesManager.adblockFiltersUpdatedAtMs.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             AdBlockEngine.loadDynamicBlocklist(context)
@@ -501,7 +403,6 @@ fun BrowserScreen(
         }
     }
     val blockedCount by adBlockEngine.blockedCount.collectAsStateWithLifecycle()
-    val blockedPopups by adBlockEngine.blockedPopups.collectAsStateWithLifecycle()
 
     // Our page scripts carry this secret; the bridge refuses state-changing calls without it.
     val bridgeToken = remember { BridgeToken.newToken() }
@@ -4514,1147 +4415,70 @@ fun BrowserScreen(
     }
 
     if (showShieldModal) {
-        val shieldSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val currentHost = remember(activeTab.url) { parseHostName(activeTab.url) }
-        val isHostWhitelisted = isHostWhitelisted(currentHost, whitelistedHosts)
-        val isAutoTrustedCloud = remember(currentHost) {
-            UserPreferencesManager.isAutoTrustedCloudHost(currentHost)
-        }
-        val isCurrentHostTrusted = remember(currentHost, trustedPopupHosts) {
-            UserPreferencesManager.isHostTrustedForPopups(currentHost, trustedPopupHosts)
-        }
-        var showTrustedHostsList by remember { mutableStateOf(false) }
-        var showPopupModeOptions by remember { mutableStateOf(false) }
-        var isUpdatingFilters by remember { mutableStateOf(false) }
-        val formattedFilterUpdatedAt = remember(adblockFiltersUpdatedAtMs) {
-            if (adblockFiltersUpdatedAtMs <= 0L) {
-                tr("Built-in rules active")
-            } else {
-                runCatching {
-                    tr("Updated {0}", SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(adblockFiltersUpdatedAtMs)))
-                }.getOrDefault(tr("Updated"))
-            }
-        }
-
-        ModalBottomSheet(
-            onDismissRequest = { showShieldModal = false },
-            sheetState = shieldSheetState
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Policy,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                        Column {
-                            Text(
-                                text = tr("Ad & Popup Shield"),
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Text(
-                                text = when {
-                                    !shieldEnabled -> tr("Shield paused — all ad & trap blocking OFF")
-                                    isHostWhitelisted -> tr("Paused for {0}", currentHost)
-                                    else -> tr("Protection active")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = shieldEnabled,
-                        onCheckedChange = { enabled ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            UserPreferencesManager.setBrowserShieldEnabled(enabled)
-                            adBlockEngine.isEnabled = enabled
-                            val restrict = enabled && blockScriptPopups && !isHostWhitelisted
-                            webViewPool[activeTab.id]?.let { wv ->
-                                wv.settings.javaScriptCanOpenWindowsAutomatically = !restrict
-                                wv.reload()
-                            }
-                        }
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = blockedCount.toString(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(tr("Trackers Blocked"), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = blockedPopups.toString(),
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                            Text(tr("Popups Blocked"), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-                if (blockedCount > 0 || blockedPopups > 0) {
-                    Row(
-                        horizontalArrangement = Arrangement.End,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                    ) {
-                        TextButton(
-                            onClick = { adBlockEngine.resetStats() },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(tr("Reset Counters"), maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-
-                PopupModeDrawer(
-                    mode = popupBlockMode,
-                    controlsEnabled = shieldEnabled && !isHostWhitelisted,
-                    expanded = showPopupModeOptions,
-                    onToggleExpanded = { showPopupModeOptions = !showPopupModeOptions },
-                    onSelect = { mode ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (mode != popupBlockMode) {
-                            UserPreferencesManager.setBrowserPopupBlockMode(mode)
-                            adBlockEngine.strictMode = mode == PopupBlockMode.STRICT
-                            val restrict = shieldEnabled && mode != PopupBlockMode.OFF && !isHostWhitelisted
-                            webViewPool[activeTab.id]?.let { wv ->
-                                wv.settings.javaScriptCanOpenWindowsAutomatically = !restrict
-                                wv.reload()
-                            }
-                        }
-                        showPopupModeOptions = false
-                    }
-                )
-
-                if (currentHost.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr("Trust popups on {0}", currentHost),
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isAutoTrustedCloud) {
-                                    tr("Auto-trusted cloud host • Multi-step download popups allowed")
-                                } else {
-                                    tr("Allow script & download popups while keeping ad blocking active")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Switch(
-                            checked = isCurrentHostTrusted,
-                            enabled = !isAutoTrustedCloud,
-                            onCheckedChange = { trusted ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                UserPreferencesManager.setHostTrustedForPopups(currentHost, trusted)
-                                webViewPool[activeTab.id]?.let { wv ->
-                                    wv.evaluateJavascript(PROTECTION_SYNC_JS, null)
-                                    wv.reload()
-                                }
-                            }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr("Allow ads on {0}", currentHost),
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = tr("Completely disables ad, popup & transparent link blocking on this site"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Switch(
-                            checked = isHostWhitelisted,
-                            onCheckedChange = { whitelisted ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                UserPreferencesManager.setHostWhitelisted(currentHost, whitelisted)
-                                val restrict = !whitelisted && shieldEnabled && blockScriptPopups
-                                webViewPool[activeTab.id]?.let { wv ->
-                                    wv.settings.javaScriptCanOpenWindowsAutomatically = !restrict
-                                    wv.reload()
-                                }
-                            }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    FlowRow(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .padding(end = 10.dp)
-                        ) {
-                            Text(
-                                text = tr("Ad & Tracker Filter Lists"),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = if (adblockDynamicDomainCount > 0) {
-                                    tr("{0} domains · {1}", adblockDynamicDomainCount, formattedFilterUpdatedAt)
-                                } else {
-                                    formattedFilterUpdatedAt
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                if (!isUpdatingFilters) {
-                                    isUpdatingFilters = true
-                                    scope.launch {
-                                        val res = AdBlockEngine.refreshFiltersFromNetwork(context)
-                                        isUpdatingFilters = false
-                                        res.onSuccess { count ->
-                                            adBlockEngine.invalidateCaches()
-                                            Toast.makeText(
-                                                context,
-                                                tr("Updated {0} ad & tracker domains", count),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }.onFailure { err ->
-                                            Toast.makeText(
-                                                context,
-                                                tr("Filter update failed: {0}", err.message ?: "Network error"),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                }
-                            },
-                            enabled = !isUpdatingFilters
-                        ) {
-                            if (isUpdatingFilters) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            } else {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isUpdatingFilters) tr("Updating…") else tr("Update Filters"),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { showTrustedHostsList = !showTrustedHostsList }
-                        .padding(vertical = 8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Column {
-                            Text(
-                                text = tr("Trusted Cloud & Custom Hosts"),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = if (trustedPopupHosts.isEmpty()) {
-                                    tr("Cloud hosts auto-trusted (Drive, MEGA, MediaFire, GitHub...)")
-                                } else {
-                                    tr("{0} custom site(s) + built-in cloud hosts", trustedPopupHosts.size)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = if (showTrustedHostsList) {
-                            Icons.Default.KeyboardArrowUp
-                        } else {
-                            Icons.Default.KeyboardArrowDown
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                AnimatedVisibility(visible = showTrustedHostsList) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = tr("Auto-trusted: Google Drive, Docs, Dropbox, MediaFire, MEGA, OneDrive, GitHub, SourceForge, Pixeldrain, Gofile, TeraBox, Archive.org"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
-                        }
-
-                        if (trustedPopupHosts.isEmpty()) {
-                            Text(
-                                text = tr("No custom trusted sites added yet. Use the \"Trust popups\" switch above while visiting any site."),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-                        } else {
-                            trustedPopupHosts.sorted().forEach { hostEntry ->
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = hostEntry,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        IconButton(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                UserPreferencesManager.setHostTrustedForPopups(hostEntry, false)
-                                                webViewPool[activeTab.id]?.evaluateJavascript(
-                                                    PROTECTION_SYNC_JS,
-                                                    null
-                                                )
-                                            },
-                                            modifier = Modifier.size(34.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = tr("Remove trusted host"),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-            }
-        }
-    }
-
-    longPressTarget?.let { target ->
-        val linkSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val linkUrl = target.linkUrl
-        val imageUrl = target.imageUrl
-        val imageIsWeb = imageUrl != null && isHttpUrl(imageUrl)
-
-        fun downloadWithPreFlight(url: String) {
-            val cookieStr = cookieManagerForTab(activeTab.isIncognito, webViewPool[activeTab.id])
-                .getCookie(url).orEmpty()
-            val mime = guessMimeFromUrl(url)
-            val guessedName = URLUtil.guessFileName(url, null, mime)
-            val ua = webViewPool[activeTab.id]?.settings?.userAgentString ?: defaultMobileUa
-            onStartDownload(guessedName, url, mime, cookieStr, ua, activeTab.url)
-        }
-
-        fun openInNewTab(url: String, incognito: Boolean) {
-            tabManager.openTab(
-                url = url,
-                isIncognito = incognito,
-                desktopMode = activeTab.desktopMode,
-                selectImmediately = true,
-                parentTabId = activeTab.id
-            )
-        }
-
-        // One tap: straight into the download queue, no Pre-Flight dialog.
-        fun saveImageNow(url: String) {
-            val runner = webViewPool[activeTab.id]
-            when {
-                url.startsWith("data:", ignoreCase = true) -> runner?.let { saveDataDownload(it, url, null, activeTab.url) }
-                url.startsWith("blob:", ignoreCase = true) -> runner?.let {
-                    saveBlobDownload(activeTab.id, it, url, null, null, activeTab.url)
-                }
-                else -> {
-                    val cookieStr = cookieManagerForTab(activeTab.isIncognito, runner).getCookie(url)
-                    val ua = runner?.settings?.userAgentString ?: defaultMobileUa
-                    val started = runCatching {
-                        DownloadManagerCore.enqueueDownload(
-                            url = url,
-                            customTitle = null,
-                            cookies = cookieStr?.ifBlank { null },
-                            userAgent = ua,
-                            refererUrl = activeTab.url.takeIf { isHttpUrl(it) },
-                            context = context
-                        )
-                    }.isSuccess
-                    Toast.makeText(
-                        context,
-                        if (started) tr("Saving image…") else tr("Couldn't save this image"),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-
-        ModalBottomSheet(
-            onDismissRequest = { longPressTarget = null },
-            sheetState = linkSheetState
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-            ) {
-                if (linkUrl != null) {
-                    Text(
-                        text = parseHostName(linkUrl).ifBlank { tr("Link Actions") },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = linkUrl,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    // Side by side when both labels fit, otherwise one above the other: never cut off.
-                    AdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        FilledTonalButton(
-                            onClick = {
-                                longPressTarget = null
-                                openInNewTab(linkUrl, incognito = activeTab.isIncognito)
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("New Tab"), maxLines = 1, softWrap = false)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                longPressTarget = null
-                                openInNewTab(linkUrl, incognito = true)
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("Incognito"), maxLines = 1, softWrap = false)
-                        }
-                    }
-                    Button(
-                        onClick = {
-                            longPressTarget = null
-                            downloadWithPreFlight(linkUrl)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(tr("Download with Getter"), maxLines = 1, softWrap = false)
-                    }
-                    // Side by side when both labels fit, otherwise one above the other: never cut off.
-                    AdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = {
-                                longPressTarget = null
-                                SystemFileIntegration.copyToClipboard(context, tr("Link"), linkUrl)
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("Copy Link"), maxLines = 1, softWrap = false)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                longPressTarget = null
-                                SystemFileIntegration.shareWebUrl(context, "", linkUrl)
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("Share"), maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-
-                if (linkUrl != null && imageUrl != null) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                }
-
-                if (imageUrl != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Image,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = tr("Image"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    if (imageIsWeb) {
-                        Text(
-                            text = imageUrl,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Button(
-                        onClick = {
-                            longPressTarget = null
-                            saveImageNow(imageUrl)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(tr("Save Image"), maxLines = 1, softWrap = false)
-                    }
-                    if (imageIsWeb) {
-                        AdaptiveButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            FilledTonalButton(
-                                onClick = {
-                                    longPressTarget = null
-                                    openInNewTab(imageUrl, incognito = activeTab.isIncognito)
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(tr("Open Image"), maxLines = 1, softWrap = false)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    longPressTarget = null
-                                    SystemFileIntegration.copyToClipboard(context, tr("Image URL"), imageUrl)
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(tr("Copy Image URL"), maxLines = 1, softWrap = false)
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                longPressTarget = null
-                                downloadWithPreFlight(imageUrl)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(tr("Download with Getter"), maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-        }
-    }
-
-    if (showTextZoomDialog) {
-        AlertDialog(
-            onDismissRequest = { showTextZoomDialog = false },
-            title = { Text(tr("Text Size")) },
-            text = {
-                Column {
-                    TEXT_ZOOM_PRESETS.forEach { percent ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectable(
-                                    selected = textZoom == percent,
-                                    onClick = {
-                                        UserPreferencesManager.setBrowserTextZoom(percent)
-                                        showTextZoomDialog = false
-                                    }
-                                )
-                                .padding(vertical = 4.dp)
-                        ) {
-                            RadioButton(selected = textZoom == percent, onClick = null)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "$percent%",
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = MaterialTheme.typography.bodyLarge.fontSize * (percent / 100f)
-                                )
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showTextZoomDialog = false }) { Text(tr("Close")) }
-            }
+        BrowserShieldSheet(
+            activeTab = activeTab,
+            adBlockEngine = adBlockEngine,
+            currentWebView = { webViewPool[activeTab.id] },
+            scope = scope,
+            onDismiss = { showShieldModal = false }
         )
     }
 
+    longPressTarget?.let { target ->
+        BrowserLinkSheet(
+            target = target,
+            activeTab = activeTab,
+            tabManager = tabManager,
+            currentWebView = { webViewPool[activeTab.id] },
+            defaultMobileUa = defaultMobileUa,
+            onStartDownload = onStartDownload,
+            saveDataDownload = { runner, url, name, pageUrl -> saveDataDownload(runner, url, name, pageUrl) },
+            saveBlobDownload = { tabId, runner, url, name, mimeHint, pageUrl ->
+                saveBlobDownload(tabId, runner, url, name, mimeHint, pageUrl)
+            },
+            onDismiss = { longPressTarget = null }
+        )
+    }
+
+    if (showTextZoomDialog) {
+        BrowserTextZoomDialog(textZoom = textZoom, onDismiss = { showTextZoomDialog = false })
+    }
+
     if (showHistoryModal) {
-        val historySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var selectedLibraryTab by remember(libraryInitialTab) { mutableIntStateOf(libraryInitialTab) }
-        var libraryQuery by remember { mutableStateOf("") }
-        val cleanQuery = libraryQuery.trim().lowercase(Locale.ROOT)
-        val filteredHistory = remember(historyEntries, cleanQuery) {
-            if (cleanQuery.isEmpty()) historyEntries
-            else historyEntries.filter {
-                it.title.lowercase(Locale.ROOT).contains(cleanQuery) ||
-                    it.url.lowercase(Locale.ROOT).contains(cleanQuery)
-            }
-        }
-        val filteredBookmarks = remember(bookmarkEntries, cleanQuery) {
-            if (cleanQuery.isEmpty()) bookmarkEntries
-            else bookmarkEntries.filter {
-                it.title.lowercase(Locale.ROOT).contains(cleanQuery) ||
-                    it.url.lowercase(Locale.ROOT).contains(cleanQuery)
-            }
-        }
-
-        ModalBottomSheet(
-            onDismissRequest = { showHistoryModal = false },
-            sheetState = historySheetState
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (selectedLibraryTab == 1) tr("Bookmarks") else tr("History"),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (selectedLibraryTab == 0 && historyEntries.isNotEmpty()) {
-                        FilledTonalButton(onClick = { tabManager.clearHistory() }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("Clear"), maxLines = 1, softWrap = false)
-                        }
-                    } else if (selectedLibraryTab == 1) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(
-                                onClick = {
-                                    editingBookmarkId = null
-                                    bookmarkTitleDraft = if (BrowserTab.isNewTabUrl(activeTab.url)) "" else activeTab.title
-                                    bookmarkUrlDraft = if (BrowserTab.isNewTabUrl(activeTab.url)) "" else activeTab.url
-                                    bookmarkDraftError = null
-                                    showBookmarkEditorDialog = true
-                                }
-                            ) {
-                                Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(tr("Add"), maxLines = 1, softWrap = false)
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                TabRow(selectedTabIndex = selectedLibraryTab) {
-                    Tab(
-                        selected = selectedLibraryTab == 0,
-                        onClick = { selectedLibraryTab = 0 },
-                        text = { AutoFitText(tr("History ({0})", historyEntries.size)) }
-                    )
-                    Tab(
-                        selected = selectedLibraryTab == 1,
-                        onClick = { selectedLibraryTab = 1 },
-                        text = { AutoFitText(tr("Bookmarks ({0})", bookmarkEntries.size)) }
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = libraryQuery,
-                    onValueChange = { libraryQuery = it },
-                    placeholder = {
-                        Text(if (selectedLibraryTab == 1) tr("Search bookmarks…") else tr("Search history…"))
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    },
-                    trailingIcon = {
-                        if (libraryQuery.isNotEmpty()) {
-                            IconButton(onClick = { libraryQuery = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = tr("Clear search"), modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (selectedLibraryTab == 0) {
-                    if (filteredHistory.isEmpty()) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 36.dp)
-                        ) {
-                            Text(
-                                text = if (historyEntries.isEmpty()) tr("No browsing history yet") else tr("No matching pages found"),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        val dateFormat = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 24.dp),
-                            modifier = Modifier.heightIn(max = 420.dp)
-                        ) {
-                            items(filteredHistory, key = { it.id }) { entry ->
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            showHistoryModal = false
-                                            navigateActiveTab(entry.url)
-                                        }
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp)
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = entry.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = entry.url,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = dateFormat.format(Date(entry.visitedAt)),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                        IconButton(
-                                            onClick = { tabManager.removeHistoryEntry(entry.id) },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = tr("Remove"),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if (filteredBookmarks.isEmpty()) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp)
-                        ) {
-                            Text(
-                                text = if (bookmarkEntries.isEmpty()) {
-                                    tr("No bookmarks yet. Tap Add or Menu → Bookmark Page to save favorite sites.")
-                                } else {
-                                    tr("No bookmarks match \"{0}\"", libraryQuery)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            if (bookmarkEntries.isEmpty()) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        editingBookmarkId = null
-                                        bookmarkTitleDraft = if (BrowserTab.isNewTabUrl(activeTab.url)) "" else activeTab.title
-                                        bookmarkUrlDraft = if (BrowserTab.isNewTabUrl(activeTab.url)) "" else activeTab.url
-                                        bookmarkDraftError = null
-                                        showBookmarkEditorDialog = true
-                                    }
-                                ) {
-                                    Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(17.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(tr("Add First Bookmark"), maxLines = 1, softWrap = false)
-                                }
-                            }
-                        }
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(bottom = 24.dp),
-                            modifier = Modifier.heightIn(max = 420.dp)
-                        ) {
-                            items(filteredBookmarks, key = { it.id }) { bm ->
-                                var itemMenuOpen by remember { mutableStateOf(false) }
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            showHistoryModal = false
-                                            navigateActiveTab(bm.url)
-                                        }
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Bookmark,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = bm.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = bm.url,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                editingBookmarkId = bm.id
-                                                bookmarkTitleDraft = bm.title
-                                                bookmarkUrlDraft = bm.url
-                                                bookmarkDraftError = null
-                                                showBookmarkEditorDialog = true
-                                            },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Edit,
-                                                contentDescription = tr("Edit Bookmark"),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        Box {
-                                            IconButton(
-                                                onClick = { itemMenuOpen = true },
-                                                modifier = Modifier.size(32.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.MoreVert,
-                                                    contentDescription = tr("Bookmark Options"),
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(17.dp)
-                                                )
-                                            }
-                                            DropdownMenu(
-                                                modifier = Modifier.heightIn(max = menuMaxHeight()),
-                                                expanded = itemMenuOpen,
-                                                onDismissRequest = { itemMenuOpen = false }
-                                            ) {
-                                                DropdownMenuItem(
-                                                    text = { Text(tr("Open in New Tab")) },
-                                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
-                                                    onClick = {
-                                                        itemMenuOpen = false
-                                                        showHistoryModal = false
-                                                        tabManager.openTab(url = bm.url, isIncognito = activeTab.isIncognito)
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text(tr("Copy URL")) },
-                                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                                                    onClick = {
-                                                        itemMenuOpen = false
-                                                        SystemFileIntegration.copyToClipboard(context, tr("Bookmark link"), bm.url)
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text(tr("Share")) },
-                                                    leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
-                                                    onClick = {
-                                                        itemMenuOpen = false
-                                                        SystemFileIntegration.shareWebUrl(context, bm.title, bm.url)
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text(tr("Remove")) },
-                                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                                                    onClick = {
-                                                        itemMenuOpen = false
-                                                        tabManager.removeBookmarkById(bm.id)
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        BrowserLibrarySheet(
+            tabManager = tabManager,
+            activeTab = activeTab,
+            historyEntries = historyEntries,
+            bookmarkEntries = bookmarkEntries,
+            initialTab = libraryInitialTab,
+            onOpenUrl = { url -> navigateActiveTab(url) },
+            onEditBookmark = { id, title, url ->
+                editingBookmarkId = id
+                bookmarkTitleDraft = title
+                bookmarkUrlDraft = url
+                bookmarkDraftError = null
+                showBookmarkEditorDialog = true
+            },
+            onDismiss = { showHistoryModal = false }
+        )
     }
 
     if (showBookmarkEditorDialog) {
-        val isEditing = editingBookmarkId != null
-        AlertDialog(
-            onDismissRequest = { showBookmarkEditorDialog = false },
-            title = { Text(if (isEditing) tr("Edit Bookmark") else tr("Add Bookmark")) },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    OutlinedTextField(
-                        value = bookmarkTitleDraft,
-                        onValueChange = { bookmarkTitleDraft = it },
-                        label = { Text(tr("Name")) },
-                        placeholder = { Text(tr("e.g. Favorite Site")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = bookmarkUrlDraft,
-                        onValueChange = {
-                            bookmarkUrlDraft = it
-                            bookmarkDraftError = null
-                        },
-                        label = { Text(tr("Web Address (URL)")) },
-                        placeholder = { Text("https://example.com") },
-                        isError = bookmarkDraftError != null,
-                        supportingText = bookmarkDraftError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val saved = if (editingBookmarkId != null) {
-                            tabManager.updateBookmark(editingBookmarkId!!, bookmarkTitleDraft, bookmarkUrlDraft)
-                        } else {
-                            tabManager.addBookmark(bookmarkTitleDraft, bookmarkUrlDraft)
-                        }
-                        if (saved) {
-                            showBookmarkEditorDialog = false
-                            Toast.makeText(
-                                context,
-                                if (isEditing) tr("Bookmark updated") else tr("Saved to Bookmarks"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            bookmarkDraftError = tr("Enter a valid website address (e.g. https://example.com)")
-                        }
-                    }
-                ) {
-                    Text(if (isEditing) tr("Save") else tr("Add"), maxLines = 1, softWrap = false)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBookmarkEditorDialog = false }) {
-                    Text(tr("Cancel"), maxLines = 1, softWrap = false)
-                }
-            }
+        BookmarkEditorDialog(
+            tabManager = tabManager,
+            bookmarkId = editingBookmarkId,
+            title = bookmarkTitleDraft,
+            onTitleChange = { bookmarkTitleDraft = it },
+            url = bookmarkUrlDraft,
+            onUrlChange = { bookmarkUrlDraft = it },
+            error = bookmarkDraftError,
+            onErrorChange = { bookmarkDraftError = it },
+            onDismiss = { showBookmarkEditorDialog = false }
         )
     }
 
     if (showSearchEngineDialog) {
-        AlertDialog(
-            onDismissRequest = { showSearchEngineDialog = false },
-            title = { Text(tr("Search Engine")) },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    BrowserSearchEngine.entries.forEach { engine ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    UserPreferencesManager.setBrowserSearchEngine(engine)
-                                    showSearchEngineDialog = false
-                                    Toast.makeText(context, tr("Search set to {0}", engine.displayName), Toast.LENGTH_SHORT).show()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 10.dp)
-                        ) {
-                            RadioButton(
-                                selected = searchEngine == engine,
-                                onClick = null
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(engine.displayName, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSearchEngineDialog = false }) {
-                    Text(tr("Close"))
-                }
-            }
-        )
+        SearchEngineDialog(searchEngine = searchEngine, onDismiss = { showSearchEngineDialog = false })
     }
 
     sslErrorPrompt?.let { prompt ->
@@ -5682,285 +4506,47 @@ fun BrowserScreen(
                 }
             }
         }
-        AlertDialog(
-            onDismissRequest = { leave() },
-            icon = {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-            },
-            title = { Text(tr("Connection not private")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = prompt.host,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(prompt.reason, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        text = tr("Someone could be trying to read what you send to this site. Only continue for your own devices, like a router or NAS."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = { leave() }) { Text(tr("Go Back (Recommended)")) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        sslErrorPrompt = null
-                        sslBypassedHosts[prompt.host] = true
-                        prompt.handler.proceed()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text(tr("Proceed anyway (unsafe)")) }
+        SslErrorDialog(
+            prompt = prompt,
+            onGoBack = { leave() },
+            onProceed = {
+                sslErrorPrompt = null
+                sslBypassedHosts[prompt.host] = true
+                prompt.handler.proceed()
             }
         )
     }
 
     httpAuthPrompt?.let { prompt ->
-        var authUser by remember(prompt) { mutableStateOf("") }
-        var authPassword by remember(prompt) { mutableStateOf("") }
-        fun cancelAuth() {
-            httpAuthPrompt = null
-            httpAuthAttempts.remove(prompt.tabId)
-            prompt.handler.cancel()
-        }
-        fun submitAuth() {
-            httpAuthPrompt = null
-            httpAuthAttempts[prompt.tabId] = prompt.host
-            prompt.handler.proceed(authUser, authPassword)
-        }
-        AlertDialog(
-            onDismissRequest = { cancelAuth() },
-            icon = { Icon(Icons.Default.Lock, contentDescription = null) },
-            title = { Text(tr("Sign in")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (prompt.realm.isNotBlank()) {
-                            tr("{0} asks for a username and password ({1}).", prompt.host, prompt.realm)
-                        } else {
-                            tr("{0} asks for a username and password.", prompt.host)
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    if (prompt.isRetry) {
-                        Text(
-                            text = tr("Wrong username or password. Try again."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    OutlinedTextField(
-                        value = authUser,
-                        onValueChange = { authUser = it },
-                        label = { Text(tr("Username")) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = authPassword,
-                        onValueChange = { authPassword = it },
-                        label = { Text(tr("Password")) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { submitAuth() }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+        HttpAuthDialog(
+            prompt = prompt,
+            onCancel = {
+                httpAuthPrompt = null
+                httpAuthAttempts.remove(prompt.tabId)
+                prompt.handler.cancel()
             },
-            confirmButton = {
-                Button(onClick = { submitAuth() }) { Text(tr("Sign In")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { cancelAuth() }) { Text(tr("Cancel")) }
+            onSubmit = { user, password ->
+                httpAuthPrompt = null
+                httpAuthAttempts[prompt.tabId] = prompt.host
+                prompt.handler.proceed(user, password)
             }
         )
     }
 
     sitePermissionPrompt?.let { prompt ->
-        AlertDialog(
-            onDismissRequest = {
-                sitePermissionPrompt = null
-                prompt.onDeny()
-            },
-            title = { Text(tr("Allow {0} to use your {1}?", prompt.host.ifBlank { tr("this site") }, prompt.what)) },
-            text = {
-                Text(
-                    tr("Only allow this for sites you trust. You can still say no and keep using the page."),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        sitePermissionPrompt = null
-                        prompt.onAllow()
-                    }
-                ) { Text(tr("Allow")) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        sitePermissionPrompt = null
-                        prompt.onDeny()
-                    }
-                ) { Text(tr("Don't allow")) }
-            }
-        )
+        SitePermissionDialog(prompt = prompt, onDismiss = { sitePermissionPrompt = null })
     }
 
     externalAppPrompt?.let { prompt ->
-        AlertDialog(
-            onDismissRequest = { externalAppPrompt = null },
-            icon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
-            title = {
-                Text(
-                    if (prompt.appLabel.isNullOrBlank()) tr("Open in another app?")
-                    else tr("Open in {0}?", prompt.appLabel)
-                )
-            },
-            text = {
-                Text(
-                    text = if (prompt.sourceHost.isNotBlank()) {
-                        tr("{0} wants to open a link outside Getter.", prompt.sourceHost)
-                    } else {
-                        tr("This page wants to open a link outside Getter.")
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        externalAppPrompt = null
-                        try {
-                            context.startActivity(prompt.intent)
-                        } catch (_: Exception) {
-                            Toast.makeText(context, tr("No installed app can open this link"), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                ) { Text(tr("Open")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { externalAppPrompt = null }) { Text(tr("Cancel")) }
-            }
-        )
+        ExternalAppDialog(prompt = prompt, onDismiss = { externalAppPrompt = null })
     }
 
     webSavePrompt?.let { prompt ->
-        AlertDialog(
-            onDismissRequest = {
-                webSavePrompt = null
-                prompt.onCancel()
-            },
-            icon = { Icon(Icons.Default.Download, contentDescription = null) },
-            title = { Text(tr("Save file?")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = prompt.fileName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val details = listOfNotNull(
-                        prompt.sizeBytes.takeIf { it >= 0L }?.let { MdmFileUtils.formatByteCount(it) },
-                        prompt.sourceHost.takeIf { it.isNotBlank() }?.let { tr("from {0}", it) }
-                    ).joinToString(" · ")
-                    if (details.isNotEmpty()) {
-                        Text(
-                            text = details,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        webSavePrompt = null
-                        prompt.onSave()
-                    }
-                ) { Text(tr("Save")) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        webSavePrompt = null
-                        prompt.onCancel()
-                    }
-                ) { Text(tr("Cancel")) }
-            }
-        )
+        WebSaveDialog(prompt = prompt, onDismiss = { webSavePrompt = null })
     }
 
     jsDialogState?.let { dialog ->
-        var promptInput by remember(dialog) { mutableStateOf(dialog.defaultValue) }
-        AlertDialog(
-            onDismissRequest = {
-                dialog.jsResult?.cancel()
-                dialog.jsPromptResult?.cancel()
-                jsDialogState = null
-            },
-            title = { Text(dialog.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    if (dialog.message.isNotBlank()) {
-                        Text(dialog.message, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (dialog.kind == BrowserJsDialogKind.PROMPT) {
-                        OutlinedTextField(
-                            value = promptInput,
-                            onValueChange = { promptInput = it },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        when (dialog.kind) {
-                            BrowserJsDialogKind.ALERT, BrowserJsDialogKind.CONFIRM -> dialog.jsResult?.confirm()
-                            BrowserJsDialogKind.PROMPT -> dialog.jsPromptResult?.confirm(promptInput)
-                        }
-                        jsDialogState = null
-                    }
-                ) {
-                    Text(tr("OK"))
-                }
-            },
-            dismissButton = {
-                if (dialog.kind != BrowserJsDialogKind.ALERT) {
-                    TextButton(
-                        onClick = {
-                            dialog.jsResult?.cancel()
-                            dialog.jsPromptResult?.cancel()
-                            jsDialogState = null
-                        }
-                    ) {
-                        Text(tr("Cancel"))
-                    }
-                }
-            }
-        )
+        BrowserJsDialog(dialog = dialog, onDismiss = { jsDialogState = null })
     }
 
     val currentGrabbed = grabbedLinks
@@ -5974,1296 +4560,4 @@ fun BrowserScreen(
             }
         )
     }
-}
-
-// Copy / Share / Edit for the page's address, and Paste & Go when the clipboard holds one.
-@Composable
-private fun OmniboxQuickActions(
-    pageUrl: String?,
-    showPasteAndGo: Boolean,
-    onCopy: (String) -> Unit,
-    onShare: (String) -> Unit,
-    onEdit: (String) -> Unit,
-    onPasteAndGo: () -> Unit
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-    ) {
-        if (showPasteAndGo) {
-            AssistChip(
-                onClick = onPasteAndGo,
-                label = { Text(tr("Paste & Go"), maxLines = 1) },
-                leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
-            )
-        }
-        if (pageUrl != null) {
-            AssistChip(
-                onClick = { onCopy(pageUrl) },
-                label = { Text(tr("Copy URL"), maxLines = 1) },
-                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) }
-            )
-            AssistChip(
-                onClick = { onShare(pageUrl) },
-                label = { Text(tr("Share URL"), maxLines = 1) },
-                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp)) }
-            )
-            AssistChip(
-                onClick = { onEdit(pageUrl) },
-                label = { Text(tr("Edit URL"), maxLines = 1) },
-                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) }
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TabSwitcherOverlay(
-    tabs: List<BrowserTab>,
-    activeTabId: String,
-    thumbnails: Map<String, ImageBitmap>,
-    showIncognito: Boolean,
-    onShowIncognitoChange: (Boolean) -> Unit,
-    onSelectTab: (String) -> Unit,
-    onCloseTab: (String) -> Unit,
-    onNewTab: (Boolean) -> Unit,
-    onCloseAll: (incognitoOnly: Boolean) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val normalTabs = tabs.filterNot { it.isIncognito }
-    val incognitoTabs = tabs.filter { it.isIncognito }
-    val shownTabs = if (showIncognito) incognitoTabs else normalTabs
-
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxSize()
-    ) {
-      BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Phones get a compact grid, several cards at once like the tablet layout; a short landscape
-        // screen gets wide cards so a whole row fits above the buttons.
-        val compactWidth = maxWidth < 600.dp
-        val shortHeight = maxHeight < 480.dp
-        val outerPadding = if (compactWidth || shortHeight) 12.dp else 16.dp
-        val cellMinWidth = when {
-            compactWidth -> 132.dp
-            shortHeight -> 140.dp
-            else -> 160.dp
-        }
-        val cardSpacing = if (compactWidth || shortHeight) 10.dp else 12.dp
-        val thumbnailAspect = when {
-            shortHeight -> 1.6f
-            compactWidth -> 0.95f
-            else -> 0.9f
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                .padding(outerPadding)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 8.dp else 12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                    SegmentedButton(
-                        selected = !showIncognito,
-                        onClick = { onShowIncognitoChange(false) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = {}
-                    ) {
-                        AutoFitText(tr("Tabs ({0})", normalTabs.size))
-                    }
-                    SegmentedButton(
-                        selected = showIncognito,
-                        onClick = { onShowIncognitoChange(true) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = {}
-                    ) {
-                        AutoFitText(tr("Incognito ({0})", incognitoTabs.size))
-                    }
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = tr("Close"))
-                }
-            }
-
-            Spacer(modifier = Modifier.height(if (shortHeight) 8.dp else 12.dp))
-
-            if (shownTabs.isEmpty()) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = if (showIncognito) Icons.Default.VisibilityOff else Icons.Default.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (showIncognito) tr("No Incognito tabs") else tr("No open tabs"),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else {
-                // Opens on the tab being shown, like Chrome, even when it is far down a long grid.
-                val gridState = rememberLazyGridState(
-                    initialFirstVisibleItemIndex = shownTabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
-                )
-                LazyVerticalGrid(
-                    state = gridState,
-                    columns = GridCells.Adaptive(cellMinWidth),
-                    horizontalArrangement = Arrangement.spacedBy(cardSpacing),
-                    verticalArrangement = Arrangement.spacedBy(cardSpacing),
-                    contentPadding = PaddingValues(bottom = if (shortHeight) 8.dp else 16.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(shownTabs, key = { it.id }) { tab ->
-                        // Not saveable on purpose: a tab brought back with "Undo" has the same key and
-                        // must come back in place, not in its swiped-away position.
-                        val density = LocalDensity.current
-                        val latestOnCloseTab by rememberUpdatedState(onCloseTab)
-                        val dismissState = remember(tab.id) {
-                            SwipeToDismissBoxState(
-                                initialValue = SwipeToDismissBoxValue.Settled,
-                                density = density,
-                                confirmValueChange = { value ->
-                                    if (value != SwipeToDismissBoxValue.Settled) {
-                                        latestOnCloseTab(tab.id)
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                },
-                                positionalThreshold = { distance -> distance * 0.4f }
-                            )
-                        }
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            backgroundContent = {},
-                            modifier = Modifier.animateItem()
-                        ) {
-                            TabCard(
-                                tab = tab,
-                                isSelected = tab.id == activeTabId,
-                                thumbnail = thumbnails[tab.id],
-                                thumbnailAspect = thumbnailAspect,
-                                onSelect = { onSelectTab(tab.id) },
-                                onClose = { onCloseTab(tab.id) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Side by side when both labels fit, otherwise stacked: long translations are never cut off.
-            AdaptiveButtonRow(
-                spacing = 10.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Button(
-                    onClick = { onNewTab(showIncognito) },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (shortHeight) 6.dp else 10.dp)
-                ) {
-                    Icon(
-                        imageVector = if (showIncognito) Icons.Default.VisibilityOff else Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (showIncognito) tr("New Incognito Tab") else tr("New Tab"),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-
-                if (shownTabs.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = { onCloseAll(showIncognito) },
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (shortHeight) 6.dp else 10.dp)
-                    ) {
-                        Text(
-                            if (showIncognito) tr("Close Incognito Tabs") else tr("Close All"),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-      }
-    }
-}
-
-@Composable
-private fun TabCard(
-    tab: BrowserTab,
-    isSelected: Boolean,
-    thumbnail: ImageBitmap?,
-    thumbnailAspect: Float,
-    onSelect: () -> Unit,
-    onClose: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
-        ),
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 2.dp)
-            ) {
-                if (tab.favicon != null) {
-                    Image(
-                        bitmap = tab.favicon.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (tab.isIncognito) Icons.Default.VisibilityOff else Icons.Default.Language,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    // Blank pages keep an English placeholder title; show it in the app's language.
-                    text = when (tab.title) {
-                        "", "New Tab" -> tr("New Tab")
-                        "Incognito Tab" -> tr("Incognito Tab")
-                        else -> tab.title
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = tr("Close Tab"),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(thumbnailAspect)
-                    .padding(horizontal = 6.dp)
-                    .padding(bottom = 6.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-            ) {
-                if (thumbnail != null) {
-                    Image(
-                        bitmap = thumbnail,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    // No preview yet: a card with the site's name.
-                    Column(
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (tab.isIncognito) Icons.Default.VisibilityOff else Icons.Default.Language,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        // One line that shrinks to fit: a site name never breaks mid-word on a small card.
-                        AutoFitText(
-                            text = if (BrowserTab.isNewTabUrl(tab.url)) {
-                                if (tab.isIncognito) tr("Private Start Page") else tr("Start Page")
-                            } else {
-                                parseHostName(tab.url).removePrefix("www.").ifBlank { tab.url }
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            minFontSize = 10.sp,
-                            ellipsizeStart = !BrowserTab.isNewTabUrl(tab.url)
-                        )
-                    }
-                }
-                if (isSelected || tab.desktopMode) {
-                    Surface(
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp)
-                    ) {
-                        Text(
-                            text = if (isSelected) tr("ACTIVE") else tr("Desktop"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BrowserStartPage(
-    isIncognito: Boolean,
-    bookmarks: List<BrowserBookmark>,
-    recentHistory: List<com.getter.browser.BrowserHistoryEntry>,
-    screenWidthDp: Int,
-    onOpenUrl: (String) -> Unit,
-    onOpenInNewTab: (String) -> Unit,
-    onAddBookmark: () -> Unit,
-    onQuickAddPreset: (title: String, url: String) -> Unit,
-    onEditBookmark: (BrowserBookmark) -> Unit,
-    onDeleteBookmark: (BrowserBookmark) -> Unit,
-    onCopyUrl: (String) -> Unit,
-    onViewAllBookmarks: () -> Unit,
-    onViewAllHistory: () -> Unit
-) {
-    val columnCount = when {
-        screenWidthDp >= 840 -> 4
-        screenWidthDp >= 560 -> 3
-        else -> 2
-    }
-    val starterSites = remember {
-        listOf(
-            "Google" to "https://www.google.com",
-            "YouTube" to "https://m.youtube.com",
-            "Wikipedia" to "https://en.wikipedia.org",
-            "GitHub" to "https://github.com"
-        )
-    }
-
-    Surface(
-        color = MaterialTheme.colorScheme.background,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 18.dp)
-        ) {
-            if (isIncognito) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.VisibilityOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = tr("Private Incognito Tab"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = tr("Pages you visit here won't be saved to your history or shared cookies."),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Bookmark,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = tr("Bookmarks"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (bookmarks.isNotEmpty()) {
-                        TextButton(onClick = onViewAllBookmarks) {
-                            Text(tr("Manage"), maxLines = 1, softWrap = false)
-                        }
-                    }
-                    FilledTonalButton(
-                        onClick = onAddBookmark,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(tr("Add"), maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-
-            if (bookmarks.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        Text(
-                            text = tr("Save your favorite websites for 1-tap access anytime."),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = tr("Quick Start"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            starterSites.forEach { (siteName, siteUrl) ->
-                                OutlinedButton(
-                                    onClick = { onOpenUrl(siteUrl) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(siteName, maxLines = 1, softWrap = false)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.BookmarkBorder,
-                                        contentDescription = tr("Save {0}", siteName),
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable { onQuickAddPreset(siteName, siteUrl) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                val rows = bookmarks.chunked(columnCount)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rows.forEach { rowItems ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            rowItems.forEach { bm ->
-                                var itemMenu by remember(bm.id) { mutableStateOf(false) }
-                                val host = parseHostName(bm.url).ifBlank { bm.url }
-                                val badgeChar = bm.title.trim().firstOrNull()?.uppercaseChar()?.toString()
-                                    ?: host.firstOrNull()?.uppercaseChar()?.toString() ?: "B"
-
-                                Card(
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { onOpenUrl(bm.url) }
-                                ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                            ) {
-                                                Text(
-                                                    text = badgeChar,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                                )
-                                            }
-                                            Box {
-                                                IconButton(
-                                                    onClick = { itemMenu = true },
-                                                    modifier = Modifier.size(28.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.MoreVert,
-                                                        contentDescription = tr("Bookmark Menu"),
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                }
-                                                DropdownMenu(
-                                                    modifier = Modifier.heightIn(max = menuMaxHeight()),
-                                                    expanded = itemMenu,
-                                                    onDismissRequest = { itemMenu = false }
-                                                ) {
-                                                    DropdownMenuItem(
-                                                        text = { Text(tr("Open in New Tab")) },
-                                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
-                                                        onClick = {
-                                                            itemMenu = false
-                                                            onOpenInNewTab(bm.url)
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text(tr("Edit")) },
-                                                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                                                        onClick = {
-                                                            itemMenu = false
-                                                            onEditBookmark(bm)
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text(tr("Copy URL")) },
-                                                        leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                                                        onClick = {
-                                                            itemMenu = false
-                                                            onCopyUrl(bm.url)
-                                                        }
-                                                    )
-                                                    DropdownMenuItem(
-                                                        text = { Text(tr("Remove")) },
-                                                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                                                        onClick = {
-                                                            itemMenu = false
-                                                            onDeleteBookmark(bm)
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        Text(
-                                            text = bm.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = host,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                            repeat(columnCount - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (recentHistory.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = tr("Recent Pages"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    TextButton(onClick = onViewAllHistory) {
-                        Text(tr("History"), maxLines = 1, softWrap = false)
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    recentHistory.forEach { entry ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpenUrl(entry.url) }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Language,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = entry.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = parseHostName(entry.url).ifBlank { entry.url },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun mapFriendlyWebError(rawDesc: String, nerdMode: Boolean): String {
-    val clean = rawDesc.trim()
-    val plain = when {
-        clean.contains("ERR_NAME_NOT_RESOLVED", ignoreCase = true) ->
-            tr("Website address could not be found. Check the spelling or your internet connection.")
-        clean.contains("ERR_INTERNET_DISCONNECTED", ignoreCase = true) ->
-            tr("You're offline. Reconnect to Wi-Fi or mobile data and try again.")
-        clean.contains("ERR_TIMED_OUT", ignoreCase = true) ||
-            clean.contains("ERR_CONNECTION_TIMED_OUT", ignoreCase = true) ->
-            tr("Connection timed out. The website took too long to respond.")
-        clean.contains("ERR_CONNECTION_REFUSED", ignoreCase = true) ->
-            tr("The website refused the connection.")
-        clean.contains("ERR_CONNECTION_RESET", ignoreCase = true) ||
-            clean.contains("ERR_NETWORK_CHANGED", ignoreCase = true) ||
-            clean.contains("ERR_ADDRESS_UNREACHABLE", ignoreCase = true) ->
-            tr("Network connection was interrupted or the server is unreachable.")
-        clean.contains("ERR_SSL", ignoreCase = true) ||
-            clean.contains("CERT_", ignoreCase = true) ->
-            tr("Could not establish a secure connection to this website.")
-        clean.contains("ERR_TOO_MANY_REDIRECTS", ignoreCase = true) ->
-            tr("This page redirected too many times.")
-        else -> tr("Could not load this web page. Check your connection and try again.")
-    }
-    return if (nerdMode && clean.isNotBlank() && !clean.equals(plain, ignoreCase = true)) {
-        "$plain ($clean)"
-    } else {
-        plain
-    }
-}
-
-private fun emptyOkResponse(): WebResourceResponse {
-    return WebResourceResponse(
-        "text/plain",
-        StandardCharsets.UTF_8.name(),
-        200,
-        "OK",
-        mapOf("Access-Control-Allow-Origin" to "*"),
-        ByteArrayInputStream(ByteArray(0))
-    )
-}
-
-private val NUMERIC_DECIMAL_RE = Regex("""^\d+(\.\d+)+$""")
-private val IPV4_ADDR_RE = Regex("""^(\d{1,3}\.){3}\d{1,3}(:\d{1,5})?(/.*)?$""")
-private val LOCALHOST_ADDR_RE = Regex("""^localhost(:\d{1,5})?(/.*)?$""", RegexOption.IGNORE_CASE)
-private val DOMAIN_PORT_OR_TLD_RE = Regex("""^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d{1,5})?([/?#].*)?$""", RegexOption.IGNORE_CASE)
-
-private fun isWebUrl(text: String): Boolean {
-    val trimmed = text.trim()
-    if (trimmed.isEmpty() || trimmed.contains(' ')) return false
-    if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) return true
-    if (BrowserTab.isNewTabUrl(trimmed)) return true
-    if (LOCALHOST_ADDR_RE.matches(trimmed) || IPV4_ADDR_RE.matches(trimmed)) return true
-    if (NUMERIC_DECIMAL_RE.matches(trimmed)) return false
-    return DOMAIN_PORT_OR_TLD_RE.matches(trimmed) || Patterns.WEB_URL.matcher(trimmed).matches() && !trimmed.all { it.isDigit() || it == '.' }
-}
-
-private fun buildTargetUrl(
-    raw: String,
-    searchEngine: BrowserSearchEngine = BrowserSearchEngine.GOOGLE
-): String {
-    val trimmed = raw.trim()
-    if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) return trimmed
-    if (LOCALHOST_ADDR_RE.matches(trimmed) || IPV4_ADDR_RE.matches(trimmed)) return "http://$trimmed"
-    if (isWebUrl(trimmed)) return "https://$trimmed"
-    val encoded = URLEncoder.encode(trimmed, StandardCharsets.UTF_8.name())
-    return "${searchEngine.searchUrlPrefix}$encoded"
-}
-
-private fun parseHostName(url: String): String {
-    return try {
-        Uri.parse(url).host?.lowercase(Locale.ROOT)?.removePrefix("www.").orEmpty()
-    } catch (_: Exception) {
-        ""
-    }
-}
-
-private fun cookieManagerForTab(isIncognito: Boolean, webView: WebView?): CookieManager {
-    if (isIncognito && webView != null && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-        runCatching { WebViewCompat.getProfile(webView).cookieManager }.getOrNull()?.let { return it }
-    }
-    return CookieManager.getInstance()
-}
-
-private object IncognitoCookieFallback {
-    private val freshHosts = LinkedHashSet<String>()
-
-    fun noteVisit(url: String) {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
-        val host = runCatching { Uri.parse(url).host?.lowercase(Locale.ROOT) }.getOrNull()
-            ?.takeIf { it.isNotBlank() } ?: return
-        synchronized(freshHosts) {
-            if (host in freshHosts) return
-            val existing = runCatching { CookieManager.getInstance().getCookie("https://$host/") }.getOrNull()
-            if (existing.isNullOrBlank()) freshHosts.add(host)
-        }
-    }
-
-    fun purge() {
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return
-        val hosts = synchronized(freshHosts) { freshHosts.toList().also { freshHosts.clear() } }
-        if (hosts.isEmpty()) return
-        val cm = CookieManager.getInstance()
-        hosts.forEach { host ->
-            val url = "https://$host/"
-            val names = runCatching { cm.getCookie(url) }.getOrNull().orEmpty()
-                .split(';')
-                .map { it.substringBefore('=').trim() }
-                .filter { it.isNotEmpty() }
-            val labels = host.split('.')
-            val domains = if (labels.size >= 2) {
-                (0 until labels.size - 1).map { labels.drop(it).joinToString(".") }
-            } else {
-                emptyList()
-            }
-            names.forEach { name ->
-                runCatching { cm.setCookie(url, "$name=; Max-Age=0; Path=/") }
-                domains.forEach { domain ->
-                    runCatching { cm.setCookie(url, "$name=; Max-Age=0; Path=/; Domain=$domain") }
-                }
-            }
-        }
-        runCatching { cm.flush() }
-    }
-}
-
-private fun isHostWhitelisted(host: String, whitelistedHosts: Set<String>): Boolean =
-    ShieldHostRules.isWhitelisted(host, whitelistedHosts)
-
-private fun sslErrorReason(error: SslError?): String = when (error?.primaryError) {
-    SslError.SSL_EXPIRED -> tr("The site's security certificate has expired.")
-    SslError.SSL_NOTYETVALID -> tr("The site's security certificate isn't valid yet.")
-    SslError.SSL_IDMISMATCH -> tr("The security certificate belongs to a different site.")
-    SslError.SSL_UNTRUSTED -> tr("The security certificate isn't from a trusted authority.")
-    SslError.SSL_DATE_INVALID -> tr("The security certificate's date is invalid.")
-    else -> tr("The site's security certificate has a problem.")
-}
-
-private fun isPermissionDeclared(context: Context, permission: String): Boolean = runCatching {
-    val pm = context.packageManager
-    val info = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-        pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()))
-    } else {
-        @Suppress("DEPRECATION")
-        pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
-    }
-    info.requestedPermissions?.contains(permission) == true
-}.getOrDefault(false)
-
-// Links meant for another app (whatsapp:, tg:, zoommtg:, …). Web, file and in-page schemes stay in the tab.
-private val inTabSchemes = setOf(
-    "http", "https", "about", "data", "blob", "javascript", "file", "content",
-    "chrome", "view-source", "ws", "wss", "magnet", "tel", "mailto", "sms", "geo"
-)
-
-private fun isExternalAppScheme(url: String): Boolean {
-    val colon = url.indexOf(':')
-    if (colon <= 0) return false
-    val scheme = url.substring(0, colon).lowercase(Locale.ROOT)
-    if (!scheme.first().isLetter() || scheme.any { !(it.isLetterOrDigit() || it == '+' || it == '-' || it == '.') }) {
-        return false
-    }
-    return scheme !in inTabSchemes
-}
-
-// evaluateJavascript hands back JSON: a quoted string, or null.
-private fun decodeJsStringResult(raw: String?): String {
-    val t = raw?.trim().orEmpty()
-    if (t.isEmpty() || t == "null" || t == "undefined") return ""
-    if (!t.startsWith("\"")) return t
-    return runCatching { org.json.JSONTokener(t).nextValue() as? String }.getOrNull().orEmpty()
-}
-
-// A WebView that reports when the page itself is pulled past its top edge (used by pull-to-refresh).
-private class GetterWebView(context: Context) : WebView(context) {
-    var onTopOverscroll: (() -> Unit)? = null
-
-    override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
-        super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
-        if (clampedY && scrollY <= 0) onTopOverscroll?.invoke()
-    }
-}
-
-private fun isHttpUrl(url: String): Boolean =
-    url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
-
-// Images Getter can save: web addresses, inline data: images and page-made blob: images.
-private fun isSavableImageUrl(url: String): Boolean =
-    isHttpUrl(url) || url.startsWith("data:image/", ignoreCase = true) || url.startsWith("blob:", ignoreCase = true)
-
-// Small RGB_565 preview of what a page view shows right now, at most THUMBNAIL_WIDTH_PX wide.
-private fun captureViewThumbnail(view: View): ImageBitmap? {
-    val w = view.width
-    val h = view.height
-    if (w <= 0 || h <= 0) return null
-    return runCatching {
-        val scale = THUMBNAIL_WIDTH_PX.toFloat() / w
-        val visibleHeight = minOf(h, (w * 1.4f).toInt())
-        val outW = THUMBNAIL_WIDTH_PX
-        val outH = (visibleHeight * scale).roundToInt().coerceAtLeast(1)
-        val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGB_565)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(android.graphics.Color.WHITE)
-        canvas.scale(scale, scale)
-        canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
-        view.draw(canvas)
-        bitmap.asImageBitmap()
-    }.getOrNull()
-}
-
-// True when the clipboard holds a web address. On Android 12+ this uses the system's own
-// classification, so the clipboard text is not read just to decide whether to offer "Paste & Go".
-private fun clipboardLooksLikeUrl(context: Context): Boolean {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
-    return runCatching {
-        if (!clipboard.hasPrimaryClip()) return false
-        val description = clipboard.primaryClipDescription ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            description.classificationStatus == ClipDescription.CLASSIFICATION_COMPLETE &&
-                description.getConfidenceScore(TextClassifier.TYPE_URL) >= 0.5f
-        } else {
-            description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) &&
-                clipboardUrlText(context) != null
-        }
-    }.getOrDefault(false)
-}
-
-// The clipboard text as a web address, or null when it isn't one.
-private fun clipboardUrlText(context: Context): String? {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
-    val text = runCatching {
-        clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-    }.getOrNull()?.trim().orEmpty()
-    if (text.isEmpty() || text.length > 4_096) return null
-    return text.takeIf { isWebUrl(it) && !BrowserTab.isNewTabUrl(it) }
-}
-
-private tailrec fun Context.findHostActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findHostActivity()
-    else -> null
-}
-
-private fun formatDisplayOmnibox(activeUrl: String, fallback: String): String {
-    val target = activeUrl.ifBlank { fallback }
-    if (BrowserTab.isNewTabUrl(target)) return ""
-    return target.removePrefix("https://").removePrefix("http://").removeSuffix("/")
-}
-
-private fun guessMimeFromUrl(url: String): String {
-    return MdmFileUtils.guessMimeTypeFromUrl(url)
-}
-
-private fun destroyWebViewSafely(webView: WebView?) {
-    if (webView == null) return
-    runCatching {
-        webView.stopLoading()
-        webView.onPause()
-        webView.removeJavascriptInterface("OPDHost")
-        webView.webChromeClient = null
-        webView.setDownloadListener(null)
-        webView.setOnLongClickListener(null)
-        webView.setFindListener(null)
-        webView.loadUrl("about:blank")
-        (webView.parent as? ViewGroup)?.removeView(webView)
-        webView.removeAllViews()
-        webView.destroy()
-    }
-}
-
-private fun loadAssetText(context: Context, path: String): String {
-    return try {
-        context.assets.open(path).bufferedReader().use { it.readText() }
-    } catch (_: Exception) {
-        ""
-    }
-}
-
-// The cosmetic (ad and cookie-banner) stylesheet as a page script. It adds the style only while
-// OPDHost says the Shield is on for the tab's site, and removes it again on a sync.
-private fun buildCosmeticFilterScript(css: String): String {
-    if (css.isBlank()) return ""
-    return buildString {
-        appendLine("(function() {")
-        appendLine("'use strict';")
-        appendLine("var STYLE_ID = '__opd_cosmetic_filters';")
-        append("var CSS = ").append(JSONObject.quote(css)).appendLine(";")
-        appendLine("function isActive() {")
-        appendLine("  try {")
-        appendLine("    var host = window.OPDHost;")
-        appendLine("    if (!host || typeof host.isCosmeticFilterActive !== 'function') return false;")
-        appendLine("    return !!host.isCosmeticFilterActive(window.top === window ? location.href : '');")
-        appendLine("  } catch (_) { return false; }")
-        appendLine("}")
-        appendLine("function sync() {")
-        appendLine("  var existing = document.getElementById(STYLE_ID);")
-        appendLine("  if (!isActive()) { if (existing) existing.remove(); return; }")
-        appendLine("  if (existing) return;")
-        appendLine("  var root = document.head || document.documentElement;")
-        appendLine("  if (!root) return;")
-        appendLine("  var el = document.createElement('style');")
-        appendLine("  el.id = STYLE_ID;")
-        appendLine("  el.textContent = CSS;")
-        appendLine("  root.appendChild(el);")
-        appendLine("}")
-        appendLine("window.__opdSyncCosmeticFilter = sync;")
-        appendLine("sync();")
-        appendLine("if (!window.__opdCosmeticFilterHooked) {")
-        appendLine("  window.__opdCosmeticFilterHooked = true;")
-        appendLine("  document.addEventListener('DOMContentLoaded', sync, true);")
-        appendLine("  window.addEventListener('load', sync, true);")
-        appendLine("}")
-        appendLine("})();")
-    }
-}
-
-private fun loadAssetScript(context: Context, name: String): String {
-    return try {
-        context.assets.open("scripts/$name").bufferedReader().use { it.readText() }
-    } catch (_: Exception) {
-        ""
-    }
-}
-
-// Wraps the Normal and Strict popup scripts so each page picks one when it starts, from the
-// mode the app reports. Both are self-contained IIFEs and share the same "already active" flag.
-private fun buildPopupDefuserScript(normalJs: String, strictJs: String): String {
-    if (normalJs.isBlank() || strictJs.isBlank()) return normalJs.ifBlank { strictJs }
-    return buildString {
-        appendLine("(function() {")
-        appendLine("var opdStrict = false;")
-        append("try { opdStrict = !!(window.OPDHost && typeof window.OPDHost.isStrictPopupMode === 'function' && ")
-        appendLine("window.OPDHost.isStrictPopupMode(location.href)); } catch (_) {}")
-        appendLine("if (opdStrict) {")
-        appendLine(strictJs)
-        appendLine("} else {")
-        appendLine(normalJs)
-        appendLine("}")
-        appendLine("})();")
-    }
-}
-
-private fun popupModeTitle(mode: PopupBlockMode): String = when (mode) {
-    PopupBlockMode.OFF -> tr("Disable")
-    PopupBlockMode.NORMAL -> tr("Normal")
-    PopupBlockMode.STRICT -> tr("Strict")
-}
-
-private fun popupModeDescription(mode: PopupBlockMode): String = when (mode) {
-    PopupBlockMode.OFF -> tr("No popup or trap blocking. Ads are still blocked while Shield is on.")
-    PopupBlockMode.NORMAL -> tr("Blocks ad popups, invisible overlays and hijacked taps; real links, sign-in and download popups still open")
-    PopupBlockMode.STRICT -> tr("Blocks every popup and redirect that is not clearly safe. Some sign-in or download pages may need a trusted site.")
-}
-
-// "Block Transparent Traps & Popups": a header that opens a small drawer with the three modes.
-@Composable
-private fun PopupModeDrawer(
-    mode: PopupBlockMode,
-    controlsEnabled: Boolean,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    onSelect: (PopupBlockMode) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val effectiveMode = if (controlsEnabled) mode else PopupBlockMode.OFF
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(enabled = controlsEnabled, onClick = onToggleExpanded)
-                .padding(vertical = 6.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr("Block Transparent Traps & Popups"),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = if (controlsEnabled) {
-                        popupModeDescription(mode)
-                    } else {
-                        tr("Disabled automatically while Shield is OFF or site is allowed")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = when {
-                    !controlsEnabled || effectiveMode == PopupBlockMode.OFF -> colors.surfaceContainerHighest
-                    effectiveMode == PopupBlockMode.STRICT -> colors.tertiaryContainer
-                    else -> colors.primaryContainer
-                },
-                contentColor = when {
-                    !controlsEnabled || effectiveMode == PopupBlockMode.OFF -> colors.onSurfaceVariant
-                    effectiveMode == PopupBlockMode.STRICT -> colors.onTertiaryContainer
-                    else -> colors.onPrimaryContainer
-                }
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
-                ) {
-                    Text(
-                        text = popupModeTitle(effectiveMode),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                    Icon(
-                        imageVector = if (expanded && controlsEnabled) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = expanded && controlsEnabled) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = colors.surfaceContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    PopupBlockMode.entries.forEach { option ->
-                        val selected = option == mode
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelect(option) }
-                                .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
-                        ) {
-                            RadioButton(selected = selected, onClick = { onSelect(option) })
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = popupModeTitle(option),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = if (selected) colors.primary else colors.onSurface
-                                    )
-                                    if (option == PopupBlockMode.NORMAL) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = tr("Recommended"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = popupModeDescription(option),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// Same page apart from the #fragment: a link like href="#" names no destination of its own.
-private fun isSameDocumentUrl(url: String, pageUrl: String): Boolean {
-    if (url.isBlank() || pageUrl.isBlank()) return false
-    return url.substringBefore('#').trimEnd('/').equals(pageUrl.substringBefore('#').trimEnd('/'), ignoreCase = true)
-}
-
-@Composable
-private fun BlockedOpenPill(
-    notice: BlockedOpenNotice?,
-    onAllow: (BlockedOpenNotice) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Keeps the last notice on screen while the exit animation runs.
-    var shown by remember { mutableStateOf(notice) }
-    if (notice != null) shown = notice
-    AnimatedVisibility(
-        visible = notice != null,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
-        modifier = modifier
-    ) {
-        val current = shown ?: return@AnimatedVisibility
-        val host = parseHostName(current.url)
-        // Follows the selected app theme (surface, outline and accent), like Getter's other cards.
-        val colors = MaterialTheme.colorScheme
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceContainerHighest,
-            contentColor = colors.onSurface,
-            border = BorderStroke(1.dp, colors.outline),
-            shadowElevation = 6.dp,
-            modifier = Modifier.widthIn(max = 480.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Security,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Text(
-                        text = if (current.kind == BlockedOpenKind.NAVIGATION) tr("Link blocked") else tr("Popup blocked"),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (host.isNotBlank()) {
-                        Text(
-                            text = host,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                TextButton(
-                    onClick = { onAllow(current) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.primary),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                ) {
-                    Text(tr("Allow once"), maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold)
-                }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = tr("Dismiss"),
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-// Web SQL is deprecated, but some older sites still use it, so normal tabs keep it on.
-@Suppress("DEPRECATION")
-private fun WebSettings.setWebSqlEnabled(enabled: Boolean) {
-    databaseEnabled = enabled
 }
