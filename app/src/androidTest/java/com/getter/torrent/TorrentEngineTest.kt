@@ -262,7 +262,7 @@ class TorrentEngineTest {
         val torrent = add(mapOf("a.bin" to 1536 * KB), start = false)
         TorrentEngineManager.setTorrentSpeedLimits(torrent.hash, maxDownloadKbps = 256, maxUploadKbps = 64)
         waitUntil("limit saved") { saved(torrent.hash)?.let { it.maxDownloadKbps == 256 && it.maxUploadKbps == 64 } == true }
-        assertEquals(256, task(torrent.hash).maxDownloadKbps)
+        waitFor(torrent.hash, "limit shown") { it.maxDownloadKbps == 256 && it.maxUploadKbps == 64 }
         val startedAt = System.nanoTime()
         TorrentEngineManager.resumeTorrent(torrent.hash)
         assertComplete(torrent)
