@@ -68,7 +68,7 @@ internal fun problemText(name: String, isAdded: Boolean, problem: SearchProblem)
         else tr("Couldn't reach {0}. Check your connection.", name)
     SearchProblem.BLOCKED -> tr("{0} refused the request. Your network may be blocking it.", name)
     SearchProblem.FAILED -> tr("{0} didn't answer.", name)
-    SearchProblem.HUMAN_CHECK -> tr("{0} wants to check that you're human, so Getter can't search it.", name)
+    SearchProblem.HUMAN_CHECK -> tr("{0} wants to see that you're human first.", name)
 }
 
 private fun outcomesOf(state: SearchState, category: SearchCategory?) =
@@ -92,6 +92,12 @@ internal fun problemsOf(state: SearchState, category: SearchCategory?): List<Str
     val names = failed.map { (source, _) -> source.displayName }.distinct()
     return listOf(tr("{0} sources gave no answer: {1}", names.size, names.joinToString(", ")))
 }
+
+/** The sites that showed a check, with the page to do it on. */
+internal fun checksOf(state: SearchState, category: SearchCategory?): Map<SearchSource, SiteCheck> =
+    outcomesOf(state, category).mapNotNull { (source, outcome) ->
+        (outcome as? SourceState.Problem)?.page?.let { source to SiteCheck(source.displayName, it) }
+    }.toMap()
 
 internal fun fileLabel(file: SearchFile): String = if (file.tracks > 0) tr("All {0} tracks", file.tracks) else file.label
 

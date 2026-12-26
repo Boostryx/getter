@@ -131,6 +131,11 @@ object BrowserDnsProxy {
     fun webViewUsesChosenDns(): Boolean =
         UserPreferencesManager.dnsProvider.value == DnsProvider.SYSTEM || overrideSet
 
+    /** False while the WebView would go around the chosen encrypted DNS or the user's proxy. */
+    fun webViewFollowsSettings(): Boolean = overrideSet ||
+        (UserPreferencesManager.dnsProvider.value == DnsProvider.SYSTEM &&
+            (UserPreferencesManager.proxyType.value == ProxyType.DIRECT || UserPreferencesManager.proxyHost.value.isBlank()))
+
     /**
      * The local gateway's address for tools that do their own networking (yt-dlp), so they look names
      * up through the chosen encrypted DNS like the browser does. Null while System DNS is chosen or

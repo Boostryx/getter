@@ -220,7 +220,7 @@ import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
 import com.getter.media.StreamKind
 import com.getter.search.added.SourceChecker
-import com.getter.ui.browser.AddToSearchButton
+import com.getter.ui.browser.AddToSearchHelp
 import com.getter.ui.browser.BlockedOpenKind
 import com.getter.ui.browser.BlockedOpenNotice
 import com.getter.ui.browser.BlockedOpenPill
@@ -356,7 +356,8 @@ fun BrowserScreen(
     // True while a page video is fullscreen, so the app shell can hide its own navigation.
     onFullscreenChanged: (Boolean) -> Unit = {},
     // A site's file is open that Search can use.
-    onAddToSearch: (String) -> Unit = {},
+    /** Gets the page of a site's file, or null to show the list of sites. */
+    onAddToSearch: (String?) -> Unit = {},
     // Slides the browser's bars away while scrolling down a page, together with the app's own tabs below them.
     bars: SlidingBars = rememberSlidingBars()
 ) {
@@ -4179,11 +4180,11 @@ fun BrowserScreen(
                     .padding(16.dp)
             )
 
-            val siteFileVisible = isVisible && !showTabSwitcher && customFullscreenView == null && activeTabError.isNullOrBlank() &&
-                SourceChecker.isSiteFileLink(activeTab.url)
-            AddToSearchButton(
-                visible = siteFileVisible,
-                onClick = { onAddToSearch(activeTab.url) },
+            AddToSearchHelp(
+                url = activeTab.url,
+                visible = isVisible && !showTabSwitcher && customFullscreenView == null && activeTabError.isNullOrBlank(),
+                onAdd = { onAddToSearch(activeTab.url) },
+                onShowList = { onAddToSearch(null) },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .then(with(bars) { Modifier.abovePageEnd() })
@@ -4208,7 +4209,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .then(with(bars) { Modifier.abovePageEnd() })
-                    .padding(start = 16.dp, end = 16.dp, bottom = if (mediaButtonVisible || siteFileVisible) 76.dp else 16.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = if (mediaButtonVisible || SourceChecker.isSiteFileLink(activeTab.url)) 76.dp else 16.dp)
             )
 
             customFullscreenView?.let { fsView ->

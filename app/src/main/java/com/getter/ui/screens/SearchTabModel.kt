@@ -71,7 +71,7 @@ class SearchTabModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            FilesState.Problem((e as? SearchException)?.problem ?: SearchProblem.FAILED)
+            FilesState.Problem((e as? SearchException)?.problem ?: SearchProblem.FAILED, (e as? SearchException)?.page)
         }
         files[result.id] = answer
         return answer
@@ -91,5 +91,6 @@ class SearchTabModel(app: Application) : AndroidViewModel(app) {
 sealed interface FilesState {
     data object Loading : FilesState
     data class Ready(val files: List<SearchFile>) : FilesState
-    data class Problem(val problem: SearchProblem) : FilesState
+    /** [page] is the one with the check, for [SearchProblem.HUMAN_CHECK]. */
+    data class Problem(val problem: SearchProblem, val page: String? = null) : FilesState
 }

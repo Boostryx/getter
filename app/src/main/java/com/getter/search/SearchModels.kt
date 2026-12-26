@@ -107,10 +107,16 @@ data class SearchFile(
 /** Why a source gave no results. The text for each is chosen where it is shown. */
 enum class SearchProblem { BUSY, OFFLINE, BLOCKED, FAILED, HUMAN_CHECK }
 
-class SearchException(val problem: SearchProblem, cause: Throwable? = null) : Exception(problem.name, cause)
+class SearchException(
+    val problem: SearchProblem,
+    cause: Throwable? = null,
+    /** The page with the check, for [SearchProblem.HUMAN_CHECK]. */
+    val page: String? = null
+) : Exception(problem.name, cause)
 
 sealed interface SourceState {
     data object Loading : SourceState
     data class Done(val count: Int) : SourceState
-    data class Problem(val problem: SearchProblem) : SourceState
+    /** [page] is the one with the check, for [SearchProblem.HUMAN_CHECK]. */
+    data class Problem(val problem: SearchProblem, val page: String? = null) : SourceState
 }
