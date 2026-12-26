@@ -6,6 +6,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ### Added
 - A Search tab that finds apps, books, scientific papers, videos, music, pictures and torrents in one search and downloads them. It searches F-Droid, GitHub, Open Library, arXiv, the Internet Archive, YouTube, SoundCloud, Wikimedia Commons, Openverse and FOSS Torrents, or the web in Getter's browser. Searches go straight to these sites, and only when you search.
+- Your own torrent sites in Search: paste the link to a site's file (the kind Jackett and Prowlarr use) or a link from your own Jackett or Prowlarr. Getter tries it first, and a short guide in the app shows how it works.
 
 ### Changed
 - SoundCloud links now open about three times faster.

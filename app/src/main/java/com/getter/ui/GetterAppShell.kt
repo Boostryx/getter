@@ -68,6 +68,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.getter.BuildConfig
 import com.getter.browser.BrowserTab
 import com.getter.core.AppUpdateManager
@@ -92,6 +93,7 @@ import com.getter.core.setTaskSpeedLimit
 import com.getter.core.streamMediaDownload
 import com.getter.core.tr
 import com.getter.core.trDynamic
+import com.getter.search.added.SourceChecker
 import com.getter.torrent.TorrentEngineManager
 import com.getter.torrent.TorrentFileHelper
 import com.getter.torrent.TorrentParseState
@@ -133,6 +135,9 @@ import com.getter.ui.screens.BrowserNavigationRequest
 import com.getter.ui.screens.BrowserScreen
 import com.getter.ui.screens.DownloadsScreen
 import com.getter.ui.screens.TorrentsScreen
+import com.getter.ui.search.SourcesModel
+import com.getter.ui.search.SourcesPage
+import com.getter.ui.search.SourcesSheet
 import com.getter.ui.theme.AppFontFamily
 import com.getter.ui.theme.AppThemeStyle
 import kotlinx.coroutines.Dispatchers
@@ -375,11 +380,16 @@ fun GetterAppShell(
         }
     }
 
+    val sourcesModel: SourcesModel = viewModel()
     LaunchedEffect(incomingSharedRequest) {
         if (incomingSharedRequest != null) {
             val sharedUrl = incomingSharedRequest.url
+            val isForSearch = SourceChecker.isSiteFileLink(sharedUrl)
             // A shared YouTube/Reddit/Vimeo page isn't a file: open the quality picker for it.
-            if (sharedUrl.startsWith("http", ignoreCase = true) &&
+            if (isForSearch) {
+                sourcesModel.open(SourcesPage.ADD)
+                sourcesModel.checkLink(sharedUrl)
+            } else if (sharedUrl.startsWith("http", ignoreCase = true) &&
                 com.getter.media.MediaSniffer.isVideoPageUrl(sharedUrl)
             ) {
                 mediaFinderUrl = sharedUrl
@@ -387,7 +397,7 @@ fun GetterAppShell(
                 pendingPreFlight = incomingSharedRequest
             }
             onConsumeSharedRequest()
-            currentDestination = AppDestination.DOWNLOADS
+            currentDestination = if (isForSearch) AppDestination.SEARCH else AppDestination.DOWNLOADS
         }
     }
 
@@ -475,7 +485,7 @@ fun GetterAppShell(
                     val alreadyInTorrents = clipMagnetHash != null &&
                         latestTorrentsForClipboard.any { it.infoHash.equals(clipMagnetHash, ignoreCase = true) }
                     val previouslyIgnored = UserPreferencesManager.getLastIgnoredClipboardUrl() == clipUrl
-                    if (!alreadyInDownloads && !alreadyInTorrents && !previouslyIgnored) {
+                    if (!alreadyInDownloads && !alreadyInTorrents && !previouslyIgnored && !SourceChecker.isSiteFileLink(clipUrl)) {
                         detectedClipboardUrl = clipUrl
                     }
                 }
@@ -1150,6 +1160,8 @@ fun GetterAppShell(
             }
         )
     }
+
+    SourcesSheet(sourcesModel, onOpenPage = { openUrlInBrowser(it, inNewTab = true) })
 
     if (showSpeedLimitDialog) {
         SpeedLimitSettingDialog(onDismiss = { showSpeedLimitDialog = false })

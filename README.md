@@ -183,6 +183,7 @@ _No names yet. You could be the first!_
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [youtubedl-android](https://github.com/yausername/youtubedl-android) | Video extraction | Unlicense / GPL-3.0 |
 | [FFmpeg](https://ffmpeg.org/) | Merging audio and video, MP3 conversion | LGPL-2.1+ / GPL |
 | [libtorrent4j](https://github.com/aldenml/libtorrent4j) | Torrent engine | MIT |
+| [jsoup](https://github.com/jhy/jsoup) and [SnakeYAML Engine](https://bitbucket.org/snakeyaml/snakeyaml-engine) | Reading the pages and site files of added search sources | MIT / Apache-2.0 |
 | Jetpack Compose, Room, WebKit and Kotlin Coroutines | UI, storage, browser and concurrency | Apache-2.0 |
 | [Mister Download Manager](https://github.com/anefzaoui/misterdownloadmanager) | Browser link capture script and file-type list (adapted) | GPL-3.0-or-later |
 | Barlow, Chakra Petch, JetBrains Mono, Montserrat, Orbitron, Poppins and Space Grotesk | App fonts | [OFL-1.1](licenses/fonts) |

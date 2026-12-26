@@ -69,7 +69,9 @@ internal fun SearchDetails(
     val current = choices.getOrNull(chosen) ?: choices.firstOrNull()
     // A phone on its side has no room for a large picture, or for both buttons below the list.
     val isShort = LocalConfiguration.current.screenHeightDp.dp < SHORT_SCREEN
-    val openPage = @Composable { place: Modifier -> TextButton(onClick = onOpenPage, modifier = place) { Text(tr("Open page in browser")) } }
+    val openPage = @Composable { place: Modifier ->
+        if (result.pageUrl.isNotBlank()) TextButton(onClick = onOpenPage, modifier = place) { Text(tr("Open page in browser")) }
+    }
     Column(modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             About(result, isShort)
@@ -121,8 +123,8 @@ private fun About(result: SearchResult, isShort: Boolean) {
         if (picture != null) ResultImage(result, picture.clip(RoundedCornerShape(14.dp)))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
             Text(result.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 4, overflow = TextOverflow.Ellipsis)
-            Quiet(makerAndYear(result), maxLines = 4)
-            Quiet(listOfNotNull(result.source.displayName, result.freeMark?.label()).joinToString(" · "), maxLines = 2)
+            Quiet(if (result.category == SearchCategory.TORRENTS) torrentFacts(result) else makerAndYear(result), maxLines = 4)
+            Quiet(listOfNotNull(result.site.ifEmpty { null }, result.source.displayName, result.freeMark?.label()).joinToString(" · "), maxLines = 2)
         }
     }
     Quiet(result.summary, maxLines = 6)

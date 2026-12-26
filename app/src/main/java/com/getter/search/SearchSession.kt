@@ -1,6 +1,8 @@
 package com.getter.search
 
 import android.content.Context
+import com.getter.search.added.AddedSource
+import com.getter.search.added.AddedSources
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +18,7 @@ data class SearchState(
     /** What was searched for; empty before the first search. */
     val query: String = "",
     val results: List<SearchResult> = emptyList(),
-    val sources: Map<SearchSourceId, SourceState> = emptyMap()
+    val sources: Map<SearchSource, SourceState> = emptyMap()
 ) {
     val answered: Int get() = sources.values.count { it != SourceState.Loading }
     val isSearching: Boolean get() = answered < sources.size
@@ -31,7 +33,7 @@ object SearchSession {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Any()
     private var job: Job? = null
-    private var answers = HashMap<SearchSourceId, List<SearchResult>>()
+    private var answers = HashMap<SearchSource, List<SearchResult>>()
 
     private val _state = MutableStateFlow(SearchState())
     val state: StateFlow<SearchState> = _state.asStateFlow()
@@ -41,7 +43,9 @@ object SearchSession {
         if (query.isEmpty()) return
         val app = context.applicationContext
         RecentSearches.add(app, query)
-        start(app, query, SearchSourceId.entries.filterNot { it.isBackup }, keep = false)
+        AddedSources.load(app)
+        start(app, query, SearchSourceId.entries.filterNot { it.isBackup } + AddedSources.items.value.filter { it.isOn }, keep = false)
+        scope.launch { AddedSources.updateOld(app) }
     }
 
     /** Asks only the sources that gave no answer. */
@@ -49,6 +53,12 @@ object SearchSession {
         val current = _state.value
         val failed = current.sources.filterValues { it is SourceState.Problem }.keys.toList()
         if (failed.isNotEmpty() && !current.isSearching) start(context.applicationContext, current.query, failed, keep = true)
+    }
+
+    /** Asks one more source for what is being shown, such as one that was just added. */
+    fun searchAlso(context: Context, source: SearchSource) {
+        val current = _state.value
+        if (current.query.isNotEmpty() && !current.isSearching) start(context.applicationContext, current.query, listOf(source), keep = true)
     }
 
     fun clear() {
@@ -60,7 +70,7 @@ object SearchSession {
         }
     }
 
-    private fun start(app: Context, query: String, sources: List<SearchSourceId>, keep: Boolean) = synchronized(lock) {
+    private fun start(app: Context, query: String, sources: List<SearchSource>, keep: Boolean) = synchronized(lock) {
         job?.cancel()
         // A new map each time: an answer that arrives late for an older search then lands in the old one.
         val collected = if (keep) HashMap(answers) else HashMap()
@@ -92,7 +102,8 @@ object SearchSession {
         }
     }
 
-    private suspend fun ask(app: Context, source: SearchSourceId, query: String): List<SearchResult> = when (source) {
+    private suspend fun ask(app: Context, source: SearchSource, query: String): List<SearchResult> = when (source) {
+        is AddedSource -> AddedSources.search(app, source, query)
         SearchSourceId.F_DROID -> FDroidSource.search(query)
         SearchSourceId.GITHUB -> GitHubSource.search(query)
         SearchSourceId.OPEN_LIBRARY -> OpenLibrarySource.search(query)
@@ -107,6 +118,7 @@ object SearchSession {
         SearchSourceId.OPENVERSE -> OpenverseSource.search(query)
         SearchSourceId.ARCHIVE_TORRENTS -> ArchiveTorrentsSource.search(query)
         SearchSourceId.FOSS_TORRENTS -> FossTorrentsSource.search(app, query)
+        else -> emptyList()
     }
 
     private suspend fun picturesOf(query: String): List<SearchResult> = try {
@@ -120,11 +132,12 @@ object SearchSession {
     }
 
     /** The files of a result, best first. Pages for the video tools have none here: they go to the quality picker. */
-    suspend fun filesOf(result: SearchResult): List<SearchFile> = if (result.files.isNotEmpty()) result.files else when (result.source) {
+    suspend fun filesOf(context: Context, result: SearchResult): List<SearchFile> = if (result.files.isNotEmpty()) result.files else when (result.source) {
         SearchSourceId.F_DROID -> FDroidSource.files(result)
         SearchSourceId.GITHUB -> GitHubSource.files(result)
         SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS, SearchSourceId.ARCHIVE_VIDEOS,
         SearchSourceId.ARCHIVE_MUSIC -> ArchiveOrg.files(result)
+        is AddedSource -> AddedSources.filesOf(context.applicationContext, result)
         else -> emptyList()
     }
 }

@@ -23,7 +23,7 @@ internal fun SearchTab(
     val context = LocalContext.current
 
     fun startDownload(file: SearchFile): Boolean {
-        if (TorrentFileHelper.isTorrentUrl(file.url)) {
+        if (file.isTorrent || TorrentFileHelper.isTorrentUrl(file.url)) {
             // Its own window shows what is in it, and starts it.
             onOpenTorrent(file.url)
             return false

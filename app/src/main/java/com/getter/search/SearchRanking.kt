@@ -1,23 +1,26 @@
 package com.getter.search
 
+import com.getter.search.added.AddedSource
 import java.text.Normalizer
 import java.util.Locale
 
 /**
  * Puts the answers of several sources into one list: titles that match best first, then what is marked as free
  * to share, and the sources taking turns so that none pushes the others down. Copies of one archive.org item
- * that two sources found are shown once.
+ * that two sources found are shown once, and so are copies of one torrent.
  */
-internal fun mergeResults(query: String, bySource: Map<SearchSourceId, List<SearchResult>>): List<SearchResult> {
+internal fun mergeResults(query: String, bySource: Map<SearchSource, List<SearchResult>>): List<SearchResult> {
     val words = searchWords(query)
     val seenItems = HashSet<String>()
     val seenArchiveIds = HashSet<String>()
-    return SearchSourceId.entries.flatMap { source ->
+    val seenTorrents = HashSet<String>()
+    val added = bySource.keys.filterIsInstance<AddedSource>().sortedBy { it.displayName }
+    return (SearchSourceId.entries + added).flatMap { source ->
         bySource[source].orEmpty()
             .map { Ranked(it, titleMatch(it, words)) }
             .filter { it.match < NO_MATCH || source in TRUSTED_MATCHES }
             // Stable, so equally good results keep the order their source gave them.
-            .sortedWith(compareBy({ it.match }, { !it.result.isFree }))
+            .sortedWith(compareBy({ it.match }, { !it.result.isFree }, { -(it.result.seeders ?: 0) }))
             .mapIndexed { place, ranked -> ranked.copy(turn = if (source == SearchSourceId.ARXIV) place * PAPER_TURNS + 2 else place) }
     }
         .sortedWith(compareBy({ it.match }, { !it.countsAsFree }, { it.turn }))
@@ -25,13 +28,14 @@ internal fun mergeResults(query: String, bySource: Map<SearchSourceId, List<Sear
         .filter { result ->
             val isNew = seenItems.add(result.id) && result.archiveIds.none { it in seenArchiveIds }
             if (isNew) seenArchiveIds.addAll(result.archiveIds)
-            isNew
+            // An added source's results are known by the hash of the torrent, when there is one.
+            isNew && (result.source !is AddedSource || seenTorrents.add(result.sourceKey))
         }
 }
 
 private data class Ranked(val result: SearchResult, val match: Int, val turn: Int = 0) {
     // These rarely say what is free to share, so their results aren't held back for it.
-    val countsAsFree: Boolean get() = result.isFree || result.source.needsVideoTools
+    val countsAsFree: Boolean get() = result.isFree || result.source.needsVideoTools || result.source is AddedSource
 }
 
 private const val NO_MATCH = 3
@@ -40,13 +44,13 @@ private const val NO_MATCH = 3
 private const val PAPER_TURNS = 3
 
 /** Sources that look further than the title, so a result without the words can still be the right one. */
-private val TRUSTED_MATCHES = setOf(
+private val TRUSTED_MATCHES = setOf<SearchSource>(
     SearchSourceId.F_DROID, SearchSourceId.GITHUB, SearchSourceId.YOUTUBE, SearchSourceId.OPEN_LIBRARY,
     SearchSourceId.SOUNDCLOUD, SearchSourceId.COMMONS_SOUNDS, SearchSourceId.COMMONS_PICTURES
 )
 
 /** Where a title that is exactly the search tells the right result: apps and books have one name, videos don't. */
-private val EXACT_NAMES = setOf(SearchSourceId.F_DROID, SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS, SearchSourceId.ARXIV)
+private val EXACT_NAMES = setOf<SearchSource>(SearchSourceId.F_DROID, SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS, SearchSourceId.ARXIV)
 
 /** 0: the title is what was searched for. 1: it has every word. 2: title and maker have them together. 3: neither. */
 private fun titleMatch(result: SearchResult, words: List<String>): Int {

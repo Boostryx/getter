@@ -3,7 +3,7 @@ package com.getter.search
 import com.getter.core.NetworkConnectionFactory
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
+import java.io.InputStream
 import java.net.URLEncoder
 import java.net.SocketException
 import java.net.UnknownHostException
@@ -16,8 +16,11 @@ internal object SearchHttp {
     private const val MAX_BYTES = 4 * 1024 * 1024
     private const val READ_TIMEOUT_MS = 20_000
 
-    suspend fun get(url: String, accept: String = "application/json"): String = try {
-        runInterruptible(Dispatchers.IO) { read(url, accept) }
+    suspend fun get(url: String, accept: String = "application/json"): String = request { read(url, accept) }
+
+    /** Runs a request away from the main thread, and turns what can go wrong with it into a [SearchProblem]. */
+    suspend fun <T> request(block: () -> T): T = try {
+        runInterruptible(Dispatchers.IO, block)
     } catch (e: CancellationException) {
         throw e
     } catch (e: SearchException) {
@@ -27,6 +30,9 @@ internal object SearchHttp {
     } catch (e: SocketException) {
         throw SearchException(SearchProblem.OFFLINE, e)
     } catch (e: IOException) {
+        throw SearchException(SearchProblem.FAILED, e)
+    } catch (e: RuntimeException) {
+        // How the connection reports an address it can't make sense of.
         throw SearchException(SearchProblem.FAILED, e)
     }
 
@@ -44,7 +50,7 @@ internal object SearchHttp {
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw SearchException(problemFor(code, conn.getHeaderField("X-RateLimit-Remaining")))
-            return conn.readText()
+            return conn.inputStream.readAll(MAX_BYTES).toString(Charsets.UTF_8)
         } finally {
             runCatching { conn.disconnect() }
         }
@@ -57,20 +63,19 @@ internal object SearchHttp {
         code == 403 || code == 451 -> SearchProblem.BLOCKED
         else -> SearchProblem.FAILED
     }
+}
 
-    private fun HttpURLConnection.readText(): String {
-        val out = ByteArrayOutputStream()
-        inputStream.use { input ->
-            val buffer = ByteArray(16 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                if (out.size() + read > MAX_BYTES) throw IOException("Answer too large")
-                out.write(buffer, 0, read)
-            }
-        }
-        return out.toString(Charsets.UTF_8.name())
+/** Stops at [limit], so that a wrong address can't fill the memory. */
+internal fun InputStream.readAll(limit: Int): ByteArray = use { input ->
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        if (out.size() + read > limit) throw IOException("Answer too large")
+        out.write(buffer, 0, read)
     }
+    out.toByteArray()
 }
 
 internal fun encodeQuery(text: String): String = URLEncoder.encode(text, "UTF-8")
