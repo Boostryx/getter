@@ -10,6 +10,10 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - When a torrent site wants to see that you're human, you can do its check in a small window, and Getter then searches the site.
 
 ### Changed
+- New installs look up site addresses through Cloudflare's encrypted DNS. The setup window says so and has a switch to turn it off. If you update, your DNS setting stays as it is.
+- When a network blocks the encrypted DNS you chose, sites no longer wait several seconds for it each time.
+- The app's standard font is now Chakra Tech. A font you picked yourself stays, and you can change it in Settings.
+- Torrents with videos or music no longer switch on Sequential Download by themselves. Playing one while it downloads still does.
 - SoundCloud links now open about three times faster.
 - YouTube qualities now appear several times faster, and most other video sites take less time too.
 - Some sites that turn downloaders away, such as Bandcamp, now work: Getter reads the page with the phone's browser engine when a site refuses the normal connection.

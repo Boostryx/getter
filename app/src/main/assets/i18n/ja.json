@@ -1569,5 +1569,7 @@
  "The list comes from Jackett, a free project on GitHub.": "この一覧は GitHub の無料プロジェクト Jackett のものです。",
  "The site wants to see that you're human. Wait a moment, and do what it asks if it needs a tap. This window then closes by itself.": "サイトが人間かどうかを確認しています。少し待ち、タップを求められたら従ってください。終わるとこのウィンドウは自動で閉じます。",
  "Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while.": "その場合は「確認を行う」をタップします。多くは自動で終わり、サイトはしばらく覚えています。",
- "{0} wants to see that you're human first.": "{0} は先に人間かどうかの確認を求めています。"
+ "{0} wants to see that you're human first.": "{0} は先に人間かどうかの確認を求めています。",
+ "Cloudflare DNS": "Cloudflare DNS",
+ "Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings.": "Getter はサイトのアドレスを、お使いのネットワークではなく Cloudflare に暗号化して問い合わせます。設定で変更できます。"
 }

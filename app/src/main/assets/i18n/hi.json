@@ -1569,5 +1569,7 @@
  "The list comes from Jackett, a free project on GitHub.": "यह सूची GitHub के मुफ़्त प्रोजेक्ट Jackett से आती है।",
  "The site wants to see that you're human. Wait a moment, and do what it asks if it needs a tap. This window then closes by itself.": "साइट देखना चाहती है कि आप इंसान हैं। थोड़ा रुकें, और अगर वह टैप माँगे तो जो कहे वह करें। फिर यह विंडो अपने आप बंद हो जाती है।",
  "Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while.": "तब \"जाँच करें\" पर टैप करें। यह अक्सर अपने आप पूरी हो जाती है, और साइट इसे कुछ समय तक याद रखती है।",
- "{0} wants to see that you're human first.": "{0} पहले देखना चाहता है कि आप इंसान हैं।"
+ "{0} wants to see that you're human first.": "{0} पहले देखना चाहता है कि आप इंसान हैं।",
+ "Cloudflare DNS": "Cloudflare DNS",
+ "Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings.": "Getter साइटों के पते आपके नेटवर्क के बजाय Cloudflare से, एन्क्रिप्टेड तरीके से पूछता है। आप इसे सेटिंग में बदल सकते हैं।"
 }

@@ -315,7 +315,7 @@ fun AddTorrentPreFlightDialog(
                 mutableStateOf(preview.files.map { it.index }.toSet())
             }
             var sequential by remember(preview.infoHash, preview.files.size) {
-                mutableStateOf(defaultSequential || preview.files.any { it.isMediaFile })
+                mutableStateOf(defaultSequential)
             }
 
             val selectedSizeBytes = remember(preview.files, selectedIndices) {

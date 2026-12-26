@@ -54,8 +54,10 @@ enum class AppFontFamily(
     val displayName: String get() = tr(displayNameSource)
 
     companion object {
+        val DEFAULT = CHAKRA_PETCH
+
         fun fromName(raw: String?): AppFontFamily {
-            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MODERN_SANS
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DEFAULT
         }
     }
 }

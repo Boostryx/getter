@@ -1534,5 +1534,7 @@
  "The list comes from Jackett, a free project on GitHub.": "Daftar ini berasal dari Jackett, proyek gratis di GitHub.",
  "The site wants to see that you're human. Wait a moment, and do what it asks if it needs a tap. This window then closes by itself.": "Situs ini ingin memastikan Anda manusia. Tunggu sebentar, dan lakukan yang diminta jika perlu ketukan. Setelah itu jendela ini tertutup sendiri.",
  "Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while.": "Lalu ketuk \"Lakukan pemeriksaan\". Sering kali selesai sendiri, dan situs mengingatnya untuk sementara.",
- "{0} wants to see that you're human first.": "{0} ingin memastikan dulu bahwa Anda manusia."
+ "{0} wants to see that you're human first.": "{0} ingin memastikan dulu bahwa Anda manusia.",
+ "Cloudflare DNS": "DNS Cloudflare",
+ "Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings.": "Getter menanyakan alamat situs ke Cloudflare secara terenkripsi, bukan ke jaringan Anda. Anda bisa mengubahnya di Setelan."
 }

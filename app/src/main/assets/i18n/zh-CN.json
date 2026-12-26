@@ -1570,5 +1570,7 @@
  "The list comes from Jackett, a free project on GitHub.": "该列表来自 GitHub 上的免费项目 Jackett。",
  "The site wants to see that you're human. Wait a moment, and do what it asks if it needs a tap. This window then closes by itself.": "该网站想确认您是真人。请稍等片刻，如果需要点按，请按提示操作。之后此窗口会自动关闭。",
  "Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while.": "这时请点按“进行验证”。它通常会自动完成，网站也会记住一段时间。",
- "{0} wants to see that you're human first.": "{0} 需要先确认您是真人。"
+ "{0} wants to see that you're human first.": "{0} 需要先确认您是真人。",
+ "Cloudflare DNS": "Cloudflare DNS",
+ "Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings.": "Getter 会以加密方式向 Cloudflare 查询网站地址，而不是向您的网络查询。您可以在设置中更改。"
 }

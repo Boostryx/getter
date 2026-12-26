@@ -1567,5 +1567,7 @@
  "The list comes from Jackett, a free project on GitHub.": "Список взят у Jackett, свободного проекта на GitHub.",
  "The site wants to see that you're human. Wait a moment, and do what it asks if it needs a tap. This window then closes by itself.": "Сайт хочет убедиться, что вы человек. Немного подождите и сделайте то, что он попросит, если нужно нажатие. После этого окно закроется само.",
  "Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while.": "Тогда нажмите «Пройти проверку». Часто она завершается сама, и сайт помнит о ней некоторое время.",
- "{0} wants to see that you're human first.": "{0} сначала хочет убедиться, что вы человек."
+ "{0} wants to see that you're human first.": "{0} сначала хочет убедиться, что вы человек.",
+ "Cloudflare DNS": "DNS от Cloudflare",
+ "Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings.": "Getter узнаёт адреса сайтов у Cloudflare по зашифрованному соединению, а не у вашей сети. Это можно изменить в настройках."
 }

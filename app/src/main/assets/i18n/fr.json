@@ -1544,5 +1544,7 @@
  "The list comes from Jackett, a free project on GitHub.": "La liste vient de Jackett, un projet libre sur GitHub.",
  "The site wants to see that you're human. Wait a moment, and do what it asks if it needs a tap. This window then closes by itself.": "Le site veut voir que vous êtes humain. Patientez un instant et faites ce qu'il demande s'il faut toucher quelque chose. Cette fenêtre se ferme ensuite toute seule.",
  "Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while.": "Touchez alors « Faire la vérification ». Elle se termine souvent toute seule, et le site s'en souvient un moment.",
- "{0} wants to see that you're human first.": "{0} veut d'abord voir que vous êtes humain."
+ "{0} wants to see that you're human first.": "{0} veut d'abord voir que vous êtes humain.",
+ "Cloudflare DNS": "DNS de Cloudflare",
+ "Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings.": "Getter demande les adresses des sites à Cloudflare, de façon chiffrée, plutôt qu'à votre réseau. Vous pouvez changer cela dans les paramètres."
 }

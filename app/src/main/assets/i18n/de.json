@@ -1533,5 +1533,7 @@
  "The list comes from Jackett, a free project on GitHub.": "Die Liste kommt von Jackett, einem freien Projekt auf GitHub.",
  "The site wants to see that you're human. Wait a moment, and do what it asks if it needs a tap. This window then closes by itself.": "Die Seite will sehen, dass du ein Mensch bist. Warte kurz und tu, was sie verlangt, falls sie einen Tipp braucht. Dieses Fenster schließt sich dann von selbst.",
  "Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while.": "Tippe dann auf „Prüfung machen“. Oft läuft sie von selbst durch, und die Seite merkt es sich eine Weile.",
- "{0} wants to see that you're human first.": "{0} will zuerst sehen, dass du ein Mensch bist."
+ "{0} wants to see that you're human first.": "{0} will zuerst sehen, dass du ein Mensch bist.",
+ "Cloudflare DNS": "Cloudflare-DNS",
+ "Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings.": "Getter fragt Cloudflare verschlüsselt nach den Adressen von Webseiten, statt dein Netzwerk zu fragen. Du kannst das in den Einstellungen ändern."
 }
