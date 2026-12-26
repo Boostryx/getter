@@ -1160,7 +1160,7 @@ internal fun DownloadsScreen(
                 columns = StaggeredGridCells.Fixed(cardColumns),
                 verticalItemSpacing = cardSize.listSpacing,
                 horizontalArrangement = Arrangement.spacedBy(cardSize.listSpacing),
-                contentPadding = PaddingValues(bottom = 28.dp),
+                contentPadding = PaddingValues(bottom = if (configuration.screenHeightDp >= 480) 28.dp else 96.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 staggeredItems(filteredDownloads, key = { it.id }) { item ->

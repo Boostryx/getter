@@ -6,10 +6,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -30,6 +32,7 @@ enum class AppDestination(
 ) {
     DOWNLOADS("Downloads", Icons.Filled.Download, Icons.Outlined.Download, 24.dp),
     TORRENTS("Torrents", Icons.Filled.Hub, Icons.Outlined.Hub, 20.dp),
+    SEARCH("Search", Icons.Filled.Search, Icons.Outlined.Search, 26.dp),
     BROWSER("Browser", Icons.Filled.Language, Icons.Outlined.Language, 24.dp),
     SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings, 24.dp);
 

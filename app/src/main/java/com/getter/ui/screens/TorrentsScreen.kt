@@ -934,7 +934,7 @@ fun TorrentsScreen(
                 columns = StaggeredGridCells.Fixed(cardColumns),
                 verticalItemSpacing = cardSize.listSpacing,
                 horizontalArrangement = Arrangement.spacedBy(cardSize.listSpacing),
-                contentPadding = PaddingValues(bottom = if (isLandscape) 20.dp else 96.dp),
+                contentPadding = PaddingValues(bottom = if (isLandscape && configuration.screenHeightDp >= 480) 20.dp else 96.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 staggeredItems(filteredTorrents, key = { it.infoHash }) { item ->
@@ -967,7 +967,7 @@ fun TorrentsScreen(
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(cardSize.listSpacing),
-                contentPadding = PaddingValues(bottom = if (isLandscape) 20.dp else 96.dp),
+                contentPadding = PaddingValues(bottom = if (isLandscape && configuration.screenHeightDp >= 480) 20.dp else 96.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(filteredTorrents, key = { it.infoHash }) { item ->
