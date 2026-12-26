@@ -27,6 +27,7 @@ Getter is a single Kotlin app module with a Jetpack Compose UI. The code is in `
 | `browser` | Ad blocking, tabs and saving files from web pages | `AdBlockEngine.kt`, `TabManager.kt` |
 | `data` | Room database for downloads and torrents | `DownloadDatabase.kt` |
 | `service` | Background service, notifications and alarms | `DownloadForegroundService.kt` |
+| `search` | The Search tab's sources and how their results are ordered | `SearchSession.kt`, `SearchRanking.kt` |
 | `ui` | App frame, screens, dialogs and themes. The browser's windows are in `browser/` | `GetterAppShell.kt`, `screens/` |
 
 The scripts the browser adds to web pages are in `app/src/main/assets/scripts`, unit tests are in `app/src/test`, download and torrent tests that need a device are in `app/src/androidTest`, and library versions are in `gradle/libs.versions.toml`.

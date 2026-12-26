@@ -4,6 +4,12 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- A Search tab that finds apps, books and videos in one search and downloads them. It searches F-Droid, GitHub, Open Library, the Internet Archive and YouTube, or the web in Getter's browser. Searches go straight to these sites, and only when you search.
+
+### Changed
+- With the phone on its side, the "New download" button now floats at the bottom right, so the tabs have more room.
+
 ### Removed
 - A Wi-Fi permission that Getter never used.
 

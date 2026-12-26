@@ -1,0 +1,111 @@
+package com.getter.search
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class SearchState(
+    /** What was searched for; empty before the first search. */
+    val query: String = "",
+    val results: List<SearchResult> = emptyList(),
+    val sources: Map<SearchSourceId, SourceState> = emptyMap()
+) {
+    val answered: Int get() = sources.values.count { it != SourceState.Loading }
+    val isSearching: Boolean get() = answered < sources.size
+
+    fun of(category: SearchCategory): List<SearchResult> = results.filter { it.category == category }
+    fun isSearching(category: SearchCategory): Boolean =
+        sources.any { it.key.category == category && it.value == SourceState.Loading }
+}
+
+/** The current search. Kept outside the screen, so it carries on and stays while another tab is open. */
+object SearchSession {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val lock = Any()
+    private var job: Job? = null
+    private var answers = HashMap<SearchSourceId, List<SearchResult>>()
+
+    private val _state = MutableStateFlow(SearchState())
+    val state: StateFlow<SearchState> = _state.asStateFlow()
+
+    fun search(context: Context, rawQuery: String) {
+        val query = rawQuery.trim().replace(Regex("""\s+"""), " ")
+        if (query.isEmpty()) return
+        val app = context.applicationContext
+        RecentSearches.add(app, query)
+        start(app, query, SearchSourceId.entries, keep = false)
+    }
+
+    /** Asks only the sources that gave no answer. */
+    fun retryProblems(context: Context) {
+        val current = _state.value
+        val failed = current.sources.filterValues { it is SourceState.Problem }.keys.toList()
+        if (failed.isNotEmpty() && !current.isSearching) start(context.applicationContext, current.query, failed, keep = true)
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            job?.cancel()
+            job = null
+            answers = HashMap()
+            _state.value = SearchState()
+        }
+    }
+
+    private fun start(app: Context, query: String, sources: List<SearchSourceId>, keep: Boolean) = synchronized(lock) {
+        job?.cancel()
+        // A new map each time: an answer that arrives late for an older search then lands in the old one.
+        val collected = if (keep) HashMap(answers) else HashMap()
+        answers = collected
+        _state.update { old ->
+            val loading = sources.associateWith { SourceState.Loading }
+            if (keep) old.copy(sources = old.sources + loading) else SearchState(query = query, sources = loading)
+        }
+        job = scope.launch {
+            for (source in sources) launch {
+                val answer = try {
+                    Result.success(ask(app, source, query))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+                synchronized(lock) {
+                    if (answers !== collected) return@launch
+                    answer.onSuccess { collected[source] = it }
+                    val outcome = answer.fold(
+                        onSuccess = { SourceState.Done(it.size) },
+                        onFailure = { SourceState.Problem((it as? SearchException)?.problem ?: SearchProblem.FAILED) }
+                    )
+                    val merged = mergeResults(query, collected)
+                    _state.update { it.copy(results = merged, sources = it.sources + (source to outcome)) }
+                }
+            }
+        }
+    }
+
+    private suspend fun ask(app: Context, source: SearchSourceId, query: String): List<SearchResult> = when (source) {
+        SearchSourceId.F_DROID -> FDroidSource.search(query)
+        SearchSourceId.GITHUB -> GitHubSource.search(query)
+        SearchSourceId.OPEN_LIBRARY -> OpenLibrarySource.search(query)
+        SearchSourceId.ARCHIVE_BOOKS -> ArchiveBooksSource.search(query)
+        SearchSourceId.YOUTUBE -> YouTubeSource.search(app, query)
+        SearchSourceId.ARCHIVE_VIDEOS -> ArchiveVideosSource.search(query)
+    }
+
+    /** The files of a result, best first. YouTube videos have none here: they go to the quality picker. */
+    suspend fun filesOf(result: SearchResult): List<SearchFile> = when (result.source) {
+        SearchSourceId.F_DROID -> FDroidSource.files(result)
+        SearchSourceId.GITHUB -> GitHubSource.files(result)
+        SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS, SearchSourceId.ARCHIVE_VIDEOS -> ArchiveOrg.files(result)
+        SearchSourceId.YOUTUBE -> emptyList()
+    }
+}

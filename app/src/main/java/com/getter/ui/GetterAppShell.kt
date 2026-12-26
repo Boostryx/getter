@@ -40,9 +40,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -111,6 +108,7 @@ import com.getter.torrent.streamOrOpenTorrentFile
 import com.getter.ui.components.AddDownloadUrlDialog
 import com.getter.ui.components.AddTorrentPreFlightDialog
 import com.getter.ui.components.AddTorrentSourceDialog
+import com.getter.ui.components.AppBottomBar
 import com.getter.ui.components.AppNavigationRail
 import com.getter.ui.components.AppUpdateDialog
 import com.getter.ui.components.BandwidthPriorityPermissionDialog
@@ -131,7 +129,6 @@ import com.getter.ui.components.TorrentVlcStreamingTipDialog
 import com.getter.ui.components.VLC_PACKAGE_NAME
 import com.getter.ui.components.buildFirstRunSetupSteps
 import com.getter.ui.navigation.AppDestination
-import com.getter.ui.navigation.NavDestinationIcon
 import com.getter.ui.screens.BrowserNavigationRequest
 import com.getter.ui.screens.BrowserScreen
 import com.getter.ui.screens.DownloadsScreen
@@ -539,8 +536,8 @@ fun GetterAppShell(
         }
     }
 
-    fun openUrlInBrowser(url: String) {
-        pendingBrowserNavigation = BrowserNavigationRequest(url = url)
+    fun openUrlInBrowser(url: String, inNewTab: Boolean = false) {
+        pendingBrowserNavigation = BrowserNavigationRequest(url = url, inNewTab = inNewTab)
         browserInitialized = true
         currentDestination = AppDestination.BROWSER
     }
@@ -552,6 +549,8 @@ fun GetterAppShell(
     }
 
     val useNavigationRail = configuration.screenWidthDp >= 600
+    // The side bar has no room for the add button on a phone held sideways, so there it floats over the list.
+    val floatingAddButton = !useNavigationRail || configuration.screenHeightDp < 480
     val railCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start)
     // A fullscreen page video in the browser takes the whole screen: no rail or bottom bar.
     var browserVideoFullscreen by remember { mutableStateOf(false) }
@@ -573,7 +572,8 @@ fun GetterAppShell(
                 // In landscape the camera cutout can sit on the rail's side: the rail covers it, so the
                 // screens beside it don't need an empty strip of their own.
                 windowInsets = NavigationRailDefaults.windowInsets.union(railCutoutInsets),
-                showAction = currentDestination == AppDestination.DOWNLOADS || currentDestination == AppDestination.TORRENTS
+                hasHeader = !floatingAddButton,
+                showAction = !floatingAddButton && (currentDestination == AppDestination.DOWNLOADS || currentDestination == AppDestination.TORRENTS)
             ) {
                 val isTorrentsTab = currentDestination == AppDestination.TORRENTS
                 FloatingActionButton(
@@ -621,38 +621,21 @@ fun GetterAppShell(
                         enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
                         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
                     ) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 0.dp
-                    ) {
-                        AppDestination.entries.forEach { destination ->
-                            val selected = currentDestination == destination
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    if (currentDestination != destination) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        currentDestination = destination
-                                    }
-                                },
-                                alwaysShowLabel = false,
-                                label = null,
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ),
-                                icon = {
-                                    NavDestinationIcon(destination = destination, selected = selected)
+                        AppBottomBar(
+                            selected = currentDestination,
+                            onSelect = { destination ->
+                                if (currentDestination != destination) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentDestination = destination
                                 }
-                            )
-                        }
-                    }
+                            }
+                        )
                     }
                 }
             },
             floatingActionButton = {
                 AnimatedVisibility(
-                    visible = !useNavigationRail && (
+                    visible = floatingAddButton && (
                         currentDestination == AppDestination.DOWNLOADS ||
                             currentDestination == AppDestination.TORRENTS
                         ),
@@ -681,12 +664,14 @@ fun GetterAppShell(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download")
                             )
-                            Text(
-                                text = if (isTorrentsTab) tr("Add Torrent") else tr("New URL"),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            if (!useNavigationRail) {
+                                Text(
+                                    text = if (isTorrentsTab) tr("Add Torrent") else tr("New URL"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -882,6 +867,14 @@ fun GetterAppShell(
                         onBatchSetSequential = { hashes, enabled -> TorrentEngineManager.setSequentialForTorrents(hashes, enabled) },
                         scheduleBannerText = scheduleBannerText,
                         onOpenSchedulerDialog = { showSchedulerDialog = true }
+                    )
+                }
+
+                if (currentDestination == AppDestination.SEARCH) {
+                    SearchTab(
+                        onReviewDownload = { pendingPreFlight = it },
+                        onChooseVideoQuality = { mediaFinderUrl = it },
+                        onOpenUrl = { openUrlInBrowser(it, inNewTab = true) }
                     )
                 }
 

@@ -309,6 +309,8 @@ private data class BrowserDuplicateConfirmationState(
 
 data class BrowserNavigationRequest(
     val url: String,
+    /** Keeps the page the user has open; an empty tab is used as it is. */
+    val inNewTab: Boolean = false,
     val nonce: Long = System.nanoTime()
 )
 
@@ -2906,7 +2908,11 @@ fun BrowserScreen(
         val req = navigationRequest ?: return@LaunchedEffect
         val urlToLoad = req.url.trim()
         if (urlToLoad.isNotBlank()) {
-            navigateActiveTab(urlToLoad)
+            if (req.inNewTab && (activeTab.isIncognito || !BrowserTab.isNewTabUrl(activeTab.url))) {
+                tabManager.openTab(url = buildTargetUrl(urlToLoad, searchEngine))
+            } else {
+                navigateActiveTab(urlToLoad)
+            }
         }
         onConsumeNavigationRequest()
     }
