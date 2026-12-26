@@ -4,6 +4,8 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.1.0-beta.1] - 2026-12-26
+
 ### Added
 - A Search tab that finds apps, books, scientific papers, videos, music, pictures and torrents in one search and downloads them. It searches F-Droid, GitHub, Open Library, arXiv, the Internet Archive, YouTube, SoundCloud, Wikimedia Commons, Openverse and FOSS Torrents, or the web in Getter's browser. Searches go straight to these sites, and only when you search.
 - Your own torrent sites in Search: add one with a tap from a list of sites that need no account, open a site's file, or paste a link to one or to your own Jackett or Prowlarr. Getter tries it first, and a short guide in the app shows how it works.
