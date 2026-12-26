@@ -295,4 +295,19 @@ class MediaCoreTest {
         assertEquals("webm", vorbis.ext)
         assertNull(vorbis.mode)
     }
+
+    @Test
+    fun separateSoundWithAnUnknownCodecIsKept() {
+        fun sound(id: String) = """{"format_id":"$id","protocol":"m3u8_native","url":"https://v.example/$id.m3u8","ext":"mp4","vcodec":"none"}"""
+        val json = JSONObject(
+            """{"title":"Clip","extractor_key":"Vimeo","duration":60,"formats":[${sound("low")},${sound("high")},
+            {"format_id":"720","protocol":"m3u8_native","url":"https://v.example/720.m3u8","ext":"mp4","vcodec":"avc1.64001F","acodec":"none","height":720}]}"""
+        )
+        val formats = MediaExtractor.parseYtdlpInfo(json, "https://v.example/w/2").single().formats
+        val video = formats.single { !it.isAudioOnly }
+        assertEquals("yt-720+high", video.id)
+        assertEquals("https://v.example/high.m3u8", video.audioUrl)
+        assertEquals(MediaDownloadMode.HLS, video.mode)
+        assertEquals(listOf("m4a", "m4a"), formats.filter { it.isAudioOnly }.map { it.ext })
+    }
 }

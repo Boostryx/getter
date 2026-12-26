@@ -751,7 +751,8 @@ object MediaDownloader {
         val processId = "dl-" + host.taskId
         try {
             val response = try {
-                MediaRuntime.runYtdlp(ctx, request, processId) onLine@{ line ->
+                val browserCookies = cookieFile != null && job.session.allowBrowserCookies
+                MediaRuntime.runYtdlp(ctx, request, processId, browserCookies) onLine@{ line ->
                     val m = progressRegex.find(line) ?: return@onLine
                     val downloaded = m.groupValues[1].toLongOrNull() ?: return@onLine
                     val total = m.groupValues[2].toLongOrNull() ?: m.groupValues[3].toDoubleOrNull()?.toLong() ?: 0L

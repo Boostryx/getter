@@ -61,7 +61,7 @@ class WebViewScriptsTest {
     @Test
     fun ytdlpIsAnsweredOverTheSocket() = runBlocking {
         var path = ""
-        WebViewScripts.serving(context) { socketPath ->
+        YtdlpHelper.serving(context) { socketPath ->
             path = socketPath!!
             val answers = (1..3).map { n -> async(Dispatchers.IO) { ask(path, "console.log($n * 10)") } }.awaitAll()
             assertEquals(listOf(true to "10", true to "20", true to "30"), answers)
@@ -75,14 +75,14 @@ class WebViewScriptsTest {
     @Test
     fun aRunThatNeverAsksEndsAtOnce() = runBlocking {
         val start = System.nanoTime()
-        repeat(20) { WebViewScripts.serving(context) { } }
+        repeat(20) { YtdlpHelper.serving(context) { } }
         assertTrue((System.nanoTime() - start) / 1_000_000 < 3_000)
     }
 
     private fun ask(path: String, script: String): Pair<Boolean, String> = LocalSocket().use { socket ->
         socket.connect(LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM))
         val bytes = script.toByteArray()
-        DataOutputStream(socket.outputStream).run { writeInt(bytes.size); write(bytes); flush() }
+        DataOutputStream(socket.outputStream).run { writeByte('S'.code); writeInt(bytes.size); write(bytes); flush() }
         val input = DataInputStream(socket.inputStream)
         input.readBoolean() to String(ByteArray(input.readInt()).also { input.readFully(it) })
     }

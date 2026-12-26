@@ -81,6 +81,7 @@ object BrowserDnsProxy {
         return true
     }
 
+    @Volatile
     private var overrideSet = false
 
     fun start() {
@@ -125,6 +126,10 @@ object BrowserDnsProxy {
         }
         overrideSet = true
     }
+
+    /** False while encrypted DNS is chosen but the WebView still asks the network's DNS, or can't do otherwise. */
+    fun webViewUsesChosenDns(): Boolean =
+        UserPreferencesManager.dnsProvider.value == DnsProvider.SYSTEM || overrideSet
 
     /**
      * The local gateway's address for tools that do their own networking (yt-dlp), so they look names

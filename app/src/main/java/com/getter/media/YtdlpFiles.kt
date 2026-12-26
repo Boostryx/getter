@@ -8,7 +8,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Getter's own additions to yt-dlp: the plugin that uses WebView, and compiled code for a faster start. */
+/** Getter's own additions to yt-dlp: the plugins that use WebView, and compiled code for a faster start. */
 internal class YtdlpFiles(context: Context) {
     private val app = context.applicationContext
     private val tools = File(app.noBackupFilesDir, "media_tools")
@@ -25,7 +25,10 @@ internal class YtdlpFiles(context: Context) {
     /** The folder for `--plugin-dirs`, written again when an app update changed it. */
     fun pluginDir(): File {
         val plugins = File(tools, "plugins")
-        install("webview_solver.py", File(plugins, "getter/yt_dlp_plugins/extractor/webview_solver.py"))
+        val folder = File(plugins, "getter/yt_dlp_plugins/extractor")
+        // yt-dlp loads everything it finds here, also what another version of Getter left behind.
+        folder.listFiles()?.filter { it.isFile && it.name !in PLUGINS }?.forEach { it.delete() }
+        PLUGINS.forEach { install(it, File(folder, it)) }
         return plugins
     }
 
@@ -109,6 +112,9 @@ internal class YtdlpFiles(context: Context) {
         private const val TAG = "GetterMedia"
         private const val PYTHON_TIMEOUT_S = 5L
         private const val KEPT_PLAYERS = 3
+
+        /** In `assets/ytdlp`. The first is used by the others. */
+        private val PLUGINS = listOf("_getter.py", "webview_solver.py", "webview_pages.py", "vimeo_player.py")
 
         /** YouTube uses a few players at a time and replaces them within days. */
         fun oldPlayers(files: List<File>): List<File> = files.sortedByDescending { it.lastModified() }.drop(KEPT_PLAYERS)
