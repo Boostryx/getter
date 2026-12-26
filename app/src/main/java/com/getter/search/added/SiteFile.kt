@@ -29,7 +29,7 @@ import org.snakeyaml.engine.v2.api.LoadSettings
 import org.snakeyaml.engine.v2.schema.FailsafeSchema
 
 private typealias Block = Map<String, Any?>
-private typealias Ask = suspend (SiteRequest) -> SiteAnswer
+internal typealias Ask = suspend (SiteRequest) -> SiteAnswer
 
 /**
  * A site file: how to search one torrent site, and where a page has the name, size and link of each result.
@@ -50,6 +50,23 @@ internal class SiteFile private constructor(private val file: Block) {
     /** True when the site shows results only to its members. */
     val needsAccount: Boolean =
         file["type"].text() == "private" || settings.any { it["name"].text()?.lowercase() in ACCOUNT_SETTINGS }
+
+    /** True for a site on the internet that anybody can search. */
+    val isOpen: Boolean = file["type"].text() == "public" && !needsAccount &&
+        addresses.none { SourceChecker.isThisPhone(it) || hostIn(it).endsWith(".i2p") }
+
+    /** "en-US" */
+    val language: String = file["language"].text().orEmpty()
+    private val description = file["description"].text().orEmpty()
+
+    /** "Movies/HD", "PC/Games", … */
+    private val kinds: List<String> = file["caps"].block().let { caps ->
+        caps["categorymappings"].list().mapNotNull { it.block()["cat"].text() } + caps["categories"].block().values.mapNotNull { it.text() }
+    }
+
+    /** What it is mostly for, as far as the file tells. */
+    val topics: Set<SiteTopic> = topicsOf(description, kinds)
+    val isForAdults: Boolean = ADULT.containsMatchIn(description) || (kinds.isNotEmpty() && kinds.all { it.startsWith("XXX") })
 
     private val config: Map<String, String> = settings.mapNotNull { setting ->
         val name = setting["name"].text() ?: return@mapNotNull null
@@ -198,7 +215,7 @@ internal class SiteFile private constructor(private val file: Block) {
                 htmlRows(page, rows, selector, keywords, address)
             }
         }
-        return found.mapNotNull { result(source, it, answer.url, address) }
+        return found.mapNotNull { result(source, it, answer, address) }
     }
 
     private fun htmlRows(page: Document, rows: Block, selector: String, keywords: String, address: String): List<Map<String, String>> {
@@ -295,7 +312,8 @@ internal class SiteFile private constructor(private val file: Block) {
         return values
     }
 
-    private fun result(source: SearchSource, values: Map<String, String>, pageUrl: String, address: String): SearchResult? {
+    private fun result(source: SearchSource, values: Map<String, String>, answer: SiteAnswer, address: String): SearchResult? {
+        val pageUrl = answer.url
         val title = values["title"].orEmpty().replace(SPACES, " ").trim().ifEmpty { return null }
         val link = values["download"]?.trim()?.ifEmpty { null }
         val magnet = listOf(values["magnet"], link).firstOrNull(::isMagnet)
@@ -305,7 +323,8 @@ internal class SiteFile private constructor(private val file: Block) {
         val isDirect = file != null && download.isEmpty()
         val torrent = when {
             // From the site that just answered, a file is quicker: a magnet link has to find other people first.
-            isDirect && (magnet == null || hostOf(file) == hostOf(pageUrl)) -> file
+            // Not from one that lets only browsers in.
+            isDirect && (magnet == null || (hostOf(file) == hostOf(pageUrl) && !answer.isFromBrowser)) -> file
             magnet != null -> magnet
             hash != null -> magnetFor(hash, title)
             else -> null
@@ -360,6 +379,7 @@ internal class SiteFile private constructor(private val file: Block) {
     companion object {
         private const val MOST_PAGES = 3
         private val SPACES = Regex("""\s+""")
+        private val ADULT = Regex("""\b3X\b|\bXXX\b|\bJAV\b|porn|hentai|\badult\b""", RegexOption.IGNORE_CASE)
         private val ACCOUNT_SETTINGS = setOf("username", "password", "cookie", "apikey", "passkey", "pid", "rsskey", "2facode")
 
         /** Null when [text] is not a site file. */

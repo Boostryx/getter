@@ -107,7 +107,7 @@ internal object WebViewPages {
     }
 
     /** The user agent of Getter's browser. Some sites tie the cookie of a passed human check to it. */
-    private fun browserUserAgent(context: Context) =
+    fun browserUserAgent(context: Context) =
         WebSettings.getDefaultUserAgent(context).replace("; wv)", ")").replace("; wv;", ";")
 
     @SuppressLint("SetJavaScriptEnabled")

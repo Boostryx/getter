@@ -80,24 +80,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.getter.core.SystemFileIntegration
 import com.getter.core.tr
 import com.getter.search.SearchSourceId
 import com.getter.search.added.AddedSource
 import com.getter.search.added.AddedSources
 import com.getter.search.added.NoSource
+import com.getter.search.added.SiteList
 import com.getter.search.added.SourceCheck
-
-private const val SITE_FILES = "https://github.com/Jackett/Jackett/tree/master/src/Jackett.Common/Definitions"
 
 /** The window where people see, add and remove their own sources, with a short guide. Shows nothing while it is closed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SourcesSheet(model: SourcesModel, onOpenPage: (String) -> Unit) {
+    val checks: HumanChecks = viewModel()
+    HumanCheckWindow(checks)
     val page = model.page ?: return
     val openSiteFiles = {
         model.close()
-        onOpenPage(SITE_FILES)
+        onOpenPage(SiteList.PAGE)
     }
     ModalBottomSheet(
         onDismissRequest = model::close,
@@ -107,6 +109,11 @@ internal fun SourcesSheet(model: SourcesModel, onOpenPage: (String) -> Unit) {
         modifier = Modifier.statusBarsPadding()
     ) {
         BackHandler(enabled = model.canGoBack) { model.back() }
+        if (page == SourcesPage.SITES) {
+            // Long, so it scrolls by itself.
+            SitePicker(model, checks, openSiteFiles)
+            return@ModalBottomSheet
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
@@ -122,15 +129,16 @@ internal fun SourcesSheet(model: SourcesModel, onOpenPage: (String) -> Unit) {
                     PageTitle(model, tr("Search Sources"))
                     SourcesList(model)
                 }
-                SourcesPage.GUIDE -> Guide(model, openSiteFiles)
-                SourcesPage.ADD -> AddSource(model, openSiteFiles)
+                SourcesPage.GUIDE -> Guide(model)
+                SourcesPage.ADD -> AddSource(model, checks)
+                SourcesPage.SITES -> Unit
             }
         }
     }
 }
 
 @Composable
-private fun PageTitle(model: SourcesModel, title: String) {
+internal fun PageTitle(model: SourcesModel, title: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (model.canGoBack) {
             IconButton(onClick = model::back, modifier = Modifier.offset(x = (-12).dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
@@ -221,19 +229,19 @@ private fun SourceRow(model: SourcesModel, source: AddedSource) {
 // ---- The guide ------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun ColumnScope.Guide(model: SourcesModel, onOpenProject: () -> Unit) {
+private fun ColumnScope.Guide(model: SourcesModel) {
     val openFile = rememberFilePicker(model)
     PageTitle(model, tr("How sources work"))
     Step(1, tr("A source is a site Getter searches"), tr("Some come with the app. You can add more torrent sites, and Getter searches them together."))
-    Step(2, tr("Pick a site"), tr("Jackett, a free project on GitHub, has files for hundreds of torrent sites. Open its list below, tap a site there, and then tap \"Add to Search\"."))
-    Step(3, tr("Or bring your own"), tr("Open a site's file from this device, or paste a link to one from anywhere on the web. A link from your own Jackett or Prowlarr works too."))
-    Step(4, tr("Getter tries it first"), tr("You see if a site works before you add it. Many sites are only for members, and Getter can't sign in to those."))
+    Step(2, tr("Pick a site from the list"), tr("Tap Add next to it. Getter tries the site, and adds it if it works. None of the sites there needs an account."))
+    Step(3, tr("Some sites check that you're human"), tr("Then tap \"Do the check\". It often finishes by itself, and the site remembers it for a while."))
+    Step(4, tr("Or bring your own"), tr("Open a site's file from this device, or paste a link to one from anywhere on the web. A link from your own Jackett or Prowlarr works too."))
     Step(5, tr("Choose with care"), tr("Getter doesn't check what these sites offer. Add only sites you trust, and download only what you're allowed to."))
     Button(
-        onClick = onOpenProject,
+        onClick = { model.goTo(SourcesPage.SITES) },
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 52.dp)
-    ) { Text(tr("Open Jackett's list")) }
+    ) { Text(tr("Show the list of sites")) }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         WayIn(Icons.Filled.FolderOpen, tr("Open a file"), Modifier.weight(1f)) {
             model.goTo(SourcesPage.ADD)
@@ -261,7 +269,7 @@ private fun Step(number: Int, title: String, text: String) {
 // ---- Adding ---------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun ColumnScope.AddSource(model: SourcesModel, onOpenProject: () -> Unit) {
+private fun ColumnScope.AddSource(model: SourcesModel, checks: HumanChecks) {
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val openFile = rememberFilePicker(model)
@@ -269,7 +277,7 @@ private fun ColumnScope.AddSource(model: SourcesModel, onOpenProject: () -> Unit
     val isEmpty = model.link.isBlank() && model.fileName == null
     PageTitle(model, tr("Add a source"))
     if (isEmpty) {
-        Choice(Icons.Filled.Hub, tr("Pick from Jackett's list"), tr("Hundreds of torrent sites on GitHub. Tap one there, then tap \"Add to Search\"."), onOpenProject)
+        Choice(Icons.Filled.Hub, tr("Pick a site from the list"), tr("The easiest way: torrent sites that need no account, each added with one tap.")) { model.goTo(SourcesPage.SITES) }
         Choice(Icons.Filled.FolderOpen, tr("Open a file"), tr("A site's file on this device. Its name ends in .yml."), openFile)
         Quiet(tr("Or paste any link: to a site's file on the web, or from your own Jackett or Prowlarr."), maxLines = 4)
     }
@@ -345,19 +353,18 @@ private fun ColumnScope.AddSource(model: SourcesModel, onOpenProject: () -> Unit
         return
     }
     when (check) {
-        is SourceCheck.Works -> Outcome(Icons.Filled.CheckCircle, tr("It works"), tr("{0} gave {1} results.", check.name, check.found), isGood = true)
-        is SourceCheck.NotNow -> Outcome(
-            Icons.Filled.Info, tr("Not working right now"),
-            check.problem?.let { problemText(check.name, isAdded = true, it) } ?: tr("{0} answered, but Getter found no results. Its file may be out of date.", check.name)
-        )
-        is SourceCheck.No -> Outcome(Icons.Filled.Info, tr("This can't be added"), check.reason.text())
+        is SourceCheck.Works -> Outcome(Icons.Filled.CheckCircle, tr("It works"), outcomeText(check), isGood = true)
+        is SourceCheck.NotNow -> Outcome(Icons.Filled.Info, if (check.page != null) tr("One more step") else tr("Not working right now"), outcomeText(check))
+        is SourceCheck.No -> Outcome(Icons.Filled.Info, tr("This can't be added"), outcomeText(check))
         is SourceCheck.NeedsKey, null -> Unit
     }
     val hasSomething = model.link.isNotBlank() || model.fileName != null
     when {
         check is SourceCheck.Works -> MainButton(tr("Add to Search"), onClick = model::add)
         check is SourceCheck.NotNow -> {
-            MainButton(tr("Retry")) { model.tryAgain() }
+            val asked = check.page
+            if (asked != null) MainButton(tr("Do the check")) { checks.start(listOf(SiteCheck(check.name, asked)), model::tryAgain) }
+            else MainButton(tr("Retry")) { model.tryAgain() }
             TextButton(onClick = model::add, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Add Anyway")) }
         }
         check is SourceCheck.NeedsKey -> MainButton(tr("Try it"), enabled = model.apiKey.isNotBlank()) { model.checkLink() }
@@ -398,7 +405,7 @@ private fun Choice(icon: ImageVector, title: String, text: String, onClick: () -
 }
 
 @Composable
-private fun WayIn(icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun WayIn(icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
@@ -411,7 +418,7 @@ private fun WayIn(icon: ImageVector, text: String, modifier: Modifier, onClick: 
 }
 
 @Composable
-private fun MainButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun MainButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     Button(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(text) }
 }
 
@@ -431,6 +438,14 @@ private fun Outcome(icon: ImageVector, title: String, text: String, isGood: Bool
             }
         }
     }
+}
+
+internal fun outcomeText(check: SourceCheck): String = when (check) {
+    is SourceCheck.Works -> tr("{0} gave {1} results.", check.name, check.found)
+    is SourceCheck.NotNow ->
+        check.problem?.let { problemText(check.name, isAdded = true, it) } ?: tr("{0} answered, but Getter found no results. Its file may be out of date.", check.name)
+    is SourceCheck.No -> check.reason.text()
+    is SourceCheck.NeedsKey -> tr("This server needs its API key")
 }
 
 private fun NoSource.text(): String = when (this) {

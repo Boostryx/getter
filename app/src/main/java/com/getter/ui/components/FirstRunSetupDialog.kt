@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.RestartAlt
@@ -36,6 +38,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,14 +54,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.core.BackgroundPermissionsHelper
+import com.getter.core.DnsOverHttpsResolver
+import com.getter.core.DnsProvider
 import com.getter.core.OemBackgroundSettings
+import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
 
 /** One permission or setting on the first-run checklist. Text is English and is translated with tr(). */
@@ -165,6 +173,39 @@ fun buildFirstRunSetupSteps(context: Context): List<SetupStep> {
     }
 }
 
+/** Says that Getter looks sites up through Cloudflare, with a switch for people who don't want that. */
+@Composable
+private fun DnsNotice() {
+    val provider by UserPreferencesManager.dnsProvider.collectAsStateWithLifecycle()
+    val isOn = provider != DnsProvider.SYSTEM
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(10.dp), color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .toggleable(value = isOn, role = Role.Switch) { on ->
+                    UserPreferencesManager.setDnsProvider(if (on) DnsProvider.CLOUDFLARE else DnsProvider.SYSTEM)
+                    DnsOverHttpsResolver.clearCache()
+                }
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Icon(Icons.Filled.Dns, contentDescription = null, tint = if (isOn) colors.primary else colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+            ) {
+                Text(tr("Cloudflare DNS"), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    tr("Getter asks Cloudflare, encrypted, for the addresses of sites instead of your network. You can change this in Settings."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            Switch(checked = isOn, onCheckedChange = null)
+        }
+    }
+}
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -253,6 +294,9 @@ fun FirstRunSetupDialog(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
+    // Stays while the window is open, also after it was switched off here.
+    val showsDns = remember { UserPreferencesManager.dnsProvider.value == DnsProvider.CLOUDFLARE }
 
     val readyCount = steps.count { isDone(it) }
     val allDone = readyCount == steps.size
@@ -370,6 +414,7 @@ fun FirstRunSetupDialog(
                         }
                     }
                 }
+                if (showsDns) DnsNotice()
             }
         },
         confirmButton = {

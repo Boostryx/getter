@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +86,7 @@ import com.getter.search.SearchState
 import com.getter.search.added.AddedSources
 import com.getter.ui.search.AppTile
 import com.getter.ui.search.BookTile
+import com.getter.ui.search.HumanChecks
 import com.getter.ui.search.MusicTile
 import com.getter.ui.search.PictureTile
 import com.getter.ui.search.Placeholder
@@ -99,6 +101,7 @@ import com.getter.ui.search.SourcesPage
 import com.getter.ui.search.StayAtStart
 import com.getter.ui.search.TORRENT_CARD
 import com.getter.ui.search.VideoTile
+import com.getter.ui.search.checksOf
 import com.getter.ui.search.color
 import com.getter.ui.search.icon
 import com.getter.ui.search.label
@@ -280,7 +283,7 @@ private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, isNar
         if (showHint && added.isEmpty()) {
             item {
                 SourcesHint(
-                    onOpen = { sources.open(SourcesPage.GUIDE) },
+                    onOpen = { sources.open(SourcesPage.SITES) },
                     onHide = {
                         AddedSources.hideHint(context)
                         showHint = false
@@ -527,11 +530,19 @@ private fun ListEnd(state: SearchState, category: SearchCategory?, actions: Sear
         val problems = problemsOf(state, category)
         problems.forEach { Quiet(it, Modifier.padding(top = 6.dp), maxLines = 3) }
         if (problems.isNotEmpty() && !state.isSearching) {
+            val asked = checksOf(state, category)
+            if (asked.isNotEmpty()) {
+                val checks: HumanChecks = viewModel()
+                FilledTonalButton(
+                    onClick = { checks.start(asked.values.distinct()) { SearchSession.searchAlso(context, asked.keys.toList()) } },
+                    modifier = Modifier.padding(top = 8.dp)
+                ) { Text(tr("Do the check")) }
+            }
             TextButton(onClick = { SearchSession.retryProblems(context) }) { Text(tr("Retry")) }
         }
         if (category == null || category == SearchCategory.TORRENTS) {
             val sources: SourcesModel = viewModel()
-            TextButton(onClick = { sources.open(SourcesPage.LIST) }) {
+            TextButton(onClick = { sources.open(if (AddedSources.items.value.isEmpty()) SourcesPage.SITES else SourcesPage.LIST) }) {
                 Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
                 Text(tr("Add more sources"))
             }

@@ -55,10 +55,13 @@ object SearchSession {
         if (failed.isNotEmpty() && !current.isSearching) start(context.applicationContext, current.query, failed, keep = true)
     }
 
-    /** Asks one more source for what is being shown, such as one that was just added. */
-    fun searchAlso(context: Context, source: SearchSource) {
+    /** Asks more [sources] for what is being shown, such as one that was just added. */
+    fun searchAlso(context: Context, sources: List<SearchSource>) {
         val current = _state.value
-        if (current.query.isNotEmpty() && !current.isSearching) start(context.applicationContext, current.query, listOf(source), keep = true)
+        if (current.query.isEmpty() || sources.isEmpty()) return
+        // Those that haven't answered yet start again with them.
+        val loading = current.sources.filterValues { it == SourceState.Loading }.keys
+        start(context.applicationContext, current.query, (sources + loading).distinct(), keep = true)
     }
 
     fun clear() {
@@ -93,7 +96,7 @@ object SearchSession {
                     answer.onSuccess { collected[source] = it }
                     val outcome = answer.fold(
                         onSuccess = { SourceState.Done(it.size) },
-                        onFailure = { SourceState.Problem((it as? SearchException)?.problem ?: SearchProblem.FAILED) }
+                        onFailure = { SourceState.Problem((it as? SearchException)?.problem ?: SearchProblem.FAILED, (it as? SearchException)?.page) }
                     )
                     val merged = mergeResults(query, collected)
                     _state.update { it.copy(results = merged, sources = it.sources + (source to outcome)) }

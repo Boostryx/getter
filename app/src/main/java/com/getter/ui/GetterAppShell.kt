@@ -386,8 +386,7 @@ fun GetterAppShell(
             val isForSearch = SourceChecker.isSiteFileLink(sharedUrl)
             // A shared YouTube/Reddit/Vimeo page isn't a file: open the quality picker for it.
             if (isForSearch) {
-                sourcesModel.open(SourcesPage.ADD)
-                sourcesModel.checkLink(sharedUrl)
+                sourcesModel.openFor(sharedUrl)
             } else if (sharedUrl.startsWith("http", ignoreCase = true) &&
                 com.getter.media.MediaSniffer.isVideoPageUrl(sharedUrl)
             ) {
@@ -710,10 +709,7 @@ fun GetterAppShell(
                                 DownloadManagerCore.setPendingRefreshTask(null)
                             },
                             onFullscreenChanged = { browserVideoFullscreen = it },
-                            onAddToSearch = {
-                                sourcesModel.open(SourcesPage.ADD)
-                                sourcesModel.checkLink(it)
-                            },
+                            onAddToSearch = sourcesModel::openFor,
                             bars = browserBars,
                             onRedirectToBatchDownload = { urls ->
                                 batchImportInitialInput = urls.joinToString("\n")

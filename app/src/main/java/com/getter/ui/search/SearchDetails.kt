@@ -49,6 +49,7 @@ import com.getter.search.SearchCategory
 import com.getter.search.SearchFile
 import com.getter.search.SearchResult
 import com.getter.ui.screens.FilesState
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 /**
  * One result: what it is, where it's from, and its files. Shown in a sheet, or beside the results on wide screens.
@@ -81,7 +82,11 @@ internal fun SearchDetails(
                 }
                 is FilesState.Problem -> {
                     Quiet(problemText(result.source, files.problem), maxLines = 4)
-                    OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text(tr("Retry")) }
+                    val checks: HumanChecks = viewModel()
+                    OutlinedButton(
+                        onClick = { if (files.page != null) checks.start(listOf(SiteCheck(result.source.displayName, files.page)), onRetry) else onRetry() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (files.page != null) tr("Do the check") else tr("Retry")) }
                 }
                 is FilesState.Ready ->
                     if (current == null) {

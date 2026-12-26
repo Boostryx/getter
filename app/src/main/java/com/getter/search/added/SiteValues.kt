@@ -87,3 +87,25 @@ private val TRACKERS = listOf(
 
 internal fun magnetFor(hash: String, title: String): String =
     "magnet:?xt=urn:btih:$hash&dn=${encodeQuery(title)}" + TRACKERS.joinToString("") { "&tr=" + encodeQuery(it) }
+
+/** Reads "a Public site for ANIME" and categories such as "PC/Games". */
+internal fun topicsOf(description: String, kinds: List<String>): Set<SiteTopic> {
+    fun says(words: String) = Regex("""\b($words)\b""", RegexOption.IGNORE_CASE).containsMatchIn(description)
+    // It has anime series, music and books, which is not what people look for under those names.
+    if (says("anime")) return setOf(SiteTopic.ANIME)
+    val told = buildSet {
+        for (kind in kinds) when {
+            kind.startsWith("Movies") || kind.startsWith("TV") -> add(SiteTopic.VIDEOS)
+            kind.startsWith("Audio/Audiobook") || kind.startsWith("Books") -> add(SiteTopic.BOOKS)
+            kind.startsWith("Audio") -> add(SiteTopic.MUSIC)
+            kind.startsWith("Console") || kind == "PC/Games" -> add(SiteTopic.GAMES)
+            kind.startsWith("PC") -> add(SiteTopic.APPS)
+        }
+        if (says("movies?|tv|films?")) add(SiteTopic.VIDEOS)
+        if (says("music|mixtapes")) add(SiteTopic.MUSIC)
+        if (says("e-?books?")) add(SiteTopic.BOOKS)
+        if (says("games|roms")) add(SiteTopic.GAMES)
+        if (says("software|apps|linux")) add(SiteTopic.APPS)
+    }
+    return told.sorted().toSet()
+}

@@ -1,6 +1,8 @@
 package com.getter.search
 
 import com.getter.search.added.AddedSource
+import com.getter.ui.search.SiteCheck
+import com.getter.ui.search.checksOf
 import com.getter.ui.search.noneAnswered
 import com.getter.ui.search.problemsOf
 import org.junit.Assert.assertEquals
@@ -41,8 +43,20 @@ class SearchProblemTextTest {
         assertEquals(listOf("4 sources gave no answer: Site 1, Site 2, Site 3, Site 4"), problemsOf(state, null))
         val two = state(SearchSourceId.F_DROID to SourceState.Done(3), added[0], added[1].first to problem(SearchProblem.HUMAN_CHECK))
         assertEquals(
-            listOf("Couldn't reach Site 1. It may be down, or blocked on your network.", "Site 2 wants to check that you're human, so Getter can't search it."),
+            listOf("Couldn't reach Site 1. It may be down, or blocked on your network.", "Site 2 wants to see that you're human first."),
             problemsOf(two, null)
         )
+    }
+
+    @Test
+    fun offersOnlyChecksThatHaveAPage() {
+        val site = AddedSource("site:1", "Site 1", isServer = false)
+        val state = state(
+            SearchSourceId.F_DROID to SourceState.Done(3),
+            site to SourceState.Problem(SearchProblem.HUMAN_CHECK, "https://example.org/find"),
+            AddedSource("server:1", "Jackett", isServer = true) to problem(SearchProblem.HUMAN_CHECK)
+        )
+        assertEquals(mapOf<SearchSource, SiteCheck>(site to SiteCheck("Site 1", "https://example.org/find")), checksOf(state, null))
+        assertTrue(checksOf(state, SearchCategory.BOOKS).isEmpty())
     }
 }

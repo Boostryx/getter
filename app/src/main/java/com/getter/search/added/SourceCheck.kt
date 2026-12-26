@@ -1,5 +1,6 @@
 package com.getter.search.added
 
+import android.content.Context
 import com.getter.search.SearchException
 import com.getter.search.SearchProblem
 import java.net.URI
@@ -13,8 +14,11 @@ sealed interface SourceCheck {
         val name: String get() = candidate.source.displayName
     }
 
-    /** Getter can read it, but got no results just now, because of [problem] if there was one. It can still be added. */
-    class NotNow internal constructor(internal val candidate: Candidate, val problem: SearchProblem?) : SourceCheck {
+    /**
+     * Getter can read it, but got no results just now, because of [problem] if there was one. It can still be added.
+     * [page] is the one with the check, when the site wants to see that a person is there.
+     */
+    class NotNow internal constructor(internal val candidate: Candidate, val problem: SearchProblem?, val page: String? = null) : SourceCheck {
         val name: String get() = candidate.source.displayName
     }
 
@@ -31,9 +35,9 @@ internal class Candidate(val source: AddedSource, val siteFile: String? = null)
 
 /** Works out what a link or a file is, and tries it before it is added. */
 internal object SourceChecker {
-    private const val LIMIT_MS = 40_000L
+    private const val LIMIT_MS = 50_000L
 
-    suspend fun checkLink(typed: String, key: String): SourceCheck {
+    suspend fun checkLink(context: Context, typed: String, key: String): SourceCheck {
         val link = linkIn(typed) ?: return SourceCheck.No(if (typed.trim().startsWith("stremio:", true)) NoSource.STREMIO else NoSource.NOT_A_LINK)
         if (isThisPhone(link)) return SourceCheck.No(NoSource.THIS_PHONE)
         if (SearchServer.looksLikeOne(link)) return checkServer(link, key)
@@ -50,12 +54,12 @@ internal object SourceChecker {
             answer.status !in 200..299 -> SourceCheck.No(if (looksLikeFile(link)) NoSource.UNREACHABLE else NoSource.WEBSITE)
             body.startsWith("{") && "\"resources\"" in body && "\"catalogs\"" in body -> SourceCheck.No(NoSource.STREMIO)
             body.startsWith("<") -> SourceCheck.No(NoSource.WEBSITE)
-            else -> checkFile(answer.body, direct)
+            else -> checkFile(context, answer.body, direct)
         }
     }
 
     /** [link] is where the file came from, or empty for one opened from the phone. */
-    suspend fun checkFile(text: String, link: String): SourceCheck {
+    suspend fun checkFile(context: Context, text: String, link: String): SourceCheck {
         val file = SiteFile.read(text) ?: return SourceCheck.No(NoSource.UNREADABLE)
         if (file.needsAccount) return SourceCheck.No(NoSource.ACCOUNT)
         val source = AddedSource(
@@ -68,8 +72,8 @@ internal object SourceChecker {
         )
         return tried(Candidate(source, text)) {
             // Without words, a site shows its newest torrents. A few show something only for a search.
-            val newest = AddedSources.searchSite(file, source, "", "")
-            val (address, results) = if (newest.second.isEmpty()) AddedSources.searchSite(file, source, LocalDate.now().year.toString(), newest.first) else newest
+            val newest = AddedSources.searchSite(context, file, source, "", "")
+            val (address, results) = if (newest.second.isEmpty()) AddedSources.searchSite(context, file, source, LocalDate.now().year.toString(), newest.first) else newest
             Candidate(source.copy(address = address), text) to results.size
         }
     }
@@ -100,7 +104,7 @@ internal object SourceChecker {
             else -> SourceCheck.Works(answer.first, answer.second)
         }
     } catch (e: SearchException) {
-        SourceCheck.NotNow(candidate, e.problem)
+        SourceCheck.NotNow(candidate, e.problem, e.page)
     }
 
     // ---- Links ------------------------------------------------------------------------------------------------------
@@ -130,6 +134,9 @@ internal object SourceChecker {
 
     /** True for a shared link that is meant for Search, not for a download. */
     fun isSiteFileLink(link: String): Boolean = looksLikeFile(link) && ("/definitions/" in link.lowercase())
+
+    /** The folder on GitHub with the files of all sites. */
+    fun isSiteFolderLink(link: String): Boolean = isFolder(link) && link.substringBefore('?').trimEnd('/').endsWith("/Definitions", true)
 
     private fun looksLikeFile(link: String): Boolean =
         link.substringBefore('?').substringBefore('#').lowercase().let { it.endsWith(".yml") || it.endsWith(".yaml") }

@@ -21,7 +21,15 @@ internal data class SiteRequest(
 )
 
 /** [url] is where the answer came from, after any redirects. It can be a magnet link, which has no [body]. */
-internal class SiteAnswer(val url: String, val body: String, val status: Int = 200)
+internal class SiteAnswer(
+    val url: String,
+    val body: String,
+    val status: Int = 200,
+    /** With small letters in the names. */
+    val headers: Map<String, String> = emptyMap(),
+    /** It came through the browser engine, because the site refuses other connections. */
+    val isFromBrowser: Boolean = false
+)
 
 /** Asks the sites that were added, over the app's connection settings (proxy, DNS). Never sends the browser's cookies. */
 internal object SiteHttp {
@@ -29,7 +37,9 @@ internal object SiteHttp {
     private const val READ_TIMEOUT_MS = 20_000
     private const val MAX_REDIRECTS = 5
     private const val MAX_BYTES = 6 * 1024 * 1024
-    private val HUMAN_CHECKS = listOf("Just a moment...", "challenge-platform", "cf-chl", "DDoS-Guard", "ddos-guard")
+    /** Cloudflare says so when its answer is a check. */
+    private const val CHECK_HEADER = "cf-mitigated"
+    private val HUMAN_CHECKS = listOf("Just a moment...", "_cf_chl_opt", "DDoS-Guard", "ddos-guard")
 
     suspend fun ask(request: SiteRequest): SiteAnswer = SearchHttp.request {
         val answer = read(request)
@@ -41,7 +51,8 @@ internal object SiteHttp {
     suspend fun askAnyway(request: SiteRequest): SiteAnswer = SearchHttp.request { read(request) }
 
     internal fun problemOf(answer: SiteAnswer): SearchProblem = when {
-        answer.status in setOf(403, 429, 503) && HUMAN_CHECKS.any { it in answer.body } -> SearchProblem.HUMAN_CHECK
+        answer.status !in setOf(403, 429, 503) -> SearchHttp.problemFor(answer.status, null)
+        answer.headers[CHECK_HEADER] == "challenge" || HUMAN_CHECKS.any { it in answer.body } -> SearchProblem.HUMAN_CHECK
         else -> SearchHttp.problemFor(answer.status, null)
     }
 
@@ -63,7 +74,8 @@ internal object SiteHttp {
                 val location = conn.getHeaderField("Location")
                 if (status !in REDIRECTS || location.isNullOrBlank()) {
                     val body = (if (status < 400) conn.inputStream else conn.errorStream)?.readAll(MAX_BYTES)
-                    return SiteAnswer(url, body?.toString(request.charset).orEmpty(), status)
+                    val check = conn.getHeaderField(CHECK_HEADER)?.let { mapOf(CHECK_HEADER to it.lowercase()) }.orEmpty()
+                    return SiteAnswer(url, body?.toString(request.charset).orEmpty(), status, check)
                 }
                 if (isMagnet(location)) return SiteAnswer(location, "")
                 if (++redirects > MAX_REDIRECTS) throw IOException("Too many redirects")

@@ -6,9 +6,14 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ### Added
 - A Search tab that finds apps, books, scientific papers, videos, music, pictures and torrents in one search and downloads them. It searches F-Droid, GitHub, Open Library, arXiv, the Internet Archive, YouTube, SoundCloud, Wikimedia Commons, Openverse and FOSS Torrents, or the web in Getter's browser. Searches go straight to these sites, and only when you search.
-- Your own torrent sites in Search: pick one from Jackett's list on GitHub, open a site's file, or paste a link to one or to your own Jackett or Prowlarr. Getter tries it first, and a short guide in the app shows how it works.
+- Your own torrent sites in Search: add one with a tap from a list of sites that need no account, open a site's file, or paste a link to one or to your own Jackett or Prowlarr. Getter tries it first, and a short guide in the app shows how it works.
+- When a torrent site wants to see that you're human, you can do its check in a small window, and Getter then searches the site.
 
 ### Changed
+- New installs look up site addresses through Cloudflare's encrypted DNS. The setup window says so and has a switch to turn it off. If you update, your DNS setting stays as it is.
+- When a network blocks the encrypted DNS you chose, sites no longer wait several seconds for it each time.
+- The app's standard font is now Chakra Tech. A font you picked yourself stays, and you can change it in Settings.
+- Torrents with videos or music no longer switch on Sequential Download by themselves. Playing one while it downloads still does.
 - SoundCloud links now open about three times faster.
 - YouTube qualities now appear several times faster, and most other video sites take less time too.
 - Some sites that turn downloaders away, such as Bandcamp, now work: Getter reads the page with the phone's browser engine when a site refuses the normal connection.

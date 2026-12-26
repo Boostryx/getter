@@ -234,7 +234,7 @@ private fun animatedColorScheme(target: ColorScheme): ColorScheme {
 @Composable
 fun GetterTheme(
     themeStyle: AppThemeStyle = AppThemeStyle.OBSIDIAN_OLED,
-    fontChoice: AppFontFamily = AppFontFamily.MODERN_SANS,
+    fontChoice: AppFontFamily = AppFontFamily.DEFAULT,
     customPrimary: Color = Color(0xFFAB47BC),
     customIsDark: Boolean = true,
     content: @Composable () -> Unit

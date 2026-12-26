@@ -44,7 +44,7 @@ object AddedSources {
     private const val KEY = "sources"
     private const val HINT_KEY = "hintHidden"
     private const val FOLDER = "search-sources"
-    private const val SEARCH_LIMIT_MS = 30_000L
+    private const val SEARCH_LIMIT_MS = 40_000L
     private const val MOST_ADDRESSES = 3
     private val UPDATE_EVERY_MS = TimeUnit.DAYS.toMillis(3)
 
@@ -101,18 +101,19 @@ object AddedSources {
                 }
             } else {
                 val file = siteFile(context, source)
-                val (address, results) = searchSite(file, source, query, source.address)
+                val (address, results) = searchSite(context, file, source, query, source.address)
                 if (address != source.address) change(context, source.key) { it.copy(address = address) }
                 results
             }
         } ?: throw SearchException(SearchProblem.FAILED)
 
     /** Tries the site's addresses, starting with [first], until one answers. Returns that one with its results. */
-    internal suspend fun searchSite(file: SiteFile, source: SearchSource, query: String, first: String): Pair<String, List<SearchResult>> {
+    internal suspend fun searchSite(context: Context, file: SiteFile, source: SearchSource, query: String, first: String): Pair<String, List<SearchResult>> {
+        val asker = SiteAsker(context)
         var problem: SearchException? = null
         for (address in (listOf(first).filter { it in file.addresses } + file.addresses).distinct().take(MOST_ADDRESSES)) {
             try {
-                return address to file.search(source, query, address, SiteHttp::ask)
+                return address to file.search(source, query, address, asker::ask)
             } catch (e: SearchException) {
                 // A check for humans says more than a mirror that is gone.
                 if (problem?.problem != SearchProblem.HUMAN_CHECK) problem = e
@@ -126,7 +127,7 @@ object AddedSources {
         val source = result.source as? AddedSource ?: return emptyList()
         val link = result.linkPage ?: return emptyList()
         val torrent = if (source.isServer) SearchServer.torrentBehind(link)
-        else siteFile(context, source).let { it.torrentBehind(link, result.title, source.address.ifEmpty { it.addresses.first() }, SiteHttp::ask) }
+        else siteFile(context, source).let { it.torrentBehind(link, result.title, source.address.ifEmpty { it.addresses.first() }, SiteAsker(context)::ask) }
         return listOfNotNull(torrent?.let { torrentFile(it, result.title) })
     }
 

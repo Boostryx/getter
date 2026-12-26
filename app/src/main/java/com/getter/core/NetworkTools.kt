@@ -164,6 +164,28 @@ class TokenBucketLimiter(initialKbps: Int = 0) {
     }
 }
 
+/** Leaves something alone for [pauseMs] after it failed [failures] times in a row. */
+internal class FailurePause<K : Any>(private val failures: Int, private val pauseMs: Long) {
+    private class State(val failed: Int, val pausedUntilMs: Long)
+
+    private val states = ConcurrentHashMap<K, State>()
+
+    fun isPaused(key: K, nowMs: Long): Boolean = (states[key]?.pausedUntilMs ?: 0L) > nowMs
+
+    fun onFailure(key: K, nowMs: Long) {
+        states.compute(key) { _, old ->
+            val failed = (old?.failed ?: 0) + 1
+            State(failed, if (failed >= failures) nowMs + pauseMs else 0L)
+        }
+    }
+
+    fun onAnswer(key: K) {
+        states.remove(key)
+    }
+
+    fun clear() = states.clear()
+}
+
 object DnsOverHttpsResolver {
     private data class CachedEntry(
         val addresses: List<InetAddress>,
@@ -175,8 +197,12 @@ object DnsOverHttpsResolver {
     private val ipv4Regex = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
     private const val DOH_CACHE_TTL_MS = 300_000L
 
+    // Some networks block encrypted DNS. Without this, every new site would wait for it again.
+    private val blocked = FailurePause<DnsProvider>(failures = 2, pauseMs = 60_000L)
+
     fun clearCache() {
         cache.clear()
+        blocked.clear()
         inFlightLocks.clear()
         DnsRescue.forgetUnreachable()
     }
@@ -192,10 +218,11 @@ object DnsOverHttpsResolver {
     /**
      * Looks [host] up through the chosen encrypted DNS only (cached for 5 minutes). Null when System DNS is
      * chosen or the encrypted lookup has no answer; it never asks the network's own resolver.
+     * Names of the home network, which only that resolver knows, have no answer here.
      */
     fun resolveEncrypted(host: String): List<InetAddress>? {
         val provider = UserPreferencesManager.dnsProvider.value
-        if (provider == DnsProvider.SYSTEM || host.isBlank() || ipv4Regex.matches(host) || host.contains(':')) {
+        if (provider == DnsProvider.SYSTEM || host.isBlank() || ipv4Regex.matches(host) || host.contains(':') || DnsRescue.isLocalName(host)) {
             return null
         }
 
@@ -205,6 +232,8 @@ object DnsOverHttpsResolver {
         if (staleEntry != null && staleEntry.expiresAtMs > now && staleEntry.addresses.isNotEmpty()) {
             return staleEntry.addresses
         }
+
+        if (blocked.isPaused(provider, now)) return staleEntry?.addresses?.ifEmpty { null }
 
         val hostLock = inFlightLocks.computeIfAbsent(cacheKey) { Any() }
         try {
@@ -216,7 +245,14 @@ object DnsOverHttpsResolver {
                     }
                 }
 
-                val resolved = runCatching { queryDohAddresses(host, provider) }.getOrNull()
+                val resolved = try {
+                    queryDohAddresses(host, provider).also { blocked.onAnswer(provider) }
+                } catch (_: IOException) {
+                    blocked.onFailure(provider, System.currentTimeMillis())
+                    null
+                } catch (_: RuntimeException) {
+                    null
+                }
                 if (!resolved.isNullOrEmpty()) {
                     if (cache.size > 256) {
                         cache.clear()
@@ -389,7 +425,7 @@ object DnsRescue {
 
     private fun isIpLiteral(host: String) = host.contains(':') || host.all { it.isDigit() || it == '.' }
 
-    private fun isLocalName(host: String): Boolean {
+    fun isLocalName(host: String): Boolean {
         val h = host.lowercase(Locale.ROOT).trimEnd('.')
         return h == "localhost" || '.' !in h || h.endsWith(".local") || h.endsWith(".lan") ||
             h.endsWith(".home") || h.endsWith(".internal") || h.endsWith(".localhost") || h.endsWith(".test")

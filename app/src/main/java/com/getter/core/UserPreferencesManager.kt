@@ -259,7 +259,7 @@ object UserPreferencesManager {
     private val _themeStyle = MutableStateFlow(AppThemeStyle.OBSIDIAN_OLED)
     val themeStyle: StateFlow<AppThemeStyle> = _themeStyle.asStateFlow()
 
-    private val _fontFamily = MutableStateFlow(AppFontFamily.MODERN_SANS)
+    private val _fontFamily = MutableStateFlow(AppFontFamily.DEFAULT)
     val fontFamily: StateFlow<AppFontFamily> = _fontFamily.asStateFlow()
 
     private val _transferCardSize = MutableStateFlow(TransferCardSize.MEDIUM)
@@ -517,6 +517,7 @@ object UserPreferencesManager {
         synchronized(this) {
             if (prefs != null) return
             val shared = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val isNewInstall = shared.all.isEmpty()
             _deleteActionPreference.value = DeleteActionPreference.fromName(
                 shared.getString(KEY_DELETE_ACTION, DeleteActionPreference.ASK_ALWAYS.name)
             )
@@ -525,7 +526,7 @@ object UserPreferencesManager {
                 shared.getString(KEY_THEME_STYLE, AppThemeStyle.OBSIDIAN_OLED.name)
             )
             _fontFamily.value = AppFontFamily.fromName(
-                shared.getString(KEY_FONT_FAMILY, AppFontFamily.MODERN_SANS.name)
+                shared.getString(KEY_FONT_FAMILY, AppFontFamily.DEFAULT.name)
             )
             _transferCardSize.value = TransferCardSize.fromName(
                 shared.getString(KEY_TRANSFER_CARD_SIZE, TransferCardSize.MEDIUM.name)
@@ -549,6 +550,8 @@ object UserPreferencesManager {
             _schedulerEnabled.value = shared.getBoolean(KEY_SCHEDULER_ENABLED, false)
             _schedulerStartMinute.value = shared.getInt(KEY_SCHEDULER_START_MIN, 120).coerceIn(0, 1439)
             _schedulerEndMinute.value = shared.getInt(KEY_SCHEDULER_END_MIN, 360).coerceIn(0, 1439)
+            // New users start with Cloudflare, and the setup window tells them. Whoever updates keeps what they had.
+            if (isNewInstall) shared.edit().putString(KEY_DNS_PROVIDER, DnsProvider.CLOUDFLARE.name).apply()
             _dnsProvider.value = DnsProvider.fromName(shared.getString(KEY_DNS_PROVIDER, DnsProvider.SYSTEM.name))
             _proxyType.value = ProxyType.fromName(shared.getString(KEY_PROXY_TYPE, ProxyType.DIRECT.name))
             _proxyHost.value = shared.getString(KEY_PROXY_HOST, "").orEmpty()

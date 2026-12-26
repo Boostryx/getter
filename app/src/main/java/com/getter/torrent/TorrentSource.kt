@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.getter.core.NetworkConnectionFactory
+import com.getter.search.added.SiteAsker
 import com.getter.core.UserPreferencesManager
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -68,13 +69,14 @@ suspend fun TorrentEngineManager.parseTorrentSource(
             val bytes = try {
                 val code = conn.responseCode
                 if (code !in 200..299) {
-                    throw IllegalStateException("Server returned HTTP $code for .torrent file")
+                    SiteAsker.fileFrom(context, raw) ?: throw IllegalStateException("Server returned HTTP $code for .torrent file")
+                } else {
+                    val contentLen = conn.contentLengthLong
+                    if (contentLen > MAX_TORRENT_FILE_BYTES) {
+                        throw IllegalStateException(".torrent file exceeds 25 MB safety limit")
+                    }
+                    conn.inputStream.use { readBytesLimited(it, MAX_TORRENT_FILE_BYTES) }
                 }
-                val contentLen = conn.contentLengthLong
-                if (contentLen > MAX_TORRENT_FILE_BYTES) {
-                    throw IllegalStateException(".torrent file exceeds 25 MB safety limit")
-                }
-                conn.inputStream.use { readBytesLimited(it, MAX_TORRENT_FILE_BYTES) }
             } finally {
                 conn.disconnect()
             }
