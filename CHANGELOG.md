@@ -8,12 +8,14 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - A Search tab that finds apps, books and videos in one search and downloads them. It searches F-Droid, GitHub, Open Library, the Internet Archive and YouTube, or the web in Getter's browser. Searches go straight to these sites, and only when you search.
 
 ### Changed
+- YouTube qualities now appear several times faster, and most other video sites take less time too.
 - With the phone on its side, the "New download" button now floats at the bottom right, so the tabs have more room.
 
 ### Removed
 - A Wi-Fi permission that Getter never used.
 
 ### Fixed
+- The video tools could stay out of date for days if Getter was closed soon after using them for the first time.
 - Some files saved from websites, such as edited images, were named "download" instead of their real name.
 - The browser's Shield missed popups opened through hidden links.
 - The downloads list could show an old status for a moment, or briefly drop a new download or bring back a deleted one.

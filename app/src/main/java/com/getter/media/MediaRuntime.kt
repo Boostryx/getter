@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -34,6 +35,7 @@ object MediaRuntime {
     private const val TAG = "GetterMedia"
     private const val AUTO_UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
     private const val AUTO_UPDATE_IDLE_POLL_MS = 15_000L
+    private const val PRECOMPILE_IDLE_POLL_MS = 3_000L
 
     data class State(
         val initializing: Boolean = false,
@@ -58,6 +60,8 @@ object MediaRuntime {
 
     private class YtdlpBusyException : IllegalStateException("yt-dlp is busy")
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val precompileMutex = Mutex()
 
     @Volatile
     private var ffmpegPathCache: String? = null
@@ -91,7 +95,10 @@ object MediaRuntime {
                     initError = error
                 )
             }
-            if (ytOk) maybeAutoUpdate(app)
+            if (ytOk) bgScope.launch {
+                maybeAutoUpdate(app)
+                precompileYtdlp(app)
+            }
             ytOk
         }
     }
@@ -130,6 +137,8 @@ object MediaRuntime {
                     _state.update { it.copy(updating = false) }
                     return@withLock Result.failure(failure)
                 }
+                // Not here: the update is done, and compiling takes a while.
+                if (result.isSuccess) bgScope.launch { precompileYtdlp(app) }
                 val message = result.fold({ it }, { tr("Update failed: {0}", friendlyUpdateError(it)) })
                 _state.update { it.copy(updating = false, lastUpdateMessage = message) }
                 result.fold({ Result.success(it) }, { Result.failure(IllegalStateException(message, it)) })
@@ -147,20 +156,36 @@ object MediaRuntime {
         }
     }
 
-    private fun maybeAutoUpdate(app: Context) {
+    private suspend fun maybeAutoUpdate(app: Context) {
         if (!MediaPreferences.autoUpdateYtdlp.value) return
         val last = MediaPreferences.lastAutoUpdateCheckMs
         val now = System.currentTimeMillis()
         if (last > 0L && now - last < AUTO_UPDATE_INTERVAL_MS) return
-        MediaPreferences.lastAutoUpdateCheckMs = now
-        bgScope.launch {
-            // Let the extraction that triggered this go first, then update while yt-dlp is idle.
-            repeat(240) {
-                delay(AUTO_UPDATE_IDLE_POLL_MS)
-                if (activeRuns.get() > 0) return@repeat
-                val result = runCatching { updateYtdlp(app, quietWhenBusy = true) }.getOrNull()
-                if (result?.exceptionOrNull() !is YtdlpBusyException) return@launch
+        // Let the extraction that triggered this go first, then update while yt-dlp is idle.
+        repeat(240) {
+            delay(AUTO_UPDATE_IDLE_POLL_MS)
+            if (activeRuns.get() > 0) return@repeat
+            // Not earlier: closing Getter while this waits must not skip the update for days.
+            MediaPreferences.lastAutoUpdateCheckMs = now
+            val result = runCatching { updateYtdlp(app, quietWhenBusy = true) }.getOrNull()
+            if (result?.exceptionOrNull() !is YtdlpBusyException) return
+        }
+    }
+
+    /** Python compiles all of yt-dlp each time it starts, unless the compiled code is kept. */
+    private suspend fun precompileYtdlp(app: Context) = precompileMutex.withLock {
+        val files = YtdlpFiles(app)
+        if (!files.needsPrecompiling()) return@withLock
+        val precompiled = files.precompile() ?: return@withLock
+        // Like an update, the swap must not touch a running yt-dlp.
+        while (true) {
+            val done = updateMutex.withLock {
+                runGate.withLock {
+                    (activeRuns.get() == 0).also { idle -> if (idle) files.use(precompiled) }
+                }
             }
+            if (done) return@withLock
+            delay(PRECOMPILE_IDLE_POLL_MS)
         }
     }
 
@@ -227,9 +252,28 @@ object MediaRuntime {
         if (!ensureReady(context)) throw IllegalStateException(_state.value.initError ?: "The video tools aren't ready yet. Check your connection and try again.")
         runGate.withLock { activeRuns.incrementAndGet() }
         try {
-            return runYtdlpRegistered(request, processId, onLine)
+            return WebViewScripts.serving(context) { socketPath ->
+                helpWithYouTube(context, request, socketPath)
+                runYtdlpRegistered(request, processId, onLine)
+            }
         } finally {
             activeRuns.decrementAndGet()
+        }
+    }
+
+    /**
+     * Adds the plugin that solves YouTube's scripts in WebView, or only remembers the solutions without a [socketPath].
+     * Other sites can show YouTube videos too, so it is always there; it does nothing until one is found.
+     */
+    private fun helpWithYouTube(context: Context, request: YoutubeDLRequest, socketPath: String?) {
+        try {
+            val files = YtdlpFiles(context)
+            val plugins = files.pluginDir()
+            request.addOption("--plugin-dirs", plugins.absolutePath)
+            val cache = files.cacheDir(_state.value.ytdlpVersion).absolutePath
+            request.addOption("--extractor-args", "youtubejsc-getterwebview:cache=$cache;socket=${socketPath.orEmpty()}")
+        } catch (e: IOException) {
+            Log.w(TAG, "The WebView plugin couldn't be installed", e)
         }
     }
 
