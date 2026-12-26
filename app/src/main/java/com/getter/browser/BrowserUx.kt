@@ -122,50 +122,91 @@ object SearchSuggestions {
 }
 
 /**
- * Decides when scrolling a page should hide or bring back the browser toolbars.
- * Small movements inside the dead zone never change anything, a change of direction starts
- * counting again, and right after a change the next few events are ignored so that the page
- * resizing under the toolbars cannot flip them straight back.
+ * Decides when scrolling a page should hide or bring back the browser's bars.
+ * Only a finger counts, with the glide after it: pages also scroll on their own. Nothing changes while the finger is
+ * still on the page, small movements never change anything, and a change of direction starts counting again.
  */
 class ScrollCollapseTracker(
-    private val collapseThresholdPx: Float,
-    private val expandThresholdPx: Float = collapseThresholdPx,
-    private val cooldownMs: Long = 250L
+    private val hideAfterPx: Float,
+    private val showAfterPx: Float,
+    private val glideGapMs: Long = 200L
 ) {
+    /** What is below the visible part of the page. */
+    enum class Below {
+        ROOM,
+
+        /** The page ends too soon to fill the place of the bars. */
+        NO_ROOM,
+
+        /** The page is scrolled to its end, and the bars cover it. */
+        COVERED_END
+    }
+
     var collapsed: Boolean = false
         private set
+    private var wanted = false
     private var accumulated = 0f
-    private var lockedUntilMs = 0L
+    private var below = Below.ROOM
+    private var isTouched = false
+    private var isZooming = false
+    private var hasScrolled = false
+    private var glidesUntilMs = 0L
+
+    fun onFingerDown() {
+        isTouched = true
+        isZooming = false
+        hasScrolled = false
+        accumulated = 0f
+        wanted = collapsed
+    }
+
+    fun onSecondFinger() {
+        isZooming = true
+        wanted = collapsed
+    }
+
+    /** Returns true when [collapsed] changed. */
+    fun onFingerUp(nowMs: Long): Boolean {
+        isTouched = false
+        glidesUntilMs = if (hasScrolled && !isZooming) nowMs + glideGapMs else 0L
+        return settle()
+    }
 
     /**
      * @param dy scroll change in pixels, positive when the page moves further down.
      * @param atTop the page cannot scroll further up.
-     * @param atBottom the page cannot scroll further down.
-     * @return the new collapsed state when it changes, otherwise null.
+     * @return true when [collapsed] changed.
      */
-    fun onScroll(dy: Int, atTop: Boolean, atBottom: Boolean, nowMs: Long): Boolean? {
-        if (atTop || atBottom) return update(false, nowMs)
-        if (nowMs < lockedUntilMs) {
+    fun onScroll(dy: Int, atTop: Boolean, below: Below, nowMs: Long): Boolean {
+        this.below = below
+        if (atTop || below == Below.COVERED_END) {
             accumulated = 0f
-            return null
+            wanted = !atTop
+            return settle()
         }
-        if (dy == 0) return null
+        if (dy == 0 || isZooming || (!isTouched && nowMs >= glidesUntilMs)) return false
+        if (isTouched) hasScrolled = true else glidesUntilMs = nowMs + glideGapMs
         if (accumulated != 0f && (dy > 0) != (accumulated > 0f)) accumulated = 0f
         accumulated += dy
-        if (!collapsed && accumulated >= collapseThresholdPx) return update(true, nowMs)
-        if (collapsed && -accumulated >= expandThresholdPx) return update(false, nowMs)
-        return null
+        if (accumulated >= hideAfterPx) wanted = true
+        if (-accumulated >= showAfterPx) wanted = false
+        return settle()
     }
 
-    /** Brings the toolbars back (page change, tab switch, ...). Returns false when that changed the state. */
-    fun reset(nowMs: Long): Boolean? = update(false, nowMs)
-
-    private fun update(target: Boolean, nowMs: Long): Boolean? {
+    /** Brings the bars back (page change, tab switch, ...). */
+    fun reset() {
+        isTouched = false
+        glidesUntilMs = 0L
         accumulated = 0f
-        if (collapsed == target) return null
-        collapsed = target
-        lockedUntilMs = nowMs + cooldownMs
-        return target
+        wanted = false
+        collapsed = false
+    }
+
+    private fun settle(): Boolean {
+        if (isTouched || wanted == collapsed || (wanted && below == Below.NO_ROOM)) return false
+        collapsed = wanted
+        accumulated = 0f
+        return true
     }
 }
 

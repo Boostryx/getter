@@ -216,6 +216,10 @@ dependencies {
 
     implementation(libs.androidx.webkit)
 
+    // Read the site files and pages of sources people add to Search.
+    implementation(libs.jsoup)
+    implementation(libs.snakeyaml.engine)
+
     implementation(libs.libtorrent4j)
     implementation(libs.libtorrent4j.android.arm64)
     implementation(libs.libtorrent4j.android.arm)

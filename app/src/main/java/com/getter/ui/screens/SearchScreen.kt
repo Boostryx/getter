@@ -39,11 +39,15 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -55,7 +59,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -76,6 +82,7 @@ import com.getter.search.SearchFile
 import com.getter.search.SearchResult
 import com.getter.search.SearchSession
 import com.getter.search.SearchState
+import com.getter.search.added.AddedSources
 import com.getter.ui.search.AppTile
 import com.getter.ui.search.BookTile
 import com.getter.ui.search.MusicTile
@@ -87,6 +94,8 @@ import com.getter.ui.search.SHORT_SCREEN
 import com.getter.ui.search.SQUARE_TILE
 import com.getter.ui.search.SearchDetails
 import com.getter.ui.search.SearchField
+import com.getter.ui.search.SourcesModel
+import com.getter.ui.search.SourcesPage
 import com.getter.ui.search.StayAtStart
 import com.getter.ui.search.TORRENT_CARD
 import com.getter.ui.search.VideoTile
@@ -224,12 +233,24 @@ private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, isNar
     val context = LocalContext.current
     val recent by RecentSearches.items.collectAsStateWithLifecycle()
     val field = remember { FocusRequester() }
-    LaunchedEffect(Unit) { RecentSearches.load(context) }
+    val sources: SourcesModel = viewModel()
+    val added by AddedSources.items.collectAsStateWithLifecycle()
+    var showHint by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        RecentSearches.load(context)
+        AddedSources.load(context)
+        showHint = !AddedSources.isHintHidden(context)
+    }
     LazyColumn(contentPadding = PaddingValues(start = side, end = side, top = 16.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
         if (!isShort) {
             item {
-                Text(tr("Search"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Search"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { sources.open(SourcesPage.LIST) }) {
+                        Icon(Icons.Filled.Tune, contentDescription = tr("Search Sources"), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
             }
         }
         item {
@@ -256,6 +277,18 @@ private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, isNar
                 }
             }
         }
+        if (showHint && added.isEmpty()) {
+            item {
+                SourcesHint(
+                    onOpen = { sources.open(SourcesPage.GUIDE) },
+                    onHide = {
+                        AddedSources.hideHint(context)
+                        showHint = false
+                    },
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+            }
+        }
         if (recent.isNotEmpty()) {
             item {
                 SectionTitle(tr("Recent"), tr("Clear")) { RecentSearches.clear(context) }
@@ -270,6 +303,27 @@ private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, isNar
                     Text(query, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+        }
+    }
+}
+
+/** Tells people that they can add sources, until they have or don't want to know. */
+@Composable
+private fun SourcesHint(onOpen: () -> Unit, onHide: () -> Unit, modifier: Modifier) {
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
+            Icon(Icons.Filled.Extension, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(tr("Want more results?"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Quiet(tr("Add your own torrent sites"), maxLines = 2)
+            }
+            IconButton(onClick = onHide) { Icon(Icons.Filled.Clear, contentDescription = tr("Hide"), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
@@ -474,6 +528,13 @@ private fun ListEnd(state: SearchState, category: SearchCategory?, actions: Sear
         problems.forEach { Quiet(it, Modifier.padding(top = 6.dp), maxLines = 3) }
         if (problems.isNotEmpty() && !state.isSearching) {
             TextButton(onClick = { SearchSession.retryProblems(context) }) { Text(tr("Retry")) }
+        }
+        if (category == null || category == SearchCategory.TORRENTS) {
+            val sources: SourcesModel = viewModel()
+            TextButton(onClick = { sources.open(SourcesPage.LIST) }) {
+                Icon(Icons.Filled.Extension, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
+                Text(tr("Add more sources"))
+            }
         }
         TextButton(onClick = { actions.searchWeb(state.query) }) {
             Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))

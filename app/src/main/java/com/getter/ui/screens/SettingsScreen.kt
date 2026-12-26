@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
@@ -66,6 +67,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.getter.BuildConfig
 import com.getter.core.AppUpdateState
 import com.getter.core.DeleteActionPreference
@@ -95,6 +98,7 @@ import com.getter.core.SystemFileIntegration
 import com.getter.core.TorrentEncryptionMode
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
+import com.getter.search.added.AddedSources
 import com.getter.service.DownloadForegroundService
 import com.getter.ui.components.AboutUpdatesSettingsCard
 import com.getter.ui.components.AppIconPicker
@@ -110,6 +114,8 @@ import com.getter.ui.components.PowerNetworkSettingsContent
 import com.getter.ui.components.SaveLocationSelectorRow
 import com.getter.ui.components.SettingsTopSupportCard
 import com.getter.ui.components.TorrentSettingsCard
+import com.getter.ui.search.SourcesList
+import com.getter.ui.search.SourcesModel
 import com.getter.ui.theme.AppFontFamily
 import com.getter.ui.theme.AppThemeStyle
 import com.getter.ui.theme.TransferCardSize
@@ -278,6 +284,7 @@ internal fun SettingsScreen(
             "storage",
             "media",
             "torrents",
+            "search_sources",
             "advanced",
             "about_updates"
         )
@@ -1113,6 +1120,10 @@ internal fun SettingsScreen(
                 }
             }
 
+            item(key = "sec_search_sources") {
+                SearchSourcesCard(expanded = "search_sources" in expandedSet, onToggle = { toggleSection("search_sources") })
+            }
+
             item(key = "sec_advanced") {
                 SettingsAccordionCard(
                     title = tr("Network, Schedule & Advanced"),
@@ -1191,6 +1202,23 @@ internal fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchSourcesCard(expanded: Boolean, onToggle: () -> Unit) {
+    val sources: SourcesModel = viewModel()
+    val added by AddedSources.items.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { AddedSources.load(context) }
+    SettingsAccordionCard(
+        title = tr("Search Sources"),
+        subtitle = if (added.isEmpty()) tr("Add torrent sites to the Search tab") else added.joinToString(", ") { it.displayName },
+        icon = Icons.Default.Extension,
+        expanded = expanded,
+        onToggle = onToggle
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { SourcesList(sources) }
     }
 }
 

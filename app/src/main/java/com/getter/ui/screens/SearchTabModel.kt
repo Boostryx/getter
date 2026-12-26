@@ -1,5 +1,6 @@
 package com.getter.ui.screens
 
+import android.app.Application
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -8,7 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.getter.search.SearchCategory
 import com.getter.search.SearchException
@@ -21,7 +22,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 
 /** What the Search tab shows. A ViewModel, so it is still there after another tab or a turn of the phone. */
-class SearchTabModel : ViewModel() {
+class SearchTabModel(app: Application) : AndroidViewModel(app) {
     var text by mutableStateOf("")
 
     /** Null shows every category together. */
@@ -66,7 +67,7 @@ class SearchTabModel : ViewModel() {
     private suspend fun lookUp(result: SearchResult): FilesState {
         files[result.id] = FilesState.Loading
         val answer = try {
-            FilesState.Ready(SearchSession.filesOf(result))
+            FilesState.Ready(SearchSession.filesOf(getApplication(), result))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

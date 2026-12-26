@@ -49,10 +49,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -60,6 +58,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -177,6 +176,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -198,7 +198,6 @@ import com.getter.browser.ClosedTabSnapshot
 import com.getter.browser.CosmeticRules
 import com.getter.browser.DataUriParser
 import com.getter.browser.IntentUrlParser
-import com.getter.browser.ScrollCollapseTracker
 import com.getter.browser.SearchSuggestions
 import com.getter.browser.ShieldHostRules
 import com.getter.browser.TabManager
@@ -220,6 +219,8 @@ import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
 import com.getter.media.StreamKind
+import com.getter.search.added.SourceChecker
+import com.getter.ui.browser.AddToSearchButton
 import com.getter.ui.browser.BlockedOpenKind
 import com.getter.ui.browser.BlockedOpenNotice
 import com.getter.ui.browser.BlockedOpenPill
@@ -246,6 +247,7 @@ import com.getter.ui.browser.PopupApproval
 import com.getter.ui.browser.PopupGuard
 import com.getter.ui.browser.SearchEngineDialog
 import com.getter.ui.browser.SitePermissionDialog
+import com.getter.ui.browser.SlidingBars
 import com.getter.ui.browser.SitePermissionPrompt
 import com.getter.ui.browser.SslErrorDialog
 import com.getter.ui.browser.SslErrorPrompt
@@ -276,6 +278,7 @@ import com.getter.ui.browser.loadAssetScript
 import com.getter.ui.browser.loadAssetText
 import com.getter.ui.browser.mapFriendlyWebError
 import com.getter.ui.browser.parseHostName
+import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.browser.setWebSqlEnabled
 import com.getter.ui.browser.sslErrorReason
 import com.getter.ui.components.AutoFitText
@@ -352,9 +355,10 @@ fun BrowserScreen(
     ) -> Unit = { _, _, _, _, _, _ -> },
     // True while a page video is fullscreen, so the app shell can hide its own navigation.
     onFullscreenChanged: (Boolean) -> Unit = {},
-    // True while scrolling down a page has tucked the browser toolbars away, so a phone's bottom
-    // navigation bar can step aside too.
-    onChromeCollapsedChanged: (Boolean) -> Unit = {}
+    // A site's file is open that Search can use.
+    onAddToSearch: (String) -> Unit = {},
+    // Slides the browser's bars away while scrolling down a page, together with the app's own tabs below them.
+    bars: SlidingBars = rememberSlidingBars()
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -481,17 +485,7 @@ fun BrowserScreen(
     var remoteSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var clipboardHasUrl by remember { mutableStateOf(false) }
 
-    // Collapsing toolbars: scrolling down a page tucks the address bar and bottom bar away.
-    var chromeCollapsed by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val scrollTracker = remember(density) {
-        with(density) {
-            ScrollCollapseTracker(
-                collapseThresholdPx = 32.dp.toPx(),
-                expandThresholdPx = 20.dp.toPx()
-            )
-        }
-    }
     // Pull-to-refresh: how far the page is being pulled down, and when the page last reported
     // being pulled past its top edge (per tab), so only real page-level pulls count.
     var pullDistancePx by remember { mutableFloatStateOf(0f) }
@@ -1273,7 +1267,7 @@ fun BrowserScreen(
         }
     }
 
-    // Collapsing toolbars
+    // Sliding bars
     val chromeCollapseAllowed = isVisible &&
         !BrowserTab.isNewTabUrl(activeTab.url) &&
         !omniboxFocused &&
@@ -1281,20 +1275,19 @@ fun BrowserScreen(
         !showTabSwitcher &&
         refreshTargetTask == null &&
         customFullscreenView == null &&
+        !bars.isTypingInPage &&
         tabErrors[activeTab.id] == null
     val chromeCollapseAllowedState = rememberUpdatedState(chromeCollapseAllowed)
-    val chromeHidden = chromeCollapsed && chromeCollapseAllowed
-    fun expandChrome() {
-        scrollTracker.reset(SystemClock.uptimeMillis())
-        chromeCollapsed = false
+    // Another tab, or a reason the bars must stay (typing, find bar, ...), brings them back.
+    LaunchedEffect(activeTab.id, chromeCollapseAllowed) { bars.show() }
+    LaunchedEffect(isVisible, omniboxFocused) { bars.usePage(isVisible && !omniboxFocused) }
+    DisposableEffect(bars) {
+        bars.page = { webViewPool[tabManager.activeTab.value.id] as? GetterWebView }
+        onDispose {
+            bars.page = { null }
+            bars.show()
+        }
     }
-    // A new tab, or a reason the toolbars must stay (typing, find bar, ...), brings them back.
-    LaunchedEffect(activeTab.id, chromeCollapseAllowed) {
-        if (!chromeCollapseAllowed || chromeCollapsed) expandChrome()
-    }
-    val latestOnChromeCollapsedChanged by rememberUpdatedState(onChromeCollapsedChanged)
-    LaunchedEffect(chromeHidden) { latestOnChromeCollapsedChanged(chromeHidden) }
-    DisposableEffect(Unit) { onDispose { latestOnChromeCollapsedChanged(false) } }
 
     // Address bar: live search suggestions
     LaunchedEffect(omniboxFocused, addressInput, activeTab.isIncognito, searchSuggestionsEnabled, searchEngine) {
@@ -1447,17 +1440,12 @@ fun BrowserScreen(
             // The page itself (not an inner scroller such as a map) was pulled past its top edge.
             onTopOverscroll = { topOverscrollAtMs[tab.id] = SystemClock.uptimeMillis() }
 
-            // Scrolling down tucks the toolbars away, scrolling up (or reaching either end) brings them back.
+            // Scrolling down slides the bars away, scrolling up (or reaching the top) brings them back.
             setOnScrollChangeListener { v, _, newScrollY, _, oldScrollY ->
                 if (tabManager.activeTab.value.id != tab.id || !chromeCollapseAllowedState.value) {
                     return@setOnScrollChangeListener
                 }
-                scrollTracker.onScroll(
-                    dy = newScrollY - oldScrollY,
-                    atTop = !v.canScrollVertically(-1),
-                    atBottom = !v.canScrollVertically(1),
-                    nowMs = SystemClock.uptimeMillis()
-                )?.let { chromeCollapsed = it }
+                bars.onScroll(newScrollY - oldScrollY, atTop = !v.canScrollVertically(-1), roomBelow = (v as GetterWebView).roomBelow)
             }
 
             // Pull-to-refresh. Only watches touches (never consumes them), and only arms when the page is
@@ -1489,6 +1477,11 @@ fun BrowserScreen(
                 // Only watches the gesture and returns false, so the WebView still handles clicks itself.
                 @SuppressLint("ClickableViewAccessibility")
                 override fun onTouch(v: View, event: MotionEvent): Boolean {
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> bars.onFingerDown()
+                        MotionEvent.ACTION_POINTER_DOWN -> bars.onSecondFinger()
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> bars.onFingerUp()
+                    }
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             downX = event.x
@@ -2059,6 +2052,7 @@ fun BrowserScreen(
                         return
                     }
                     tabErrors.remove(tab.id)
+                    if (tabManager.activeTab.value.id == tab.id) bars.show(isNewPage = true)
                     MediaSniffer.onPageStarted(tab.id, safeUrl)
                     if (tab.isIncognito) IncognitoCookieFallback.noteVisit(safeUrl)
                     val previousTabUrl = tabManager.tabs.value.firstOrNull { it.id == tab.id }?.url
@@ -2174,6 +2168,7 @@ fun BrowserScreen(
                     }
                     httpAuthAttempts.remove(tab.id)
                     pendingMainFrameUrls.remove(tab.id)
+                    if (tabManager.activeTab.value.id == tab.id && chromeCollapseAllowedState.value) bars.onPageLoaded()
                     val shieldActiveForPage = UserPreferencesManager.browserShieldEnabled.value &&
                         !isHostWhitelisted(pageHost, UserPreferencesManager.browserWhitelistedHosts.value)
                     if (shieldActiveForPage) {
@@ -2994,6 +2989,7 @@ fun BrowserScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(with(bars) { Modifier.browserFrame() })
             .background(MaterialTheme.colorScheme.background)
             // Hidden behind another screen: keep it out of TalkBack and other accessibility services.
             .then(if (isVisible) Modifier else Modifier.clearAndSetSemantics { })
@@ -3301,19 +3297,15 @@ fun BrowserScreen(
                     MaterialTheme.colorScheme.surface
                 },
                 tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = with(bars) { Modifier.zIndex(1f).addressBar() }.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(chromeCutoutInsets)
                 ) {
-                    // Tucked away while scrolling down a page; the progress bar below stays visible.
-                    AnimatedVisibility(
-                        visible = !chromeHidden,
-                        enter = expandVertically(tween(180)) + fadeIn(tween(180)),
-                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
-                    ) {
+                    // Slides away while scrolling down a page.
+                    Box(modifier = with(bars) { Modifier.addressRow() }) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 6.dp),
@@ -3638,7 +3630,8 @@ fun BrowserScreen(
                         }
                     }
 
-                    AnimatedVisibility(visible = showFindBar) {
+                    // Fades, because growing would change the page's height on every frame.
+                    AnimatedVisibility(visible = showFindBar, enter = fadeIn(tween(150)), exit = fadeOut(tween(120))) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -3753,6 +3746,8 @@ fun BrowserScreen(
                         (showQuickActions || clipboardHasUrl || bookmarkMatches.isNotEmpty() || historyMatches.isNotEmpty() ||
                             (candidateQuery.isNotEmpty() && !isWebUrl(candidateQuery)))
 
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = with(bars) { Modifier.addressBarEnd() })
+                    // Lies over the page.
                     AnimatedVisibility(
                         visible = showSuggestions,
                         enter = fadeIn(tween(150)),
@@ -3954,22 +3949,6 @@ fun BrowserScreen(
                             }
                         }
                     }
-
-                    val smoothProgress by animateFloatAsState(
-                        targetValue = (progress / 100f).coerceIn(0f, 1f),
-                        animationSpec = tween(durationMillis = 160),
-                        label = "webview_progress"
-                    )
-                    if (pageLoading && progress in 1..99) {
-                        LinearProgressIndicator(
-                            progress = { smoothProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.5.dp)
-                        )
-                    } else {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
                 }
             }
         }
@@ -3985,7 +3964,7 @@ fun BrowserScreen(
             webViewRecreateNonce
 
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = with(bars) { Modifier.page() },
                 factory = { ctx ->
                     FrameLayout(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(
@@ -4017,6 +3996,30 @@ fun BrowserScreen(
                     }
                 }
             )
+
+            // Over the page: in a row of its own it would change the page's height with every load.
+            val smoothProgress by animateFloatAsState(
+                targetValue = (progress / 100f).coerceIn(0f, 1f),
+                animationSpec = tween(durationMillis = 160),
+                label = "webview_progress"
+            )
+            if (pageLoading && progress in 1..99 && customFullscreenView == null) {
+                LinearProgressIndicator(
+                    progress = { smoothProgress },
+                    modifier = with(bars) { Modifier.pageTop() }
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                )
+            }
+            if (omniboxFocused && !BrowserTab.isNewTabUrl(activeTab.url)) {
+                // A touch on the page only closes the address bar.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.4f))
+                        .pointerInput(Unit) { detectTapGestures(onPress = { focusManager.clearFocus() }) }
+                )
+            }
 
             if (pullDistancePx > 0f) {
                 val pullFraction = (pullDistancePx / pullTriggerPx).coerceIn(0f, 1f)
@@ -4172,6 +4175,18 @@ fun BrowserScreen(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .then(with(bars) { Modifier.abovePageEnd() })
+                    .padding(16.dp)
+            )
+
+            val siteFileVisible = isVisible && !showTabSwitcher && customFullscreenView == null && activeTabError.isNullOrBlank() &&
+                SourceChecker.isSiteFileLink(activeTab.url)
+            AddToSearchButton(
+                visible = siteFileVisible,
+                onClick = { onAddToSearch(activeTab.url) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(with(bars) { Modifier.abovePageEnd() })
                     .padding(16.dp)
             )
 
@@ -4192,7 +4207,8 @@ fun BrowserScreen(
                 onDismiss = { blockedOpenNotice = null },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = 16.dp, end = 16.dp, bottom = if (mediaButtonVisible) 76.dp else 16.dp)
+                    .then(with(bars) { Modifier.abovePageEnd() })
+                    .padding(start = 16.dp, end = 16.dp, bottom = if (mediaButtonVisible || siteFileVisible) 76.dp else 16.dp)
             )
 
             customFullscreenView?.let { fsView ->
@@ -4287,6 +4303,7 @@ fun BrowserScreen(
                 exit = fadeOut() + slideOutVertically(targetOffsetY = { it }),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .then(with(bars) { Modifier.abovePageEnd() })
                     .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = if (showTabSwitcher) 76.dp else 12.dp)
             ) {
                 // Themed like the rest of the browser (not the default inverted colours).
@@ -4309,11 +4326,7 @@ fun BrowserScreen(
         }
 
         if (!isLandscape && !showTabSwitcher && customFullscreenView == null) {
-            AnimatedVisibility(
-                visible = !chromeHidden,
-                enter = expandVertically(tween(180), expandFrom = Alignment.Top) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(180), shrinkTowards = Alignment.Top) + fadeOut(tween(140))
-            ) {
+            bars.Toolbar {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 1.dp,

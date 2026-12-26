@@ -1,5 +1,6 @@
 package com.getter.search
 
+import com.getter.search.added.AddedSource
 import com.getter.ui.search.noneAnswered
 import com.getter.ui.search.problemsOf
 import org.junit.Assert.assertEquals
@@ -8,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchProblemTextTest {
-    private fun state(vararg sources: Pair<SearchSourceId, SourceState>) = SearchState(query = "chess", sources = mapOf(*sources))
+    private fun state(vararg sources: Pair<SearchSource, SourceState>) = SearchState(query = "chess", sources = mapOf(*sources))
     private fun problem(problem: SearchProblem) = SourceState.Problem(problem)
 
     @Test
@@ -31,5 +32,17 @@ class SearchProblemTextTest {
         assertFalse(noneAnswered(state, SearchCategory.APPS))
         assertEquals(listOf("GitHub is busy. Try again in a minute."), problemsOf(state, SearchCategory.APPS))
         assertTrue(problemsOf(state(SearchSourceId.F_DROID to SourceState.Done(0)), null).isEmpty())
+    }
+
+    @Test
+    fun manyProblemsTakeOneLine() {
+        val added = (1..4).map { AddedSource("site:$it", "Site $it", isServer = false) to problem(SearchProblem.OFFLINE) }
+        val state = state(SearchSourceId.F_DROID to SourceState.Done(3), *added.toTypedArray())
+        assertEquals(listOf("4 sources gave no answer: Site 1, Site 2, Site 3, Site 4"), problemsOf(state, null))
+        val two = state(SearchSourceId.F_DROID to SourceState.Done(3), added[0], added[1].first to problem(SearchProblem.HUMAN_CHECK))
+        assertEquals(
+            listOf("Couldn't reach Site 1. It may be down, or blocked on your network.", "Site 2 wants to check that you're human, so Getter can't search it."),
+            problemsOf(two, null)
+        )
     }
 }
