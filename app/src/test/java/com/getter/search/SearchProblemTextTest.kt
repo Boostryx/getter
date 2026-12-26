@@ -19,6 +19,13 @@ class SearchProblemTextTest {
     }
 
     @Test
+    fun aListKeptOnThePhoneIsNoSignOfAConnection() {
+        val state = state(SearchSourceId.ARCHIVE_TORRENTS to problem(SearchProblem.OFFLINE), SearchSourceId.FOSS_TORRENTS to SourceState.Done(0))
+        assertTrue(noneAnswered(state, SearchCategory.TORRENTS))
+        assertEquals(listOf("Check your connection and try again."), problemsOf(state, null))
+    }
+
+    @Test
     fun aBusySourceIsNamedWhileOthersAnswer() {
         val state = state(SearchSourceId.F_DROID to SourceState.Done(3), SearchSourceId.GITHUB to problem(SearchProblem.BUSY))
         assertFalse(noneAnswered(state, SearchCategory.APPS))

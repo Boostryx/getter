@@ -5,9 +5,10 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 ## [Unreleased]
 
 ### Added
-- A Search tab that finds apps, books and videos in one search and downloads them. It searches F-Droid, GitHub, Open Library, the Internet Archive and YouTube, or the web in Getter's browser. Searches go straight to these sites, and only when you search.
+- A Search tab that finds apps, books, scientific papers, videos, music, pictures and torrents in one search and downloads them. It searches F-Droid, GitHub, Open Library, arXiv, the Internet Archive, YouTube, SoundCloud, Wikimedia Commons, Openverse and FOSS Torrents, or the web in Getter's browser. Searches go straight to these sites, and only when you search.
 
 ### Changed
+- SoundCloud links now open about three times faster.
 - YouTube qualities now appear several times faster, and most other video sites take less time too.
 - Some sites that turn downloaders away, such as Bandcamp, now work: Getter reads the page with the phone's browser engine when a site refuses the normal connection.
 - With the phone on its side, the "New download" button now floats at the bottom right, so the tabs have more room.
@@ -16,6 +17,8 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - A Wi-Fi permission that Getter never used.
 
 ### Fixed
+- The keyboard could "correct" a link typed into New Download or Add Torrent into a different address.
+- Resized pictures from Wikipedia and Wikimedia Commons could fail to download.
 - Videos from some sites, such as TED, were saved without sound.
 - Many Vimeo videos asked for a sign-in they don't need. Copy-protected ones now say so at once.
 - The video tools could stay out of date for days if Getter was closed soon after using them for the first time.

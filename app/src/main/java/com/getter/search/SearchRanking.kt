@@ -18,7 +18,7 @@ internal fun mergeResults(query: String, bySource: Map<SearchSourceId, List<Sear
             .filter { it.match < NO_MATCH || source in TRUSTED_MATCHES }
             // Stable, so equally good results keep the order their source gave them.
             .sortedWith(compareBy({ it.match }, { !it.result.isFree }))
-            .mapIndexed { turn, ranked -> ranked.copy(turn = turn) }
+            .mapIndexed { place, ranked -> ranked.copy(turn = if (source == SearchSourceId.ARXIV) place * PAPER_TURNS + 2 else place) }
     }
         .sortedWith(compareBy({ it.match }, { !it.countsAsFree }, { it.turn }))
         .map { it.result }
@@ -30,17 +30,23 @@ internal fun mergeResults(query: String, bySource: Map<SearchSourceId, List<Sear
 }
 
 private data class Ranked(val result: SearchResult, val match: Int, val turn: Int = 0) {
-    // YouTube doesn't say which videos are free to share, so its results aren't held back for it.
-    val countsAsFree: Boolean get() = result.isFree || result.source == SearchSourceId.YOUTUBE
+    // These rarely say what is free to share, so their results aren't held back for it.
+    val countsAsFree: Boolean get() = result.isFree || result.source.needsVideoTools
 }
 
 private const val NO_MATCH = 3
 
+/** Most people look for books, so a paper comes up only every few turns, unless its title is exactly the search. */
+private const val PAPER_TURNS = 3
+
 /** Sources that look further than the title, so a result without the words can still be the right one. */
-private val TRUSTED_MATCHES = setOf(SearchSourceId.F_DROID, SearchSourceId.GITHUB, SearchSourceId.YOUTUBE, SearchSourceId.OPEN_LIBRARY)
+private val TRUSTED_MATCHES = setOf(
+    SearchSourceId.F_DROID, SearchSourceId.GITHUB, SearchSourceId.YOUTUBE, SearchSourceId.OPEN_LIBRARY,
+    SearchSourceId.SOUNDCLOUD, SearchSourceId.COMMONS_SOUNDS, SearchSourceId.COMMONS_PICTURES
+)
 
 /** Where a title that is exactly the search tells the right result: apps and books have one name, videos don't. */
-private val EXACT_NAMES = setOf(SearchSourceId.F_DROID, SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS)
+private val EXACT_NAMES = setOf(SearchSourceId.F_DROID, SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS, SearchSourceId.ARXIV)
 
 /** 0: the title is what was searched for. 1: it has every word. 2: title and maker have them together. 3: neither. */
 private fun titleMatch(result: SearchResult, words: List<String>): Int {
@@ -48,6 +54,8 @@ private fun titleMatch(result: SearchResult, words: List<String>): Int {
     return when {
         words.isEmpty() -> 1
         title == words && result.source in EXACT_NAMES -> 0
+        // A short list of programs: one named there is what was meant, not a talk about it.
+        result.source == SearchSourceId.FOSS_TORRENTS && title.containsAll(words) -> 0
         words.all { word -> title.any { it.startsWith(word) } } -> 1
         words.all { word -> (title + searchWords(result.subtitle)).any { it.startsWith(word) } } -> 2
         else -> NO_MATCH

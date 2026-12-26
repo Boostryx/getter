@@ -48,10 +48,24 @@ internal object ArchiveVideosSource {
     }
 }
 
+internal object ArchiveMusicSource {
+    // Whole collections that someone put in one item. Nobody downloads those from a phone.
+    private const val LARGEST = 20_000_000_000L
+
+    suspend fun search(query: String): List<SearchResult> {
+        // Much of the music there was uploaded without permission, so only what says it may be shared is shown.
+        val q = "${ArchiveOrg.titleOrMakerQuery(query)} AND mediatype:audio AND ${ArchiveOrg.FREE_LICENCE} AND item_size:[1 TO $LARGEST]"
+        return ArchiveOrg.parseSearch(SearchHttp.get(ArchiveOrg.searchUrl(q)), SearchSourceId.ARCHIVE_MUSIC)
+    }
+}
+
 /** What the archive.org sources share: the search, the licence check and the list of files. */
 internal object ArchiveOrg {
     private const val LAST_PUBLIC_DOMAIN_YEAR = 1930
     private const val MAX_FILES = 60
+
+    /** Also covers what is no longer in copyright, which has an address there too. */
+    const val FREE_LICENCE = "licenseurl:*creativecommons.org*"
 
     fun imageUrl(id: String): String = "https://archive.org/services/img/${encodePath(id)}"
 
@@ -60,12 +74,21 @@ internal object ArchiveOrg {
 
     /** Every word must be in the title. Characters with a meaning in the search language are dropped. */
     fun titleQuery(query: String): String {
-        val words = query.split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotBlank() }
-        return if (words.isEmpty()) "title:(\"\")" else "title:(${words.joinToString(" AND ") { it.lowercase(Locale.ROOT) }})"
+        val words = wordsOf(query)
+        return if (words.isEmpty()) "title:(\"\")" else "title:(${words.joinToString(" AND ")})"
     }
 
+    /** Music is looked for by its artist as often as by its name. */
+    fun titleOrMakerQuery(query: String): String {
+        val words = wordsOf(query)
+        return if (words.isEmpty()) titleQuery(query) else words.joinToString(" AND ") { "(title:$it OR creator:$it)" }
+    }
+
+    private fun wordsOf(query: String): List<String> =
+        query.split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotBlank() }.map { it.lowercase(Locale.ROOT) }
+
     fun searchUrl(q: String): String {
-        val fields = listOf("identifier", "title", "creator", "year", "licenseurl", "possible-copyright-status", "runtime")
+        val fields = listOf("identifier", "title", "creator", "year", "licenseurl", "possible-copyright-status", "runtime", "mediatype", "item_size")
             .joinToString("") { "&fl%5B%5D=$it" }
         return "https://archive.org/advancedsearch.php?output=json&rows=40&sort%5B%5D=downloads+desc$fields&q=${encodeQuery(q)}"
     }
@@ -85,9 +108,20 @@ internal object ArchiveOrg {
                 durationSeconds = doc.firstText("runtime")?.let(::secondsOf),
                 freeMark = freeMark(doc.firstText("licenseurl"), doc.firstText("possible-copyright-status")),
                 isOld = year != null && year <= LAST_PUBLIC_DOMAIN_YEAR,
-                archiveIds = listOf(id)
+                archiveIds = listOf(id),
+                contents = contentsOf(doc.text("mediatype")),
+                sizeBytes = doc.optLong("item_size", -1L)
             )
         }
+
+    private fun contentsOf(mediaType: String?): SearchCategory? = when (mediaType) {
+        "texts" -> SearchCategory.BOOKS
+        "movies" -> SearchCategory.VIDEOS
+        "audio", "etree" -> SearchCategory.MUSIC
+        "image" -> SearchCategory.PICTURES
+        "software" -> SearchCategory.APPS
+        else -> null
+    }
 
     private fun freeMark(licence: String?, copyrightStatus: String?): FreeMark? = when {
         copyrightStatus == "NOT_IN_COPYRIGHT" -> FreeMark.NOT_IN_COPYRIGHT
@@ -125,7 +159,11 @@ internal object ArchiveOrg {
         val item = JSONObject(json)
         if (item.optJSONObject("metadata")?.optString("access-restricted-item") == "true") return emptyList()
         val files = item.optJSONArray("files").objects().filterNot { it.optString("private") == "true" }
-        return if (result.category == SearchCategory.BOOKS) bookFiles(files, id, result) else videoFiles(files, id, result)
+        return when (result.category) {
+            SearchCategory.BOOKS -> bookFiles(files, id, result)
+            SearchCategory.MUSIC -> audioFiles(files, id, result)
+            else -> videoFiles(files, id, result)
+        }
     }
 
     private val bookFormats = listOf("epub", "pdf", "mobi", "azw3", "fb2", "cbz", "cbr", "djvu")
@@ -175,6 +213,44 @@ internal object ArchiveOrg {
                 saveAs = if (oneVideo) "${result.title}.$extension" else name.substringAfterLast('/')
             )
         }
+    }
+
+    // Best for a phone first.
+    private val audioFormats = listOf("mp3", "m4a", "ogg", "oga", "opus", "aac", "flac", "wav")
+
+    /** One file for each track, and all of them in one ZIP when there are several. */
+    private fun audioFiles(files: List<JSONObject>, id: String, result: SearchResult): List<SearchFile> {
+        val sounds = files.mapNotNull { file ->
+            val name = file.text("name") ?: return@mapNotNull null
+            val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (extension in audioFormats) Triple(extension, name, file) else null
+        }
+        val uploads = sounds.map { it.second }.toSet()
+        val tracks = sounds.groupBy { (_, name, file) -> (file.text("original")?.takeIf { it in uploads } ?: name).substringBeforeLast('.') }
+            .map { (_, copies) -> copies.sortedWith(compareBy({ audioFormats.indexOf(it.first) }, { -it.third.sizeBytes() })).first() }
+            // "3/12" or "3"
+            .sortedWith(compareBy({ it.third.optString("track").substringBefore('/').toIntOr(Int.MAX_VALUE) }, { it.second }))
+        val single = tracks.size == 1
+        val perTrack = tracks.take(MAX_FILES).map { (extension, name, file) ->
+            searchFile(
+                id, name, file, result,
+                label = if (single) extension.uppercase(Locale.ROOT) else file.text("title") ?: baseName(name),
+                detail = if (single) "" else extension.uppercase(Locale.ROOT),
+                saveAs = if (single) "${result.title}.$extension" else name.substringAfterLast('/')
+            )
+        }
+        val format = tracks.map { it.third.optString("format") }.distinct().singleOrNull()?.ifEmpty { null }
+        if (single || format == null) return perTrack
+        val zip = SearchFile(
+            url = "https://archive.org/compress/${encodePath(id)}/formats=${encodePath(format)}&file=/${encodePath(id)}.zip",
+            fileName = "${result.title}.zip",
+            label = "ZIP",
+            sizeBytes = tracks.sumOf { it.third.sizeBytes().coerceAtLeast(0) }.takeIf { it > 0 } ?: -1L,
+            imageUrl = result.imageUrl,
+            pageUrl = "https://archive.org/details/${encodePath(id)}",
+            tracks = tracks.size
+        )
+        return listOf(zip) + perTrack
     }
 
     private fun searchFile(id: String, name: String, file: JSONObject, result: SearchResult, label: String, detail: String, saveAs: String) =

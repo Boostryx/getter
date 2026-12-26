@@ -41,7 +41,7 @@ object SearchSession {
         if (query.isEmpty()) return
         val app = context.applicationContext
         RecentSearches.add(app, query)
-        start(app, query, SearchSourceId.entries, keep = false)
+        start(app, query, SearchSourceId.entries.filterNot { it.isBackup }, keep = false)
     }
 
     /** Asks only the sources that gave no answer. */
@@ -99,13 +99,32 @@ object SearchSession {
         SearchSourceId.ARCHIVE_BOOKS -> ArchiveBooksSource.search(query)
         SearchSourceId.YOUTUBE -> YouTubeSource.search(app, query)
         SearchSourceId.ARCHIVE_VIDEOS -> ArchiveVideosSource.search(query)
+        SearchSourceId.ARXIV -> ArxivSource.search(query)
+        SearchSourceId.SOUNDCLOUD -> SoundCloudSource.search(app, query)
+        SearchSourceId.ARCHIVE_MUSIC -> ArchiveMusicSource.search(query)
+        SearchSourceId.COMMONS_SOUNDS -> CommonsSource.sounds(query)
+        SearchSourceId.COMMONS_PICTURES -> picturesOf(query)
+        SearchSourceId.OPENVERSE -> OpenverseSource.search(query)
+        SearchSourceId.ARCHIVE_TORRENTS -> ArchiveTorrentsSource.search(query)
+        SearchSourceId.FOSS_TORRENTS -> FossTorrentsSource.search(app, query)
     }
 
-    /** The files of a result, best first. YouTube videos have none here: they go to the quality picker. */
-    suspend fun filesOf(result: SearchResult): List<SearchFile> = when (result.source) {
+    private suspend fun picturesOf(query: String): List<SearchResult> = try {
+        CommonsSource.pictures(query)
+    } catch (e: SearchException) {
+        try {
+            OpenverseSource.search(query)
+        } catch (_: SearchException) {
+            throw e
+        }
+    }
+
+    /** The files of a result, best first. Pages for the video tools have none here: they go to the quality picker. */
+    suspend fun filesOf(result: SearchResult): List<SearchFile> = if (result.files.isNotEmpty()) result.files else when (result.source) {
         SearchSourceId.F_DROID -> FDroidSource.files(result)
         SearchSourceId.GITHUB -> GitHubSource.files(result)
-        SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS, SearchSourceId.ARCHIVE_VIDEOS -> ArchiveOrg.files(result)
-        SearchSourceId.YOUTUBE -> emptyList()
+        SearchSourceId.OPEN_LIBRARY, SearchSourceId.ARCHIVE_BOOKS, SearchSourceId.ARCHIVE_VIDEOS,
+        SearchSourceId.ARCHIVE_MUSIC -> ArchiveOrg.files(result)
+        else -> emptyList()
     }
 }

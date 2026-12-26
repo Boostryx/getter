@@ -874,6 +874,7 @@ fun GetterAppShell(
                     SearchTab(
                         onReviewDownload = { pendingPreFlight = it },
                         onChooseVideoQuality = { mediaFinderUrl = it },
+                        onOpenTorrent = { launchTorrentParse(magnetOrUrl = it) },
                         onOpenUrl = { openUrlInBrowser(it, inNewTab = true) }
                     )
                 }

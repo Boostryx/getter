@@ -39,4 +39,11 @@ class RedirectDomainTest {
         assertEquals("alice.github.io", PublicSuffixHints.registrableBase("x.alice.github.io"))
         assertEquals("example.com", PublicSuffixHints.registrableBase("a.b.example.com"))
     }
+
+    @Test
+    fun onlyWikimediaIsToldThatGetterIsAnApp() {
+        assertEquals(NetworkConnectionFactory.APP_USER_AGENT, NetworkConnectionFactory.defaultUserAgent("thumb.wikimedia.org"))
+        assertTrue(NetworkConnectionFactory.defaultUserAgent("example.org").startsWith("Mozilla/5.0"))
+        assertTrue(NetworkConnectionFactory.defaultUserAgent("notwikimedia.org").startsWith("Mozilla/5.0"))
+    }
 }

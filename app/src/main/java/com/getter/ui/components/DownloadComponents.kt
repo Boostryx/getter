@@ -35,8 +35,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
@@ -2596,6 +2598,8 @@ fun AddDownloadUrlDialog(
                     label = { Text(tr("Download URL or Magnet")) },
                     placeholder = { Text(tr("Paste any direct file URL or magnet link…")) },
                     singleLine = true,
+                    // A keyboard that corrects words would change the address.
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                     trailingIcon = {
                         IconButton(
                             onClick = {
@@ -2687,6 +2691,7 @@ fun AddDownloadUrlDialog(
                         onValueChange = { refererUrl = it },
                         label = { Text(tr("Source Page URL (optional)")) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

@@ -310,4 +310,12 @@ class MediaCoreTest {
         assertEquals(MediaDownloadMode.HLS, video.mode)
         assertEquals(listOf("m4a", "m4a"), formats.filter { it.isAudioOnly }.map { it.ext })
     }
+
+    @Test
+    fun soundCloudIsRecognised() {
+        assertTrue(MediaExtractor.isSoundCloud("https://soundcloud.com/a/b"))
+        assertTrue(MediaExtractor.isSoundCloud("https://on.soundcloud.com/x"))
+        assertFalse(MediaExtractor.isSoundCloud("https://notsoundcloud.com/a"))
+        assertFalse(MediaExtractor.isSoundCloud("not a link"))
+    }
 }

@@ -16,9 +16,6 @@ internal object SearchHttp {
     private const val MAX_BYTES = 4 * 1024 * 1024
     private const val READ_TIMEOUT_MS = 20_000
 
-    // Says it is an app, as the sources ask, and nothing about the person using it.
-    private const val USER_AGENT = "Getter (Android download manager)"
-
     suspend fun get(url: String, accept: String = "application/json"): String = try {
         runInterruptible(Dispatchers.IO) { read(url, accept) }
     } catch (e: CancellationException) {
@@ -39,7 +36,7 @@ internal object SearchHttp {
             method = "GET",
             rangeHeader = null,
             cookies = null,
-            userAgent = USER_AGENT,
+            userAgent = NetworkConnectionFactory.APP_USER_AGENT,
             refererUrl = null,
             readTimeoutMs = READ_TIMEOUT_MS,
             extraHeaders = mapOf("Accept" to accept)

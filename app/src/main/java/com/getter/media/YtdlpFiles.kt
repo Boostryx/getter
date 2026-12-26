@@ -114,7 +114,7 @@ internal class YtdlpFiles(context: Context) {
         private const val KEPT_PLAYERS = 3
 
         /** In `assets/ytdlp`. The first is used by the others. */
-        private val PLUGINS = listOf("_getter.py", "webview_solver.py", "webview_pages.py", "vimeo_player.py")
+        private val PLUGINS = listOf("_getter.py", "webview_solver.py", "webview_pages.py", "vimeo_player.py", "soundcloud_search.py")
 
         /** YouTube uses a few players at a time and replaces them within days. */
         fun oldPlayers(files: List<File>): List<File> = files.sortedByDescending { it.lastModified() }.drop(KEPT_PLAYERS)
