@@ -9,12 +9,15 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ### Changed
 - YouTube qualities now appear several times faster, and most other video sites take less time too.
+- Some sites that turn downloaders away, such as Bandcamp, now work: Getter reads the page with the phone's browser engine when a site refuses the normal connection.
 - With the phone on its side, the "New download" button now floats at the bottom right, so the tabs have more room.
 
 ### Removed
 - A Wi-Fi permission that Getter never used.
 
 ### Fixed
+- Videos from some sites, such as TED, were saved without sound.
+- Many Vimeo videos asked for a sign-in they don't need. Copy-protected ones now say so at once.
 - The video tools could stay out of date for days if Getter was closed soon after using them for the first time.
 - Some files saved from websites, such as edited images, were named "download" instead of their real name.
 - The browser's Shield missed popups opened through hidden links.

@@ -9,8 +9,6 @@ yt-dlp can do that too, but leaves it off because it never deletes old players. 
 
 import contextlib
 import re
-import socket
-import struct
 
 from yt_dlp.extractor.youtube.jsc._builtin.ejs import EJSBaseJCP
 from yt_dlp.extractor.youtube.jsc.provider import (
@@ -18,8 +16,7 @@ from yt_dlp.extractor.youtube.jsc.provider import (
     register_preference,
     register_provider,
 )
-
-TIMEOUT_SECONDS = 40
+from yt_dlp_plugins.extractor._getter import SCRIPT, ask
 
 # What the solver says about a player that is too new for it. An older yt-dlp needs an update then.
 CANNOT_READ_PLAYER = re.compile(r'found \d+ \w+ function possibilities|no solutions|invalid solutions')
@@ -82,15 +79,9 @@ class GetterWebViewJCP(EJSBaseJCP):
                 self.ie.cache.store(self._CACHE_SECTION, f'player:{request.input.player_url}', None)
 
     def _run_js_runtime(self, stdin):
-        script = stdin.encode()
         try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-                connection.settimeout(TIMEOUT_SECONDS)
-                connection.connect(self._setting('socket'))
-                connection.sendall(struct.pack('>i', len(script)) + script)
-                succeeded, length = struct.unpack('>?i', self._read(connection, 5))
-                answer = self._read(connection, length).decode()
-        except (OSError, struct.error) as e:
+            succeeded, answer = ask(self._setting('socket'), SCRIPT, stdin.encode())
+        except OSError as e:
             raise JsChallengeProviderError(f'WebView could not be reached: {e}', expected=True) from e
         if not succeeded:
             if CANNOT_READ_PLAYER.search(answer):
@@ -98,16 +89,6 @@ class GetterWebViewJCP(EJSBaseJCP):
                 getattr(self.ie._downloader, '_js_runtimes', {}).pop('quickjs', None)
             raise JsChallengeProviderError(f'WebView could not run the script: {answer}', expected=True)
         return answer
-
-    @staticmethod
-    def _read(connection, length):
-        data = bytearray()
-        while len(data) < length:
-            part = connection.recv(length - len(data))
-            if not part:
-                raise OSError('connection closed')
-            data += part
-        return bytes(data)
 
 
 # A new version may ask for methods that are missing here, which would be an error too.

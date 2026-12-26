@@ -420,7 +420,7 @@ object MediaExtractor {
         val processId = "extract-" + UUID.randomUUID().toString()
         try {
             val res = try {
-                withTimeout(YTDLP_TIMEOUT_MS) { MediaRuntime.runYtdlp(context, request, processId) }
+                withTimeout(YTDLP_TIMEOUT_MS) { MediaRuntime.runYtdlp(context, request, processId, browserCookies = cookieFile != null && !req.incognito) }
             } catch (e: TimeoutCancellationException) {
                 coroutineContext.ensureActive()
                 return@withContext YtdlpResult(emptyList(), "Checking this page took too long. Try again, or play the video first so Getter can detect it.")
@@ -559,7 +559,10 @@ object MediaExtractor {
         val usable = all.filterNot { it.drm }
         val container = MediaPreferences.container.value
 
-        val audios = usable.filter { !it.hasVideo && it.hasAudio && it.acodec != null }
+        // yt-dlp says "none" for what a format doesn't have. A codec it couldn't find out is missing instead, which is
+        // common for the separate sound of HLS streams. Those go from worst to best, so the best comes first here.
+        val sounds = usable.filter { !it.hasVideo && it.hasAudio }
+        val audios = sounds.filter { it.acodec != null }.ifEmpty { sounds.asReversed() }
         fun bestAudioFor(video: F): F? {
             if (audios.isEmpty()) return null
             val sameFamily = audios.filter { it.isHls == video.isHls && it.needsYtdlp == video.needsYtdlp }.ifEmpty { audios }
@@ -628,7 +631,7 @@ object MediaExtractor {
                 mode = mode,
                 acodec = a.acodec,
                 bitrateKbps = a.abr.takeIf { it > 0 } ?: a.tbr,
-                ext = if (webmOpus) "opus" else a.ext,
+                ext = if (webmOpus) "opus" else if (a.ext == "mp4") "m4a" else a.ext,
                 sizeBytes = a.size.takeIf { it > 0 } ?: if (duration > 0 && a.abr > 0) (a.abr * 125.0 * duration).toLong() else -1L,
                 sizeIsEstimate = !a.sizeExact,
                 isAudioOnly = true,

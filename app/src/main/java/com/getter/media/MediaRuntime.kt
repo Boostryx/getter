@@ -247,13 +247,15 @@ object MediaRuntime {
         context: Context,
         request: YoutubeDLRequest,
         processId: String,
+        // Whether [request] has the cookies of the normal browser. Never for Incognito.
+        browserCookies: Boolean = false,
         onLine: ((String) -> Unit)? = null
     ): YoutubeDLResponse {
         if (!ensureReady(context)) throw IllegalStateException(_state.value.initError ?: "The video tools aren't ready yet. Check your connection and try again.")
         runGate.withLock { activeRuns.incrementAndGet() }
         try {
-            return WebViewScripts.serving(context) { socketPath ->
-                helpWithYouTube(context, request, socketPath)
+            return YtdlpHelper.serving(context, browserCookies) { socketPath ->
+                addPlugins(context, request, socketPath)
                 runYtdlpRegistered(request, processId, onLine)
             }
         } finally {
@@ -262,18 +264,22 @@ object MediaRuntime {
     }
 
     /**
-     * Adds the plugin that solves YouTube's scripts in WebView, or only remembers the solutions without a [socketPath].
-     * Other sites can show YouTube videos too, so it is always there; it does nothing until one is found.
+     * Adds the plugins that solve YouTube's scripts and read blocked pages in WebView. Without a [socketPath] they only
+     * remember YouTube's solutions. They are always there, as other sites can show YouTube videos too.
      */
-    private fun helpWithYouTube(context: Context, request: YoutubeDLRequest, socketPath: String?) {
+    private fun addPlugins(context: Context, request: YoutubeDLRequest, socketPath: String?) {
         try {
             val files = YtdlpFiles(context)
             val plugins = files.pluginDir()
             request.addOption("--plugin-dirs", plugins.absolutePath)
             val cache = files.cacheDir(_state.value.ytdlpVersion).absolutePath
             request.addOption("--extractor-args", "youtubejsc-getterwebview:cache=$cache;socket=${socketPath.orEmpty()}")
+            // WebView doesn't use the user's proxy for yt-dlp's pages, and going around it would show their address.
+            if (socketPath != null && proxyUrl() == null && BrowserDnsProxy.webViewUsesChosenDns()) {
+                request.addOption("--extractor-args", "getterpages:socket=$socketPath")
+            }
         } catch (e: IOException) {
-            Log.w(TAG, "The WebView plugin couldn't be installed", e)
+            Log.w(TAG, "The yt-dlp plugins couldn't be installed", e)
         }
     }
 
