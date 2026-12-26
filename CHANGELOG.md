@@ -36,6 +36,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - The browser's Shield missed popups opened through hidden links.
 - The downloads list could show an old status for a moment, or briefly drop a new download or bring back a deleted one.
 - A speed limit, priority or pause set right after adding a download could be lost.
+- In Hindi, headers such as "डाउनलोड" were cut off with "…" or broke into two lines.
 - Torrents downloaded in order could stop for a minute soon after starting, or between files.
 
 ### Security
