@@ -3,9 +3,13 @@ package com.getter.ui.search
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.getter.core.MdmFileUtils
 import com.getter.core.tr
 import com.getter.search.FreeMark
 import com.getter.search.SearchCategory
@@ -21,6 +25,9 @@ internal fun SearchCategory.label(): String = when (this) {
     SearchCategory.APPS -> tr("Apps")
     SearchCategory.BOOKS -> tr("Books")
     SearchCategory.VIDEOS -> tr("Videos")
+    SearchCategory.MUSIC -> tr("Music")
+    SearchCategory.PICTURES -> tr("Pictures")
+    SearchCategory.TORRENTS -> tr("Torrents")
 }
 
 internal val SearchCategory.icon: ImageVector
@@ -28,6 +35,9 @@ internal val SearchCategory.icon: ImageVector
         SearchCategory.APPS -> Icons.Filled.Apps
         SearchCategory.BOOKS -> Icons.AutoMirrored.Filled.MenuBook
         SearchCategory.VIDEOS -> Icons.Filled.Movie
+        SearchCategory.MUSIC -> Icons.Filled.MusicNote
+        SearchCategory.PICTURES -> Icons.Filled.Image
+        SearchCategory.TORRENTS -> Icons.Filled.Hub
     }
 
 /** The same in light and dark themes: strong enough for both backgrounds. */
@@ -36,6 +46,9 @@ internal val SearchCategory.color: Color
         SearchCategory.APPS -> Color(0xFF3FA45B)
         SearchCategory.BOOKS -> Color(0xFFD98A2B)
         SearchCategory.VIDEOS -> Color(0xFFE0625F)
+        SearchCategory.MUSIC -> Color(0xFF8E7BEA)
+        SearchCategory.PICTURES -> Color(0xFFDB6C9E)
+        SearchCategory.TORRENTS -> Color(0xFF2FA58A)
     }
 
 internal fun FreeMark.label(): String = when (this) {
@@ -55,9 +68,9 @@ internal fun problemText(source: SearchSourceId, problem: SearchProblem): String
 private fun outcomesOf(state: SearchState, category: SearchCategory?) =
     state.sources.filterKeys { category == null || it.category == category }
 
-/** True when no source answered, so nothing is known about the search itself. */
+/** True when no site answered, so nothing is known about the search itself. */
 internal fun noneAnswered(state: SearchState, category: SearchCategory?): Boolean =
-    outcomesOf(state, category).values.all { it is SourceState.Problem }
+    outcomesOf(state, category).filterKeys { !it.hasOwnList }.values.all { it is SourceState.Problem }
 
 /** One line per source that failed, or a single one when the connection is the likely cause of them all. */
 internal fun problemsOf(state: SearchState, category: SearchCategory?): List<String> {
@@ -69,8 +82,11 @@ internal fun problemsOf(state: SearchState, category: SearchCategory?): List<Str
     return failed.map { (source, problem) -> problemText(source, problem) }.distinct()
 }
 
+internal fun fileLabel(file: SearchFile): String = if (file.tracks > 0) tr("All {0} tracks", file.tracks) else file.label
+
 /** What helps to choose between files, or an empty text. */
 internal fun fileHint(file: SearchFile): String = when {
+    file.tracks > 0 -> tr("In one ZIP file")
     file.detail.isNotBlank() -> file.detail
     file.label == "EPUB" -> tr("Best for phones")
     file.label == "PDF" -> tr("Looks like the printed book")
@@ -83,6 +99,19 @@ internal fun durationText(seconds: Int): String {
     return if (hours > 0) "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, seconds % 60)
     else "%d:%02d".format(Locale.ROOT, minutes, seconds % 60)
 }
+
+/** The second line of a row: who made it, or for a torrent what is in it. */
+internal fun rowSubtitle(result: SearchResult): String = if (result.category != SearchCategory.TORRENTS) result.subtitle else listOfNotNull(
+    result.contents?.label(),
+    result.sizeBytes.takeIf { it > 0 }?.let { MdmFileUtils.formatByteCount(it) }
+).joinToString(" · ")
+
+/** The last line of a row: "3:10 · SoundCloud" or "2026 · FOSS Torrents" */
+internal fun rowSource(result: SearchResult): String = listOfNotNull(
+    result.durationSeconds?.let(::durationText),
+    result.year?.toString()?.takeIf { result.category == SearchCategory.TORRENTS },
+    result.source.displayName
+).joinToString(" · ")
 
 /** "J. R. Capablanca, 1921" */
 internal fun makerAndYear(result: SearchResult): String =

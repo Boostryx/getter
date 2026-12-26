@@ -1467,5 +1467,10 @@
  "Try fewer or different words.": "Prueba con menos palabras o con otras.",
  "Not here? Search the web": "¿No está aquí? Busca en la web",
  "Couldn't search": "No se pudo buscar",
- "Check your connection and try again.": "Revisa tu conexión e inténtalo de nuevo."
+ "Check your connection and try again.": "Revisa tu conexión e inténtalo de nuevo.",
+ "Pictures": "Imágenes",
+ "Torrents": "Torrents",
+ "All {0} tracks": "Las {0} pistas",
+ "In one ZIP file": "En un solo archivo ZIP",
+ "Paper": "Artículo"
 }

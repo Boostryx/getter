@@ -1484,5 +1484,9 @@
  "Try fewer or different words.": "请尝试更少或不同的词。",
  "Not here? Search the web": "没找到？在网上搜索",
  "Couldn't search": "无法搜索",
- "Check your connection and try again.": "请检查网络连接后重试。"
+ "Check your connection and try again.": "请检查网络连接后重试。",
+ "Pictures": "图片",
+ "All {0} tracks": "全部 {0} 首",
+ "In one ZIP file": "打包为一个 ZIP 文件",
+ "Paper": "论文"
 }

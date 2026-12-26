@@ -856,6 +856,16 @@ object NetworkConnectionFactory {
         return baseA.contains('.') && baseA == PublicSuffixHints.registrableBase(b)
     }
 
+    /** Says it is an app, as some sites ask, and nothing about the person using it. */
+    const val APP_USER_AGENT = "Getter (Android download manager)"
+
+    private const val BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    /** Most sites expect a browser. Wikimedia refuses apps that call themselves one and serves those that say what they are. */
+    internal fun defaultUserAgent(host: String): String =
+        if (host.lowercase(Locale.ROOT).endsWith(".wikimedia.org")) APP_USER_AGENT else BROWSER_USER_AGENT
+
     fun openFollowingRedirects(
         rawUrl: String,
         method: String,
@@ -946,9 +956,7 @@ object NetworkConnectionFactory {
                 if (keepCookies) {
                     cookies?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
                 }
-                val effectiveUa = userAgent?.takeIf { it.isNotBlank() }
-                    ?: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-                setRequestProperty("User-Agent", effectiveUa)
+                setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent(currentHost))
                 refererUrl?.takeIf { it.isNotBlank() }?.let { ref ->
                     setRequestProperty("Referer", ref)
                     runCatching {

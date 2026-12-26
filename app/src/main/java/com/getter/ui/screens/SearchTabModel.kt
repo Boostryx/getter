@@ -3,6 +3,7 @@ package com.getter.ui.screens
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,9 @@ class SearchTabModel : ViewModel() {
     var category by mutableStateOf<SearchCategory?>(null)
     var opened by mutableStateOf<SearchResult?>(null)
 
+    /** Counts them, to tell one search from the next. */
+    var searches by mutableIntStateOf(0)
+        private set
     var overview by mutableStateOf(LazyListState())
         private set
     private val grids = mutableStateMapOf<SearchCategory, LazyGridState>()
@@ -74,6 +78,7 @@ class SearchTabModel : ViewModel() {
 
     fun onNewSearch() {
         opened = null
+        searches++
         overview = LazyListState()
         grids.clear()
         files.clear()

@@ -2,6 +2,7 @@ package com.getter.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,15 +12,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,9 +34,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Language
@@ -47,6 +54,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,17 +75,20 @@ import com.getter.search.SearchCategory
 import com.getter.search.SearchFile
 import com.getter.search.SearchResult
 import com.getter.search.SearchSession
-import com.getter.search.SearchSourceId
 import com.getter.search.SearchState
-import com.getter.ui.search.AppRow
 import com.getter.ui.search.AppTile
 import com.getter.ui.search.BookTile
+import com.getter.ui.search.MusicTile
+import com.getter.ui.search.PictureTile
 import com.getter.ui.search.Placeholder
 import com.getter.ui.search.Quiet
+import com.getter.ui.search.ResultRow
 import com.getter.ui.search.SHORT_SCREEN
+import com.getter.ui.search.SQUARE_TILE
 import com.getter.ui.search.SearchDetails
 import com.getter.ui.search.SearchField
 import com.getter.ui.search.StayAtStart
+import com.getter.ui.search.TORRENT_CARD
 import com.getter.ui.search.VideoTile
 import com.getter.ui.search.color
 import com.getter.ui.search.icon
@@ -94,7 +105,7 @@ class SearchActions(
     val searchWeb: (String) -> Unit
 )
 
-/** Finds apps, books and videos in one search. */
+/** Finds apps, books, videos, music, pictures and torrents in one search. */
 @Composable
 fun SearchScreen(actions: SearchActions) {
     val model: SearchTabModel = viewModel()
@@ -121,11 +132,15 @@ fun SearchScreen(actions: SearchActions) {
 
     fun open(result: SearchResult) {
         focus.clearFocus()
-        if (result.source == SearchSourceId.YOUTUBE) actions.chooseVideoQuality(result.pageUrl) else model.opened = result
+        if (result.source.needsVideoTools) actions.chooseVideoQuality(result.pageUrl) else model.opened = result
     }
 
     fun download(result: SearchResult, file: SearchFile) {
         if (actions.download(file) && result.id !in model.started) model.started.add(result.id)
+    }
+
+    fun downloadBest(result: SearchResult) {
+        if (result.source.needsVideoTools) open(result) else model.downloadBest(result, ::download)
     }
 
     BackHandler(enabled = state.query.isNotEmpty()) { backToStart() }
@@ -133,18 +148,22 @@ fun SearchScreen(actions: SearchActions) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWide = maxWidth >= 840.dp
         val isShort = maxHeight < SHORT_SCREEN
-        val side = if (maxWidth >= 600.dp) 24.dp else 16.dp
+        val isNarrow = maxWidth < 600.dp
+        val side = if (isNarrow) 16.dp else 24.dp
         Row {
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 if (state.query.isEmpty()) {
-                    SearchStart(model, side, isShort, onSearch = ::search)
+                    SearchStart(model, side, isShort, isNarrow, onSearch = ::search)
                 } else {
                     SearchHeader(model, state, side, isShort, onSearch = { search(model.text) })
                     val category = model.category
-                    if (category == null) {
-                        Overview(model, state, side, onOpen = ::open, actions = actions)
-                    } else {
-                        CategoryResults(model, state, category, side, onOpen = ::open, onDownload = ::download, actions = actions)
+                    // A new list for each search. Handing the old one a new scroll position crashes when a keyboard has selected something in it.
+                    key(model.searches) {
+                        if (category == null) {
+                            Overview(model, state, side, onOpen = ::open, onDownload = ::downloadBest, actions = actions)
+                        } else {
+                            CategoryResults(model, state, category, side, onOpen = ::open, onDownload = ::downloadBest, actions = actions)
+                        }
                     }
                 }
             }
@@ -152,7 +171,7 @@ fun SearchScreen(actions: SearchActions) {
             if (isWide && opened != null) {
                 BackHandler { model.opened = null }
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.width(370.dp).fillMaxHeight()) {
-                    OpenedResult(model, opened, ::download, actions, Modifier.verticalScroll(rememberScrollState()).padding(24.dp))
+                    OpenedResult(model, opened, ::download, actions, Modifier.padding(24.dp))
                 }
             }
         }
@@ -167,11 +186,12 @@ private fun ResultSheet(model: SearchTabModel, opened: SearchResult, onDownload:
     ModalBottomSheet(
         onDismissRequest = { model.opened = null },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.statusBarsPadding()
     ) {
         OpenedResult(
             model, opened, onDownload, actions,
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 12.dp)
+            Modifier.padding(horizontal = 20.dp).windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)).padding(bottom = 12.dp)
         )
     }
 }
@@ -200,7 +220,7 @@ private fun OpenedResult(
 }
 
 @Composable
-private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, onSearch: (String) -> Unit) {
+private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, isNarrow: Boolean, onSearch: (String) -> Unit) {
     val context = LocalContext.current
     val recent by RecentSearches.items.collectAsStateWithLifecycle()
     val field = remember { FocusRequester() }
@@ -223,11 +243,15 @@ private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, onSea
             Spacer(Modifier.height(16.dp))
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SearchCategory.entries.forEach { category ->
-                    CategoryTile(category, selected = model.category == category, modifier = Modifier.weight(1f)) {
-                        model.category = if (model.category == category) null else category
-                        if (model.text.isNotBlank()) onSearch(model.text) else field.requestFocus()
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SearchCategory.entries.chunked(if (isNarrow) 2 else SearchCategory.entries.size).forEach { categories ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        categories.forEach { category ->
+                            CategoryTile(category, selected = model.category == category, iconAbove = !isNarrow, modifier = Modifier.weight(1f)) {
+                                model.category = if (model.category == category) null else category
+                                if (model.text.isNotBlank()) onSearch(model.text) else field.requestFocus()
+                            }
+                        }
                     }
                 }
             }
@@ -251,7 +275,7 @@ private fun SearchStart(model: SearchTabModel, side: Dp, isShort: Boolean, onSea
 }
 
 @Composable
-private fun CategoryTile(category: SearchCategory, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun CategoryTile(category: SearchCategory, selected: Boolean, iconAbove: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -259,13 +283,26 @@ private fun CategoryTile(category: SearchCategory, selected: Boolean, modifier: 
         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(vertical = 16.dp, horizontal = 6.dp)
-        ) {
-            Icon(category.icon, contentDescription = null, tint = category.color, modifier = Modifier.size(28.dp))
-            Text(category.label(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val icon = @Composable { Icon(category.icon, contentDescription = null, tint = category.color, modifier = Modifier.size(28.dp)) }
+        val name = @Composable { Text(category.label(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        if (iconAbove) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(vertical = 16.dp, horizontal = 6.dp)
+            ) {
+                icon()
+                name()
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(vertical = 18.dp, horizontal = 16.dp)
+            ) {
+                icon()
+                name()
+            }
         }
     }
 }
@@ -299,26 +336,43 @@ private fun SearchHeader(model: SearchTabModel, state: SearchState, side: Dp, is
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryChips(model: SearchTabModel, modifier: Modifier, padding: PaddingValues) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.horizontalScroll(rememberScrollState()).padding(padding)) {
         FilterChip(selected = model.category == null, onClick = { model.category = null }, label = { Text(tr("All"), maxLines = 1) })
         SearchCategory.entries.forEach { category ->
-            FilterChip(selected = model.category == category, onClick = { model.category = category }, label = { Text(category.label(), maxLines = 1) })
+            val selected = model.category == category
+            val place = remember { BringIntoViewRequester() }
+            // "See all" can choose one that is off the screen.
+            LaunchedEffect(selected) { if (selected) place.bringIntoView() }
+            FilterChip(
+                selected = selected,
+                onClick = { model.category = category },
+                label = { Text(category.label(), maxLines = 1) },
+                modifier = Modifier.bringIntoViewRequester(place)
+            )
         }
     }
 }
 
 /** A row of results for each category. */
 @Composable
-private fun Overview(model: SearchTabModel, state: SearchState, side: Dp, onOpen: (SearchResult) -> Unit, actions: SearchActions) {
+private fun Overview(
+    model: SearchTabModel,
+    state: SearchState,
+    side: Dp,
+    onOpen: (SearchResult) -> Unit,
+    onDownload: (SearchResult) -> Unit,
+    actions: SearchActions
+) {
     LazyColumn(state = model.overview, contentPadding = PaddingValues(bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
         SearchCategory.entries.forEach { category ->
             val results = state.of(category)
             if (results.isNotEmpty() || state.isSearching(category)) {
                 item(key = category) {
                     SectionTitle(category.label(), tr("See all").takeIf { results.isNotEmpty() }, Modifier.padding(horizontal = side)) { model.category = category }
-                    CategoryRow(category, results, model, side, onOpen)
+                    CategoryRow(category, results, model, side, onOpen, onDownload)
                 }
             }
         }
@@ -327,7 +381,14 @@ private fun Overview(model: SearchTabModel, state: SearchState, side: Dp, onOpen
 }
 
 @Composable
-private fun CategoryRow(category: SearchCategory, results: List<SearchResult>, model: SearchTabModel, side: Dp, onOpen: (SearchResult) -> Unit) {
+private fun CategoryRow(
+    category: SearchCategory,
+    results: List<SearchResult>,
+    model: SearchTabModel,
+    side: Dp,
+    onOpen: (SearchResult) -> Unit,
+    onDownload: (SearchResult) -> Unit
+) {
     val row = rememberLazyListState()
     val shown = remember(results) { results.take(12) }
     StayAtStart(row.interactionSource, shown, { row.firstVisibleItemIndex == 0 }) { row.scrollToItem(0) }
@@ -341,6 +402,10 @@ private fun CategoryRow(category: SearchCategory, results: List<SearchResult>, m
                 SearchCategory.APPS -> AppTile(result, started) { onOpen(result) }
                 SearchCategory.BOOKS -> BookTile(result, started, { onOpen(result) }, Modifier.width(100.dp))
                 SearchCategory.VIDEOS -> VideoTile(result, started, { onOpen(result) }, Modifier.width(212.dp))
+                SearchCategory.MUSIC -> MusicTile(result, started) { onOpen(result) }
+                SearchCategory.PICTURES -> PictureTile(result, started, { onOpen(result) }, Modifier.width(SQUARE_TILE))
+                SearchCategory.TORRENTS ->
+                    ResultRow(result, started, result.id in model.quick, { onOpen(result) }, { onDownload(result) }, Modifier.width(TORRENT_CARD))
             }
         }
     }
@@ -353,9 +418,10 @@ private fun CategoryResults(
     category: SearchCategory,
     side: Dp,
     onOpen: (SearchResult) -> Unit,
-    onDownload: (SearchResult, SearchFile) -> Unit,
+    onDownload: (SearchResult) -> Unit,
     actions: SearchActions
 ) {
+    val inRows = category == SearchCategory.APPS || category == SearchCategory.MUSIC || category == SearchCategory.TORRENTS
     val results = remember(state.results, category) { state.of(category) }
     val grid = model.gridOf(category)
     StayAtStart(grid.interactionSource, results, { grid.firstVisibleItemIndex == 0 }) { grid.scrollToItem(0) }
@@ -363,14 +429,15 @@ private fun CategoryResults(
         state = grid,
         columns = GridCells.Adaptive(
             when (category) {
-                SearchCategory.APPS -> 300.dp
+                SearchCategory.APPS, SearchCategory.MUSIC, SearchCategory.TORRENTS -> 300.dp
                 SearchCategory.BOOKS -> 96.dp
+                SearchCategory.PICTURES -> 150.dp
                 SearchCategory.VIDEOS -> 260.dp
             }
         ),
         contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (category == SearchCategory.APPS) 10.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (inRows) 10.dp else if (category == SearchCategory.PICTURES) 12.dp else 18.dp),
         modifier = Modifier.fillMaxSize()
     ) {
         if (results.isEmpty() && state.isSearching(category)) {
@@ -379,15 +446,11 @@ private fun CategoryResults(
         items(results, key = { it.id }) { result ->
             val started = result.id in model.started
             when (category) {
-                SearchCategory.APPS -> AppRow(
-                    result = result,
-                    started = started,
-                    busy = result.id in model.quick,
-                    onOpen = { onOpen(result) },
-                    onDownload = { model.downloadBest(result, onDownload) }
-                )
+                SearchCategory.APPS, SearchCategory.MUSIC, SearchCategory.TORRENTS ->
+                    ResultRow(result, started, result.id in model.quick, { onOpen(result) }, { onDownload(result) })
                 SearchCategory.BOOKS -> BookTile(result, started, { onOpen(result) })
                 SearchCategory.VIDEOS -> VideoTile(result, started, { onOpen(result) })
+                SearchCategory.PICTURES -> PictureTile(result, started, { onOpen(result) })
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) { ListEnd(state, category, actions, Modifier) }

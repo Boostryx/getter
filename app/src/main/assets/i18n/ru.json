@@ -1481,5 +1481,9 @@
  "Try fewer or different words.": "Попробуйте меньше слов или другие слова.",
  "Not here? Search the web": "Нет здесь? Искать в интернете",
  "Couldn't search": "Не удалось выполнить поиск",
- "Check your connection and try again.": "Проверьте подключение и повторите попытку."
+ "Check your connection and try again.": "Проверьте подключение и повторите попытку.",
+ "Pictures": "Картинки",
+ "All {0} tracks": "Все дорожки ({0})",
+ "In one ZIP file": "Одним ZIP-файлом",
+ "Paper": "Статья"
 }

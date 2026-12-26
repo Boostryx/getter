@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Download
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.getter.core.tr
 import com.getter.search.SearchCategory
 import com.getter.search.SearchResult
+import com.getter.search.SearchSourceId
 import com.getter.ui.components.MediaPreviewLoader
 
 private const val IMAGE_PX = 480
@@ -86,7 +88,16 @@ internal fun ResultImage(result: SearchResult, modifier: Modifier = Modifier, co
         if (loaded != null) {
             Image(bitmap = loaded.asImageBitmap(), contentDescription = null, contentScale = contentScale, modifier = Modifier.fillMaxSize())
         } else {
-            Icon(result.category.icon, contentDescription = null, tint = result.category.color, modifier = Modifier.size(28.dp))
+            val kind = result.contents ?: result.category
+            if (result.source == SearchSourceId.ARXIV) {
+                // Papers have no cover, and a book without one looks the same.
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.Article, contentDescription = null, tint = kind.color, modifier = Modifier.size(32.dp))
+                    Quiet(tr("Paper"))
+                }
+            } else {
+                Icon(kind.icon, contentDescription = null, tint = kind.color, modifier = Modifier.size(28.dp))
+            }
         }
     }
 }
@@ -149,20 +160,23 @@ internal fun DownloadTile(started: Boolean, busy: Boolean, title: String, onClic
     }
 }
 
+/** An app, a song or a torrent, with a button that downloads it without opening it first. */
 @Composable
-internal fun AppRow(result: SearchResult, started: Boolean, busy: Boolean, onOpen: () -> Unit, onDownload: () -> Unit) {
+internal fun ResultRow(result: SearchResult, started: Boolean, busy: Boolean, onOpen: () -> Unit, onDownload: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(12.dp)) {
             ResultImage(result, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
             Column(modifier = Modifier.weight(1f)) {
-                Text(result.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Quiet(result.subtitle)
-                Quiet(result.source.displayName)
+                // Songs and torrents often differ only in how their name ends.
+                Text(result.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = if (result.category == SearchCategory.APPS) 1 else 2, overflow = TextOverflow.Ellipsis)
+                Quiet(rowSubtitle(result))
+                Quiet(rowSource(result))
             }
             DownloadTile(started, busy, result.title, onDownload)
         }
@@ -187,23 +201,49 @@ internal fun VideoTile(result: SearchResult, started: Boolean, onOpen: () -> Uni
     Column(modifier = modifier.clip(tileShape(14.dp)).clickable(onClick = onOpen)) {
         Box {
             ResultImage(result, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)))
-            result.durationSeconds?.let {
-                Text(
-                    text = durationText(it),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                )
-            }
+            result.durationSeconds?.let { Length(it, Modifier.align(Alignment.BottomStart)) }
             if (started) StartedMark(Modifier.align(Alignment.TopEnd))
         }
         Spacer(Modifier.height(8.dp))
         Text(result.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Quiet(listOf(result.subtitle, result.source.displayName).filter { it.isNotBlank() }.joinToString(" · "))
+    }
+}
+
+@Composable
+private fun Length(seconds: Int, modifier: Modifier) {
+    Text(
+        text = durationText(seconds),
+        style = MaterialTheme.typography.labelMedium,
+        color = Color.White,
+        modifier = modifier
+            .padding(8.dp)
+            .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    )
+}
+
+/** A song or an album in the row of the overview. */
+@Composable
+internal fun MusicTile(result: SearchResult, started: Boolean, onOpen: () -> Unit) {
+    Column(modifier = Modifier.width(SQUARE_TILE).clip(tileShape(14.dp)).clickable(onClick = onOpen)) {
+        Box {
+            ResultImage(result, Modifier.size(SQUARE_TILE).clip(RoundedCornerShape(14.dp)))
+            result.durationSeconds?.let { Length(it, Modifier.align(Alignment.BottomStart)) }
+            if (started) StartedMark(Modifier.align(Alignment.TopEnd))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(result.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Quiet(result.subtitle)
+    }
+}
+
+/** Only the picture: it says more than its name. */
+@Composable
+internal fun PictureTile(result: SearchResult, started: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.aspectRatio(1f).clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpen).semantics { contentDescription = result.title }) {
+        ResultImage(result, Modifier.fillMaxSize())
+        if (started) StartedMark(Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -246,6 +286,8 @@ internal fun Placeholder(category: SearchCategory, modifier: Modifier = Modifier
         SearchCategory.APPS -> Modifier.size(68.dp)
         SearchCategory.BOOKS -> Modifier.width(100.dp).aspectRatio(2f / 3f)
         SearchCategory.VIDEOS -> Modifier.width(212.dp).aspectRatio(16f / 9f)
+        SearchCategory.MUSIC, SearchCategory.PICTURES -> Modifier.size(SQUARE_TILE)
+        SearchCategory.TORRENTS -> Modifier.width(TORRENT_CARD).height(100.dp)
     }
     Box(modifier.then(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp)))
 }
@@ -261,6 +303,9 @@ internal fun StayAtStart(dragSource: InteractionSource, results: List<SearchResu
     LaunchedEffect(dragged) { if (dragged) touched = true }
     LaunchedEffect(results) { if (!touched) scrollToStart() }
 }
+
+internal val SQUARE_TILE: Dp = 128.dp
+internal val TORRENT_CARD: Dp = 300.dp
 
 /** The height a text field, chips and one row of results need; a phone on its side has less. */
 internal val SHORT_SCREEN: Dp = 420.dp

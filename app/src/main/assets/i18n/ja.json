@@ -1483,5 +1483,9 @@
  "Try fewer or different words.": "言葉を減らすか、別の言葉でお試しください。",
  "Not here? Search the web": "見つかりませんか？ウェブで検索",
  "Couldn't search": "検索できませんでした",
- "Check your connection and try again.": "接続を確認して、もう一度お試しください。"
+ "Check your connection and try again.": "接続を確認して、もう一度お試しください。",
+ "Pictures": "画像",
+ "All {0} tracks": "全 {0} トラック",
+ "In one ZIP file": "1 つの ZIP ファイルにまとめて",
+ "Paper": "論文"
 }

@@ -386,6 +386,8 @@ object MediaExtractor {
         wholePlaylist: Boolean = false,
         start: Int = 1
     ): YtdlpResult {
+        // SoundCloud's page for phones never works for the video tools, so asking for it only costs time.
+        if (isSoundCloud(url)) return ytdlpExtractOnce(context, url, req.copy(userAgent = null), wholePlaylist, start)
         val first = ytdlpExtractOnce(context, url, req, wholePlaylist, start)
         if (first.error == null || !first.retryable || req.userAgent.isNullOrBlank()) return first
         // The browser's phone user agent makes some sites (YouTube playlists and channels) send a
@@ -394,6 +396,8 @@ object MediaExtractor {
         val second = ytdlpExtractOnce(context, url, req.copy(userAgent = null), wholePlaylist, start)
         return if (second.error == null) second else first
     }
+
+    internal fun isSoundCloud(url: String): Boolean = ".${MediaHttp.hostOf(url)}".endsWith(".soundcloud.com")
 
     private suspend fun ytdlpExtractOnce(
         context: Context,

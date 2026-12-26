@@ -8,19 +8,26 @@ import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
 import com.getter.search.SearchFile
 import com.getter.search.encodeQuery
+import com.getter.torrent.TorrentFileHelper
 import com.getter.ui.screens.SearchActions
 import com.getter.ui.screens.SearchScreen
 
-/** The Search tab, connected to the downloads, the video quality picker and the browser. */
+/** The Search tab, connected to the downloads, the torrents, the video quality picker and the browser. */
 @Composable
 internal fun SearchTab(
     onReviewDownload: (PreFlightRequest) -> Unit,
     onChooseVideoQuality: (String) -> Unit,
+    onOpenTorrent: (String) -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
     val context = LocalContext.current
 
     fun startDownload(file: SearchFile): Boolean {
+        if (TorrentFileHelper.isTorrentUrl(file.url)) {
+            // Its own window shows what is in it, and starts it.
+            onOpenTorrent(file.url)
+            return false
+        }
         val alreadyThere = UserPreferencesManager.smartDuplicateDetection.value &&
             DownloadManagerCore.findExistingDuplicate(url = file.url, fileNameHint = file.fileName) != null
         if (alreadyThere) {
