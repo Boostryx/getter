@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -30,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,13 +88,17 @@ import com.getter.search.added.AddedSources
 import com.getter.search.added.NoSource
 import com.getter.search.added.SourceCheck
 
-private const val SITE_FILES_PROJECT = "https://github.com/Jackett/Jackett"
+private const val SITE_FILES = "https://github.com/Jackett/Jackett/tree/master/src/Jackett.Common/Definitions"
 
 /** The window where people see, add and remove their own sources, with a short guide. Shows nothing while it is closed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SourcesSheet(model: SourcesModel, onOpenPage: (String) -> Unit) {
     val page = model.page ?: return
+    val openSiteFiles = {
+        model.close()
+        onOpenPage(SITE_FILES)
+    }
     ModalBottomSheet(
         onDismissRequest = model::close,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -115,11 +122,8 @@ internal fun SourcesSheet(model: SourcesModel, onOpenPage: (String) -> Unit) {
                     PageTitle(model, tr("Search Sources"))
                     SourcesList(model)
                 }
-                SourcesPage.GUIDE -> Guide(model) {
-                    model.close()
-                    onOpenPage(SITE_FILES_PROJECT)
-                }
-                SourcesPage.ADD -> AddSource(model)
+                SourcesPage.GUIDE -> Guide(model, openSiteFiles)
+                SourcesPage.ADD -> AddSource(model, openSiteFiles)
             }
         }
     }
@@ -218,21 +222,25 @@ private fun SourceRow(model: SourcesModel, source: AddedSource) {
 
 @Composable
 private fun ColumnScope.Guide(model: SourcesModel, onOpenProject: () -> Unit) {
+    val openFile = rememberFilePicker(model)
     PageTitle(model, tr("How sources work"))
     Step(1, tr("A source is a site Getter searches"), tr("Some come with the app. You can add more torrent sites, and Getter searches them together."))
-    Step(
-        2, tr("Find the site's file"),
-        tr("It tells Getter how to search that site. Jackett, a free project on GitHub, has files for hundreds of sites in its folder {0}. Open the one you want and copy its link.", "src/Jackett.Common/Definitions")
-    )
-    Step(3, tr("Paste the link in Getter"), tr("Getter tries it first and tells you if it works."))
-    Step(4, tr("Choose with care"), tr("Getter doesn't check what these sites offer. Add only sites you trust, and download only what you're allowed to."))
-    Quiet(tr("Do you run Jackett or Prowlarr on a computer? Copy the Torznab link of a site there and paste that instead."), maxLines = 5)
+    Step(2, tr("Pick a site"), tr("Jackett, a free project on GitHub, has files for hundreds of torrent sites. Open its list below, tap a site there, and then tap \"Add to Search\"."))
+    Step(3, tr("Or bring your own"), tr("Open a site's file from this device, or paste a link to one from anywhere on the web. A link from your own Jackett or Prowlarr works too."))
+    Step(4, tr("Getter tries it first"), tr("You see if a site works before you add it. Many sites are only for members, and Getter can't sign in to those."))
+    Step(5, tr("Choose with care"), tr("Getter doesn't check what these sites offer. Add only sites you trust, and download only what you're allowed to."))
     Button(
-        onClick = { model.goTo(SourcesPage.ADD) },
+        onClick = onOpenProject,
         shape = RoundedCornerShape(16.dp),
         modifier = Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 52.dp)
-    ) { Text(tr("Add a source")) }
-    TextButton(onClick = onOpenProject, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Open Jackett on GitHub")) }
+    ) { Text(tr("Open Jackett's list")) }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        WayIn(Icons.Filled.FolderOpen, tr("Open a file"), Modifier.weight(1f)) {
+            model.goTo(SourcesPage.ADD)
+            openFile()
+        }
+        WayIn(Icons.Filled.Link, tr("Paste a link"), Modifier.weight(1f)) { model.goTo(SourcesPage.ADD) }
+    }
 }
 
 @Composable
@@ -253,13 +261,18 @@ private fun Step(number: Int, title: String, text: String) {
 // ---- Adding ---------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun ColumnScope.AddSource(model: SourcesModel) {
+private fun ColumnScope.AddSource(model: SourcesModel, onOpenProject: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) model.checkFile(uri) }
+    val openFile = rememberFilePicker(model)
     val check = model.check
+    val isEmpty = model.link.isBlank() && model.fileName == null
     PageTitle(model, tr("Add a source"))
-    Quiet(tr("Paste the link to a site's file, or a link from your own Jackett or Prowlarr."), maxLines = 4)
+    if (isEmpty) {
+        Choice(Icons.Filled.Hub, tr("Pick from Jackett's list"), tr("Hundreds of torrent sites on GitHub. Tap one there, then tap \"Add to Search\"."), onOpenProject)
+        Choice(Icons.Filled.FolderOpen, tr("Open a file"), tr("A site's file on this device. Its name ends in .yml."), openFile)
+        Quiet(tr("Or paste any link: to a site's file on the web, or from your own Jackett or Prowlarr."), maxLines = 4)
+    }
     OutlinedTextField(
         value = model.fileName ?: model.link,
         onValueChange = model::type,
@@ -270,6 +283,14 @@ private fun ColumnScope.AddSource(model: SourcesModel) {
         trailingIcon = {
             if (model.link.isNotEmpty() || model.fileName != null) {
                 IconButton(onClick = model::reset) { Icon(Icons.Filled.Clear, contentDescription = tr("Clear")) }
+            } else {
+                IconButton(onClick = {
+                    val copied = clipboard.getText()?.text?.trim().orEmpty()
+                    if (copied.isNotEmpty()) {
+                        keyboard?.hide()
+                        model.checkLink(copied.take(2000))
+                    }
+                }) { Icon(Icons.Filled.ContentPaste, contentDescription = tr("Paste a link")) }
             }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Go),
@@ -280,18 +301,8 @@ private fun ColumnScope.AddSource(model: SourcesModel) {
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     )
-    if (model.link.isBlank() && model.fileName == null) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            WayIn(Icons.Filled.ContentPaste, tr("Paste"), Modifier.weight(1f)) {
-                val copied = clipboard.getText()?.text?.trim().orEmpty()
-                if (copied.isNotEmpty()) {
-                    keyboard?.hide()
-                    model.checkLink(copied.take(2000))
-                }
-            }
-            WayIn(Icons.Filled.FolderOpen, tr("Open file"), Modifier.weight(1f)) { picker.launch(arrayOf("*/*")) }
-        }
-        TextButton(onClick = { model.goTo(SourcesPage.GUIDE) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Where do I get one?")) }
+    if (isEmpty) {
+        TextButton(onClick = { model.goTo(SourcesPage.GUIDE) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("How it works")) }
     }
     if (model.wantsKey) {
         if (check is SourceCheck.NeedsKey) {
@@ -361,10 +372,41 @@ private fun ColumnScope.AddSource(model: SourcesModel) {
 }
 
 @Composable
+private fun rememberFilePicker(model: SourcesModel): () -> Unit {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) model.checkFile(uri) }
+    return { picker.launch(arrayOf("*/*")) }
+}
+
+@Composable
+private fun Choice(icon: ImageVector, title: String, text: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(16.dp)) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Quiet(text, maxLines = 4)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun WayIn(icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, shape = RoundedCornerShape(14.dp), modifier = modifier.heightIn(min = 52.dp)) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        modifier = modifier.heightIn(min = 52.dp)
+    ) {
         Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(20.dp))
-        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

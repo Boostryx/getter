@@ -32,6 +32,9 @@ private const val THUMBNAIL_WIDTH_PX = 320
 internal class GetterWebView(context: Context) : WebView(context) {
     var onTopOverscroll: (() -> Unit)? = null
 
+    /** How far the page can still scroll down, in pixels. */
+    val roomBelow: Int get() = computeVerticalScrollRange() - computeVerticalScrollExtent() - scrollY
+
     override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
         super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
         if (clampedY && scrollY <= 0) onTopOverscroll?.invoke()

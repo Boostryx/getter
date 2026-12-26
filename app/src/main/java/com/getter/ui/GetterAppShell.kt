@@ -10,12 +10,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,6 +105,7 @@ import com.getter.torrent.parseTorrentSource
 import com.getter.torrent.scheduleTorrentStart
 import com.getter.torrent.setTorrentSpeedLimits
 import com.getter.torrent.streamOrOpenTorrentFile
+import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.components.AddDownloadUrlDialog
 import com.getter.ui.components.AddTorrentPreFlightDialog
 import com.getter.ui.components.AddTorrentSourceDialog
@@ -565,9 +564,8 @@ fun GetterAppShell(
     // A fullscreen page video in the browser takes the whole screen: no rail or bottom bar.
     var browserVideoFullscreen by remember { mutableStateOf(false) }
     val hideAppNavigation = browserVideoFullscreen && currentDestination == AppDestination.BROWSER
-    // Scrolling down a page tucks the browser's toolbars away; the phone's bottom bar steps aside with them.
-    var browserChromeCollapsed by remember { mutableStateOf(false) }
-    val tuckBottomBar = browserChromeCollapsed && currentDestination == AppDestination.BROWSER
+    // Scrolling down a page slides the browser's bars away; the phone's bottom bar leaves with them.
+    val browserBars = rememberSlidingBars()
 
     Row(modifier = Modifier.fillMaxSize()) {
         if (useNavigationRail && !hideAppNavigation) {
@@ -626,11 +624,7 @@ fun GetterAppShell(
             contentWindowInsets = WindowInsets.systemBars.exclude(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
             bottomBar = {
                 if (!useNavigationRail && !hideAppNavigation) {
-                    AnimatedVisibility(
-                        visible = !tuckBottomBar,
-                        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
-                    ) {
+                    browserBars.Tabs {
                         AppBottomBar(
                             selected = currentDestination,
                             onSelect = { destination ->
@@ -716,7 +710,11 @@ fun GetterAppShell(
                                 DownloadManagerCore.setPendingRefreshTask(null)
                             },
                             onFullscreenChanged = { browserVideoFullscreen = it },
-                            onChromeCollapsedChanged = { browserChromeCollapsed = it },
+                            onAddToSearch = {
+                                sourcesModel.open(SourcesPage.ADD)
+                                sourcesModel.checkLink(it)
+                            },
+                            bars = browserBars,
                             onRedirectToBatchDownload = { urls ->
                                 batchImportInitialInput = urls.joinToString("\n")
                                 showBatchImportDialog = true
