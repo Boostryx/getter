@@ -30,7 +30,7 @@ Getter is a single Kotlin app module with a Jetpack Compose UI. The code is in `
 | `search` | The Search tab's sources and how their results are ordered | `SearchSession.kt`, `SearchRanking.kt` |
 | `ui` | App frame, screens, dialogs and themes. The browser's windows are in `browser/` | `GetterAppShell.kt`, `screens/` |
 
-The scripts the browser adds to web pages are in `app/src/main/assets/scripts`, unit tests are in `app/src/test`, download and torrent tests that need a device are in `app/src/androidTest`, and library versions are in `gradle/libs.versions.toml`.
+The scripts the browser adds to web pages are in `app/src/main/assets/scripts`, Getter's additions to yt-dlp are in `app/src/main/assets/ytdlp`, unit tests are in `app/src/test`, download and torrent tests that need a device are in `app/src/androidTest`, and library versions are in `gradle/libs.versions.toml`.
 
 The download engine is one object, `DownloadManagerCore`. That file holds its shared state, the queue, and adding, pausing and deleting downloads. The rest of the engine is next to it in `core`:
 
