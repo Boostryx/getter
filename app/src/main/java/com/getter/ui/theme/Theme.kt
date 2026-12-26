@@ -108,12 +108,13 @@ fun buildTypography(fontChoice: AppFontFamily): Typography {
         fontChoice == AppFontFamily.BARLOW_HEAVY ||
         fontChoice == AppFontFamily.CHAKRA_PETCH ||
         fontChoice == AppFontFamily.ORBITRON
-    val titleTracking = if (fontChoice == AppFontFamily.ORBITRON) 0.4.sp else (-0.2).sp
+    // Never below zero: joined letters, as in Hindi, then need more room than was measured, and short words end in "…".
+    val titleTracking = if (fontChoice == AppFontFamily.ORBITRON) 0.4.sp else 0.sp
     // Styles not set below keep Material's sizes but must still use the chosen font: pop-up titles
     // use headlineSmall, for example.
     val base = Typography()
     val headingWeight = if (isBoldPreset) FontWeight.Bold else FontWeight.SemiBold
-    fun heading(style: TextStyle) = style.copy(fontFamily = primaryFamily, fontWeight = headingWeight)
+    fun heading(style: TextStyle) = style.copy(fontFamily = primaryFamily, fontWeight = headingWeight, letterSpacing = 0.sp)
 
     return Typography(
         displayLarge = heading(base.displayLarge),
@@ -126,7 +127,7 @@ fun buildTypography(fontChoice: AppFontFamily): Typography {
             fontWeight = if (isBoldPreset) FontWeight.ExtraBold else FontWeight.Bold,
             fontSize = 24.sp,
             lineHeight = 30.sp,
-            letterSpacing = if (fontChoice == AppFontFamily.ORBITRON) 0.3.sp else (-0.5).sp
+            letterSpacing = if (fontChoice == AppFontFamily.ORBITRON) 0.3.sp else 0.sp
         ),
         titleLarge = TextStyle(
             fontFamily = primaryFamily,
