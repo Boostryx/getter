@@ -191,6 +191,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getter.browser.AdBlockEngine
+import com.getter.browser.FilterLists
 import com.getter.browser.BookmarkToggleResult
 import com.getter.browser.BridgeToken
 import com.getter.browser.BrowserDnsProxy
@@ -409,10 +410,7 @@ fun BrowserScreen(
         }
     }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            AdBlockEngine.loadDynamicBlocklist(context)
-            adBlockEngine.invalidateCaches()
-        }
+        FilterLists.load(context)
     }
     val blockedCount by adBlockEngine.blockedCount.collectAsStateWithLifecycle()
 
@@ -4471,7 +4469,6 @@ fun BrowserScreen(
             activeTab = activeTab,
             adBlockEngine = adBlockEngine,
             currentWebView = { webViewPool[activeTab.id] },
-            scope = scope,
             onDismiss = { showShieldModal = false }
         )
     }

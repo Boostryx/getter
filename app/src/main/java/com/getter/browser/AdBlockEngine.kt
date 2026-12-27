@@ -1,17 +1,11 @@
 package com.getter.browser
 
-import android.content.Context
 import android.net.Uri
 import android.util.LruCache
-import com.getter.core.NetworkConnectionFactory
-import com.getter.core.UserPreferencesManager
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -21,6 +15,9 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
     private val hostBlockCache = LruCache<String, Boolean>(4096)
     private val requestVerdictCache = LruCache<String, Boolean>(4096)
     private val registrableBaseCache = LruCache<String, String>(2048)
+
+    @Volatile
+    private var listsVersion = 0
     private val _blockedCount = MutableStateFlow(0)
     val blockedCount: StateFlow<Int> = _blockedCount.asStateFlow()
 
@@ -293,6 +290,7 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
     }
 
     private fun evaluateBlock(requestUrl: String, pageUrl: String): Boolean {
+        dropOldAnswers()
         val raw = requestUrl.trim()
         if (raw.isEmpty()) return false
 
@@ -345,33 +343,34 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
         return blocked
     }
 
-    fun invalidateCaches() {
+    /** The filter lists decide some of the remembered answers. */
+    private fun dropOldAnswers() {
+        val current = FilterLists.version
+        if (current == listsVersion) return
+        listsVersion = current
         hostBlockCache.evictAll()
         requestVerdictCache.evictAll()
-        registrableBaseCache.evictAll()
-    }
-
-    private fun isDomainInBlocklists(domain: String): Boolean {
-        return defaultBlockedHosts.contains(domain) || dynamicBlockedHosts.contains(domain)
     }
 
     private fun matchesBlockedDomain(host: String): Boolean {
+        dropOldAnswers()
         val clean = host.removePrefix("www.")
         hostBlockCache.get(clean)?.let { return it }
 
         var candidate = clean
-        var matched = isDomainInBlocklists(candidate)
+        var matched = candidate in defaultBlockedHosts
         if (!matched) {
             var dot = candidate.indexOf('.')
             while (dot != -1 && dot < candidate.length - 1) {
                 candidate = candidate.substring(dot + 1)
-                if (isDomainInBlocklists(candidate)) {
+                if (candidate in defaultBlockedHosts) {
                     matched = true
                     break
                 }
                 dot = candidate.indexOf('.')
             }
         }
+        if (!matched) matched = FilterLists.blocks(clean)
         hostBlockCache.put(clean, matched)
         return matched
     }
@@ -444,179 +443,8 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
     }
 
     companion object {
-        private val WHITESPACE_SPLIT_RE = Regex("""\s+""")
-
         private val KNOWN_CCTLD_SLDS = com.getter.core.PublicSuffixHints.KNOWN_CCTLD_SLDS
 
         private val MULTI_TENANT_ROOTS = com.getter.core.PublicSuffixHints.MULTI_TENANT_ROOTS
-
-        private const val DYNAMIC_HOSTS_FILE = "adblock_dynamic_hosts.txt"
-        private const val MAX_DYNAMIC_HOSTS = 60_000
-
-        private val FILTER_FEED_URLS = listOf(
-            "https://small.oisd.nl/domainswild2",
-            "https://cdn.jsdelivr.net/gh/StevenBlack/hosts@master/hosts",
-            "https://cdn.jsdelivr.net/gh/AdAway/adaway.github.io@master/hosts.txt",
-            "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext",
-            "https://adaway.org/hosts.txt"
-        )
-
-        @Volatile
-        private var dynamicBlockedHosts: Set<String> = emptySet()
-
-        fun loadDynamicBlocklist(context: Context) {
-            runCatching {
-                val file = File(context.applicationContext.filesDir, DYNAMIC_HOSTS_FILE)
-                if (!file.exists() || !file.isFile) {
-                    dynamicBlockedHosts = emptySet()
-                    if (UserPreferencesManager.adblockDynamicDomainCount.value != 0) {
-                        UserPreferencesManager.setAdblockFilterMetadata(0, 0L)
-                    }
-                    return
-                }
-                val loaded = HashSet<String>(16_384)
-                file.bufferedReader(Charsets.UTF_8).use { reader ->
-                    reader.lineSequence()
-                        .takeWhile { loaded.size < MAX_DYNAMIC_HOSTS }
-                        .forEach { raw ->
-                            val d = raw.trim().lowercase(Locale.ROOT)
-                            if (d.isNotEmpty()) {
-                                loaded.add(d)
-                            }
-                        }
-                }
-                dynamicBlockedHosts = loaded
-                if (UserPreferencesManager.adblockDynamicDomainCount.value != loaded.size) {
-                    UserPreferencesManager.setAdblockFilterMetadata(
-                        domainCount = loaded.size,
-                        updatedAtMs = UserPreferencesManager.adblockFiltersUpdatedAtMs.value
-                    )
-                }
-            }
-        }
-
-        private fun parseFilterDomainToken(rawLine: String): String? {
-            val cleanLine = rawLine.substringBefore('#').trim().lowercase(Locale.ROOT)
-            if (cleanLine.isEmpty() ||
-                cleanLine.startsWith("!") ||
-                cleanLine.startsWith("@@") ||
-                cleanLine.startsWith("::") ||
-                cleanLine.startsWith("[")
-            ) {
-                return null
-            }
-
-            var token = when {
-                cleanLine.startsWith("127.0.0.1") ||
-                    cleanLine.startsWith("0.0.0.0") ||
-                    cleanLine.startsWith("::1") -> {
-                    WHITESPACE_SPLIT_RE.split(cleanLine, limit = 3).getOrNull(1).orEmpty()
-                }
-                else -> cleanLine
-            }
-
-            if (token.startsWith("||")) {
-                token = token.removePrefix("||")
-            }
-            val caretIdx = token.indexOf('^')
-            if (caretIdx >= 0) {
-                token = token.substring(0, caretIdx)
-            }
-            val dollarIdx = token.indexOf('$')
-            if (dollarIdx >= 0) {
-                token = token.substring(0, dollarIdx)
-            }
-            token = token
-                .removePrefix("*.")
-                .removePrefix(".")
-                .removePrefix("www.")
-                .trim()
-
-            if (token.length !in 4..120 ||
-                token == "localhost" ||
-                token == "localhost.localdomain" ||
-                token == "0.0.0.0" ||
-                token == "127.0.0.1" ||
-                token == "broadcasthost" ||
-                token == "local" ||
-                '.' !in token ||
-                token.contains(' ') ||
-                token.contains('/') ||
-                token.contains(':') ||
-                token.contains('*')
-            ) {
-                return null
-            }
-            return token
-        }
-
-        suspend fun refreshFiltersFromNetwork(context: Context): Result<Int> = withContext(Dispatchers.IO) {
-            runCatching {
-                val appCtx = context.applicationContext
-                val mergedDomains = HashSet<String>(16_384)
-                var successfulFeeds = 0
-                var lastErr: Throwable? = null
-
-                for (feedUrl in FILTER_FEED_URLS) {
-                    if (mergedDomains.size >= MAX_DYNAMIC_HOSTS) break
-                    val attempt = runCatching {
-                        val conn = NetworkConnectionFactory.openConnection(feedUrl).apply {
-                            connectTimeout = 10_000
-                            readTimeout = 12_000
-                            instanceFollowRedirects = true
-                            setRequestProperty("User-Agent", "Getter/1.0")
-                        }
-                        try {
-                            if (conn.responseCode !in 200..299) {
-                                throw IllegalStateException("HTTP ${conn.responseCode}")
-                            }
-                            var feedAccepted = 0
-                            conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                                reader.lineSequence()
-                                    .takeWhile { mergedDomains.size < MAX_DYNAMIC_HOSTS }
-                                    .forEach { rawLine ->
-                                        val token = parseFilterDomainToken(rawLine) ?: return@forEach
-                                        mergedDomains.add(token)
-                                        feedAccepted++
-                                    }
-                            }
-                            feedAccepted
-                        } finally {
-                            conn.disconnect()
-                        }
-                    }
-                    val count = attempt.getOrDefault(0)
-                    if (attempt.isSuccess && count >= 100) {
-                        successfulFeeds++
-                        if (successfulFeeds >= 2 || mergedDomains.size >= MAX_DYNAMIC_HOSTS) {
-                            break
-                        }
-                    } else {
-                        lastErr = attempt.exceptionOrNull()
-                    }
-                }
-
-                if (mergedDomains.size < 100) {
-                    throw IllegalStateException(lastErr?.message ?: "Unable to fetch AdBlock filter lists")
-                }
-
-                val targetFile = File(appCtx.filesDir, DYNAMIC_HOSTS_FILE)
-                val tmpFile = File(appCtx.filesDir, "$DYNAMIC_HOSTS_FILE.tmp")
-                tmpFile.bufferedWriter(Charsets.UTF_8).use { writer ->
-                    for (domain in mergedDomains) {
-                        writer.write(domain)
-                        writer.newLine()
-                    }
-                }
-                if (!tmpFile.renameTo(targetFile)) {
-                    tmpFile.copyTo(targetFile, overwrite = true)
-                    tmpFile.delete()
-                }
-
-                dynamicBlockedHosts = mergedDomains
-                UserPreferencesManager.setAdblockFilterMetadata(mergedDomains.size)
-                mergedDomains.size
-            }
-        }
     }
 }

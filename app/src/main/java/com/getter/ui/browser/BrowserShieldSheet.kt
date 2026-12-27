@@ -1,13 +1,11 @@
 package com.getter.ui.browser
 
 import android.webkit.WebView
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,14 +27,12 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -63,11 +59,6 @@ import com.getter.browser.BrowserTab
 import com.getter.core.PopupBlockMode
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /** "Ad & Popup Shield": blocking switches for the app and the current site, counters and filter lists. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -76,8 +67,6 @@ internal fun BrowserShieldSheet(
     activeTab: BrowserTab,
     adBlockEngine: AdBlockEngine,
     currentWebView: () -> WebView?,
-    // The browser's own scope, so a filter update carries on after this sheet closes.
-    scope: CoroutineScope,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -87,8 +76,6 @@ internal fun BrowserShieldSheet(
     val popupBlockMode by UserPreferencesManager.browserPopupBlockMode.collectAsStateWithLifecycle()
     val whitelistedHosts by UserPreferencesManager.browserWhitelistedHosts.collectAsStateWithLifecycle()
     val trustedPopupHosts by UserPreferencesManager.browserTrustedPopupHosts.collectAsStateWithLifecycle()
-    val adblockDynamicDomainCount by UserPreferencesManager.adblockDynamicDomainCount.collectAsStateWithLifecycle()
-    val adblockFiltersUpdatedAtMs by UserPreferencesManager.adblockFiltersUpdatedAtMs.collectAsStateWithLifecycle()
     val blockedCount by adBlockEngine.blockedCount.collectAsStateWithLifecycle()
     val blockedPopups by adBlockEngine.blockedPopups.collectAsStateWithLifecycle()
 
@@ -103,16 +90,6 @@ internal fun BrowserShieldSheet(
     }
     var showTrustedHostsList by remember { mutableStateOf(false) }
     var showPopupModeOptions by remember { mutableStateOf(false) }
-    var isUpdatingFilters by remember { mutableStateOf(false) }
-    val formattedFilterUpdatedAt = remember(adblockFiltersUpdatedAtMs) {
-        if (adblockFiltersUpdatedAtMs <= 0L) {
-            tr("Built-in rules active")
-        } else {
-            runCatching {
-                tr("Updated {0}", SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(adblockFiltersUpdatedAtMs)))
-            }.getOrDefault(tr("Updated"))
-        }
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -326,80 +303,7 @@ internal fun BrowserShieldSheet(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(12.dp))
 
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                FlowRow(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .padding(end = 10.dp)
-                    ) {
-                        Text(
-                            text = tr("Ad & Tracker Filter Lists"),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = if (adblockDynamicDomainCount > 0) {
-                                tr("{0} domains · {1}", adblockDynamicDomainCount, formattedFilterUpdatedAt)
-                            } else {
-                                formattedFilterUpdatedAt
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            if (!isUpdatingFilters) {
-                                isUpdatingFilters = true
-                                scope.launch {
-                                    val res = AdBlockEngine.refreshFiltersFromNetwork(context)
-                                    isUpdatingFilters = false
-                                    res.onSuccess { count ->
-                                        adBlockEngine.invalidateCaches()
-                                        Toast.makeText(
-                                            context,
-                                            tr("Updated {0} ad & tracker domains", count),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }.onFailure { err ->
-                                        Toast.makeText(
-                                            context,
-                                            tr("Filter update failed: {0}", err.message ?: "Network error"),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !isUpdatingFilters
-                    ) {
-                        if (isUpdatingFilters) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isUpdatingFilters) tr("Updating…") else tr("Update Filters"),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
+            FilterListsCard()
 
             Spacer(modifier = Modifier.height(12.dp))
             HorizontalDivider()

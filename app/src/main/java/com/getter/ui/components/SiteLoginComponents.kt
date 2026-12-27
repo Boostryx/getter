@@ -136,7 +136,7 @@ private fun LoginFields(
         onValueChange = onUser,
         label = { Text(tr("Username")) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
         modifier = Modifier.fillMaxWidth()
     )
     OutlinedTextField(
@@ -348,7 +348,7 @@ private fun LoginEditor(oldSite: String, onDismiss: () -> Unit, onSave: (SiteLog
                     placeholder = { Text("nas.example.com") },
                     supportingText = { Text(tr("Start with http:// if the site isn't encrypted")) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
                 LoginFields(user, { user = it }, password, { password = it }, submit)

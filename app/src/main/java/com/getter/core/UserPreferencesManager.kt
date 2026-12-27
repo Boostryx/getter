@@ -153,8 +153,7 @@ object UserPreferencesManager {
     internal const val KEY_BROWSER_FORCE_DARK = "pref_browser_force_dark_v6"
     internal const val KEY_BROWSER_SEARCH_SUGGESTIONS = "pref_browser_search_suggestions_v1"
     internal const val KEY_BROWSER_TEXT_ZOOM = "pref_browser_text_zoom_v1"
-    internal const val KEY_ADBLOCK_FILTERS_UPDATED_AT = "pref_adblock_filters_updated_at_v1"
-    internal const val KEY_ADBLOCK_FILTERS_COUNT = "pref_adblock_filters_count_v1"
+    internal const val KEY_ADBLOCK_LISTS = "pref_adblock_lists"
 
     internal const val KEY_PAUSE_ON_METERED_DATA = "pref_pause_on_metered_data_v10"
     internal const val KEY_DAILY_CELLULAR_CAP_MB = "pref_daily_cellular_cap_mb_v10"
@@ -367,11 +366,9 @@ object UserPreferencesManager {
     private val _browserTextZoom = MutableStateFlow(100)
     val browserTextZoom: StateFlow<Int> = _browserTextZoom.asStateFlow()
 
-    private val _adblockFiltersUpdatedAtMs = MutableStateFlow(0L)
-    val adblockFiltersUpdatedAtMs: StateFlow<Long> = _adblockFiltersUpdatedAtMs.asStateFlow()
-
-    private val _adblockDynamicDomainCount = MutableStateFlow(0)
-    val adblockDynamicDomainCount: StateFlow<Int> = _adblockDynamicDomainCount.asStateFlow()
+    /** Which filter lists are on, written and read by FilterLists. */
+    private val _adblockLists = MutableStateFlow("")
+    val adblockLists: StateFlow<String> = _adblockLists.asStateFlow()
 
     private val _pauseOnMeteredData = MutableStateFlow(false)
     val pauseOnMeteredData: StateFlow<Boolean> = _pauseOnMeteredData.asStateFlow()
@@ -589,8 +586,7 @@ object UserPreferencesManager {
             _browserForceDarkWeb.value = shared.getBoolean(KEY_BROWSER_FORCE_DARK, false)
             _browserSearchSuggestions.value = shared.getBoolean(KEY_BROWSER_SEARCH_SUGGESTIONS, true)
             _browserTextZoom.value = shared.getInt(KEY_BROWSER_TEXT_ZOOM, 100).coerceIn(50, 200)
-            _adblockFiltersUpdatedAtMs.value = shared.getLong(KEY_ADBLOCK_FILTERS_UPDATED_AT, 0L)
-            _adblockDynamicDomainCount.value = shared.getInt(KEY_ADBLOCK_FILTERS_COUNT, 0).coerceAtLeast(0)
+            _adblockLists.value = shared.getString(KEY_ADBLOCK_LISTS, null).orEmpty()
 
             _pauseOnMeteredData.value = shared.getBoolean(KEY_PAUSE_ON_METERED_DATA, false)
             _dailyCellularCapMb.value = shared.getInt(KEY_DAILY_CELLULAR_CAP_MB, 0).coerceAtLeast(0)
@@ -943,14 +939,9 @@ object UserPreferencesManager {
         prefs?.edit()?.putInt(KEY_BROWSER_TEXT_ZOOM, clean)?.apply()
     }
 
-    fun setAdblockFilterMetadata(domainCount: Int, updatedAtMs: Long = System.currentTimeMillis()) {
-        val safeCount = domainCount.coerceAtLeast(0)
-        _adblockDynamicDomainCount.value = safeCount
-        _adblockFiltersUpdatedAtMs.value = updatedAtMs
-        prefs?.edit()
-            ?.putInt(KEY_ADBLOCK_FILTERS_COUNT, safeCount)
-            ?.putLong(KEY_ADBLOCK_FILTERS_UPDATED_AT, updatedAtMs)
-            ?.apply()
+    fun setAdblockLists(lists: String) {
+        _adblockLists.value = lists
+        prefs?.edit()?.putString(KEY_ADBLOCK_LISTS, lists)?.apply()
     }
 
     fun getLastIgnoredClipboardUrl(): String {
