@@ -82,6 +82,11 @@ object MediaPreferences {
     private val _preferH264 = MutableStateFlow(true)
     val preferH264: StateFlow<Boolean> = _preferH264.asStateFlow()
 
+    /** The subtitle languages picked last time. */
+    var subtitleLanguages: List<String>
+        get() = prefs?.getString("subtitle_languages", null).orEmpty().split(',').filter { it.isNotBlank() }
+        set(value) { prefs?.edit()?.putString("subtitle_languages", value.joinToString(","))?.apply() }
+
     var lastAutoUpdateCheckMs: Long
         get() = prefs?.getLong("last_auto_update_ms", 0L) ?: 0L
         set(value) { prefs?.edit()?.putLong("last_auto_update_ms", value)?.apply() }

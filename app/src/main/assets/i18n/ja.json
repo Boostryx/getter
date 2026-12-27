@@ -1600,5 +1600,12 @@
  "Downloads: {0}": "ダウンロード: {0}",
  "Torrents: {0}": "トレント: {0}",
  "Bookmarks: {0}": "ブックマーク: {0}",
- "Search sources: {0}": "検索ソース: {0}"
+ "Search sources: {0}": "検索ソース: {0}",
+ "Add subtitles": "字幕を追加",
+ "Subtitles: {0}": "字幕: {0}",
+ "Subtitles": "字幕",
+ "They are saved inside the video. Players such as VLC can show them and switch them off.": "動画の中に保存されます。VLC などのプレーヤーで表示・非表示を切り替えられます。",
+ "Made automatically, so expect some mistakes": "自動生成のため、誤りを含むことがあります",
+ "Getting subtitles…": "字幕を取得中…",
+ "Some subtitles couldn't be added to {0}": "一部の字幕を {0} に追加できませんでした"
 }

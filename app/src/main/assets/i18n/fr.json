@@ -1575,5 +1575,12 @@
  "Downloads: {0}": "Téléchargements : {0}",
  "Torrents: {0}": "Torrents : {0}",
  "Bookmarks: {0}": "Favoris : {0}",
- "Search sources: {0}": "Sources de recherche : {0}"
+ "Search sources: {0}": "Sources de recherche : {0}",
+ "Add subtitles": "Ajouter des sous-titres",
+ "Subtitles: {0}": "Sous-titres : {0}",
+ "Subtitles": "Sous-titres",
+ "They are saved inside the video. Players such as VLC can show them and switch them off.": "Ils sont enregistrés dans la vidéo. Des lecteurs comme VLC peuvent les afficher et les masquer.",
+ "Made automatically, so expect some mistakes": "Créés automatiquement, avec sans doute quelques erreurs",
+ "Getting subtitles…": "Récupération des sous-titres…",
+ "Some subtitles couldn't be added to {0}": "Certains sous-titres n'ont pas pu être ajoutés à {0}"
 }

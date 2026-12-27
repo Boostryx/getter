@@ -97,6 +97,8 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
             }
         }
 
+        override fun onSubtitlesMissing() = toastOnMain(tr("Some subtitles couldn't be added to {0}", task.title))
+
         override fun setConnections(count: Int) {
             runtimeOverlays[task.id]?.let { runtimeOverlays[task.id] = it.copy(activeThreads = count) }
             updateInMemoryTask(task.id) { it.copy(activeThreads = count) }
@@ -362,7 +364,8 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     height = request.format.height,
     audioOnly = request.format.isAudioOnly,
     streamUrl = request.format.url,
-    incognito = request.incognito
+    incognito = request.incognito,
+    subtitles = if (request.format.isAudioOnly) emptyList() else request.subtitles
 )
 
 /** The page to open in the browser to get a fresh link: a video download's own page, else the referring page. */

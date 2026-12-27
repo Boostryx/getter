@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Audiotrack
@@ -70,6 +72,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +92,8 @@ import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaRuntime
 import com.getter.media.PreferredQuality
+import com.getter.media.MediaSubtitle
+import com.getter.media.MediaSubtitles
 import com.getter.media.SniffedMedia
 import com.getter.media.YtdlpChannel
 import kotlinx.coroutines.CancellationException
@@ -509,43 +514,47 @@ fun MediaFinderSheet(
                     }
                     val itemIndex = selectedItem.coerceIn(0, items.lastIndex)
                     val item = items[itemIndex]
-                    MediaItemChooser(
-                        item = item,
-                        stateKey = "${item.pageUrl}|$itemIndex",
-                        onDownload = { format, title, container ->
-                            val req = MediaDownloadRequest(
-                                title = title,
-                                format = format,
-                                item = item,
-                                cookies = cookies,
-                                userAgent = userAgent,
-                                refererUrl = null,
-                                container = container,
-                                incognito = isIncognito
-                            )
-                            // A video download whose link is being refreshed takes this pick instead of a
-                            // second download being added.
-                            val refreshingId = DownloadManagerCore.refreshingTaskId.value
-                            val refreshed = refreshingId != null && runCatching {
-                                DownloadManagerCore.refreshMediaTaskFromPicker(context, refreshingId, req)
-                            }.getOrDefault(false)
-                            if (refreshed) {
-                                Toast.makeText(context, tr("Link refreshed & resumed"), Toast.LENGTH_SHORT).show()
-                                onDismiss()
-                                return@MediaItemChooser
-                            }
-                            runCatching { DownloadManagerCore.enqueueMediaDownload(context, req) }
-                                .onSuccess { onQueued(title) }
-                                .onFailure { e ->
-                                    val message = if (e.message == DownloadManagerCore.LIVE_BROADCAST_MESSAGE) {
-                                        tr(DownloadManagerCore.LIVE_BROADCAST_MESSAGE)
-                                    } else {
-                                        tr("Couldn't start the download. Please try again.")
-                                    }
-                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    // With a phone on its side there isn't room for all of it.
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        MediaItemChooser(
+                            item = item,
+                            stateKey = "${item.pageUrl}|$itemIndex",
+                            onDownload = { format, title, container, subtitles ->
+                                val req = MediaDownloadRequest(
+                                    title = title,
+                                    format = format,
+                                    item = item,
+                                    cookies = cookies,
+                                    userAgent = userAgent,
+                                    refererUrl = null,
+                                    container = container,
+                                    incognito = isIncognito,
+                                    subtitles = subtitles
+                                )
+                                // A video download whose link is being refreshed takes this pick instead of a
+                                // second download being added.
+                                val refreshingId = DownloadManagerCore.refreshingTaskId.value
+                                val refreshed = refreshingId != null && runCatching {
+                                    DownloadManagerCore.refreshMediaTaskFromPicker(context, refreshingId, req)
+                                }.getOrDefault(false)
+                                if (refreshed) {
+                                    Toast.makeText(context, tr("Link refreshed & resumed"), Toast.LENGTH_SHORT).show()
+                                    onDismiss()
+                                    return@MediaItemChooser
                                 }
-                        }
-                    )
+                                runCatching { DownloadManagerCore.enqueueMediaDownload(context, req) }
+                                    .onSuccess { onQueued(title) }
+                                    .onFailure { e ->
+                                        val message = if (e.message == DownloadManagerCore.LIVE_BROADCAST_MESSAGE) {
+                                            tr(DownloadManagerCore.LIVE_BROADCAST_MESSAGE)
+                                        } else {
+                                            tr("Couldn't start the download. Please try again.")
+                                        }
+                                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                    }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -599,7 +608,7 @@ private fun NothingFound(
 private fun MediaItemChooser(
     item: MediaItem,
     stateKey: String,
-    onDownload: (MediaFormat, String, String) -> Unit
+    onDownload: (MediaFormat, String, String, List<MediaSubtitle>) -> Unit
 ) {
     if (item.drmProtected && item.formats.isEmpty()) {
         Card(
@@ -632,6 +641,10 @@ private fun MediaItemChooser(
     LaunchedEffect(item.title) { if (!titleEdited) title = item.title.trim().take(150) }
     var videoContainer by remember(stateKey) { mutableStateOf(prefContainer) }
     var audioMp3 by remember(stateKey) { mutableStateOf(prefAudio == AudioOutputFormat.MP3) }
+    // The site's answer, and with it the subtitles, can come after the first qualities.
+    var subtitles by remember(stateKey, item.subtitles) {
+        mutableStateOf(MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages))
+    }
 
     OutlinedTextField(
         value = title,
@@ -650,7 +663,7 @@ private fun MediaItemChooser(
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 340.dp)
+            .heightIn(max = minOf(340.dp, (LocalConfiguration.current.screenHeightDp / 2).dp))
     ) {
         val video = shown.filterNot { it.isAudioOnly }
         val audio = shown.filter { it.isAudioOnly }
@@ -679,7 +692,7 @@ private fun MediaItemChooser(
     Spacer(Modifier.height(8.dp))
     if (sel != null) {
         val isAudio = sel.isAudioOnly
-        val needsAssembly = sel.mode != null
+        val needsAssembly = sel.mode != null || subtitles.isNotEmpty()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (isAudio) tr("Save as") else tr("Format"),
@@ -718,14 +731,21 @@ private fun MediaItemChooser(
                 )
             }
         }
+        if (!isAudio && item.subtitles.isNotEmpty()) {
+            SubtitleButton(item.subtitles, subtitles) {
+                subtitles = it
+                MediaPreferences.subtitleLanguages = it.map { subtitle -> subtitle.language }
+            }
+        }
         Spacer(Modifier.height(10.dp))
     }
     Button(
         enabled = sel != null && title.isNotBlank(),
         onClick = {
             val f = sel ?: return@Button
-            val (format, container) = resolveChoice(f, videoContainer, audioMp3)
-            onDownload(format, title.trim(), container)
+            val picked = if (f.isAudioOnly) emptyList() else subtitles
+            val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty())
+            onDownload(format, title.trim(), container, picked)
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -738,7 +758,7 @@ private fun MediaItemChooser(
     }
 }
 
-private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Boolean): Pair<MediaFormat, String> {
+private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Boolean, withSubtitles: Boolean): Pair<MediaFormat, String> {
     if (f.isAudioOnly) {
         if (audioMp3) {
             val mode = f.mode ?: MediaDownloadMode.HTTP
@@ -753,6 +773,8 @@ private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Bool
         }
         return f to ext
     }
+    // A plain file is saved as it is, but subtitles have to be put into it.
+    if (f.mode == null && withSubtitles) return f.copy(mode = MediaDownloadMode.HTTP) to videoContainer
     if (f.mode == null) return f to f.ext.ifBlank { "mp4" }
     return f to videoContainer
 }

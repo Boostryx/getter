@@ -653,7 +653,8 @@ object MediaExtractor {
             formats = sortFormats(formats),
             extractor = extractor,
             drmProtected = drmOnly,
-            isLive = isLive
+            isLive = isLive,
+            subtitles = if (isLive) emptyList() else MediaSubtitles.parse(json)
         )
     }
 

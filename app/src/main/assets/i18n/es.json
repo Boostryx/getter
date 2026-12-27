@@ -1585,5 +1585,12 @@
  "Downloads: {0}": "Descargas: {0}",
  "Torrents: {0}": "Torrents: {0}",
  "Bookmarks: {0}": "Marcadores: {0}",
- "Search sources: {0}": "Fuentes de búsqueda: {0}"
+ "Search sources: {0}": "Fuentes de búsqueda: {0}",
+ "Add subtitles": "Añadir subtítulos",
+ "Subtitles: {0}": "Subtítulos: {0}",
+ "Subtitles": "Subtítulos",
+ "They are saved inside the video. Players such as VLC can show them and switch them off.": "Se guardan dentro del vídeo. Reproductores como VLC pueden mostrarlos y ocultarlos.",
+ "Made automatically, so expect some mistakes": "Creados automáticamente, pueden tener errores",
+ "Getting subtitles…": "Obteniendo subtítulos…",
+ "Some subtitles couldn't be added to {0}": "No se pudieron añadir algunos subtítulos a {0}"
 }
