@@ -25,16 +25,12 @@ import com.getter.torrent.onNetworkOrPolicyChanged
 import com.getter.torrent.refreshPublicTrackersList
 import com.getter.ui.screens.SettingsScreen
 import com.getter.ui.theme.AppFontFamily
-import com.getter.ui.theme.AppThemeStyle
 import com.getter.ui.theme.LocalTransferCardSize
 
 /** The Settings tab: reads the saved settings and stores what the user changes. */
 @Composable
 internal fun SettingsTab(
-    themeStyle: AppThemeStyle,
     fontChoice: AppFontFamily,
-    customThemePrimaryHex: String,
-    customThemeIsDark: Boolean,
     isBatteryUnrestricted: Boolean,
     isDataUnrestricted: Boolean,
     canScheduleExactAlarms: Boolean,
@@ -109,18 +105,10 @@ internal fun SettingsTab(
     val resumeInterruptedTransfers by UserPreferencesManager.resumeInterruptedTransfers.collectAsStateWithLifecycle()
 
     SettingsScreen(
-        themeStyle = themeStyle,
-        onThemeStyleChange = { UserPreferencesManager.setThemeStyle(it) },
         fontChoice = fontChoice,
         onFontChoiceChange = { UserPreferencesManager.setFontFamily(it) },
         transferCardSize = LocalTransferCardSize.current,
         onTransferCardSizeChange = { UserPreferencesManager.setTransferCardSize(it) },
-        customThemePrimaryHex = customThemePrimaryHex,
-        customThemeIsDark = customThemeIsDark,
-        onCustomThemeChange = { hex, isDark ->
-            UserPreferencesManager.setCustomThemeConfig(hex, isDark)
-            UserPreferencesManager.setThemeStyle(AppThemeStyle.CUSTOM)
-        },
         showFilePreviews = showFilePreviews,
         onShowFilePreviewsChange = { UserPreferencesManager.setShowFilePreviews(it) },
         nerdModeEnabled = nerdModeEnabled,

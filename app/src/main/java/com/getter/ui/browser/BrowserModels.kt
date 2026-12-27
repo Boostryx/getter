@@ -28,7 +28,10 @@ internal data class SslErrorPrompt(
 internal data class HttpAuthPrompt(
     val tabId: String,
     val host: String,
+    /** The start of the address that asks, when it is certain. */
+    val site: String?,
     val realm: String,
+    val isIncognito: Boolean,
     val isRetry: Boolean,
     val handler: HttpAuthHandler
 )

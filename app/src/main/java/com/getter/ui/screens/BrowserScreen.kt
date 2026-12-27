@@ -59,6 +59,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -190,6 +191,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getter.browser.AdBlockEngine
+import com.getter.browser.FilterLists
 import com.getter.browser.BookmarkToggleResult
 import com.getter.browser.BridgeToken
 import com.getter.browser.BrowserDnsProxy
@@ -237,7 +239,6 @@ import com.getter.ui.browser.ExternalAppDialog
 import com.getter.ui.browser.ExternalAppPrompt
 import com.getter.ui.browser.GetterWebView
 import com.getter.ui.browser.GuardVerdict
-import com.getter.ui.browser.HttpAuthDialog
 import com.getter.ui.browser.HttpAuthPrompt
 import com.getter.ui.browser.IncognitoCookieFallback
 import com.getter.ui.browser.LongPressTarget
@@ -301,6 +302,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.getter.core.SiteLogin
+import com.getter.core.SiteLogins
+import com.getter.ui.components.SignInDialog
+import com.getter.ui.components.keepLogin
 
 private const val MAX_LIVE_WEBVIEWS = 5
 
@@ -405,10 +410,7 @@ fun BrowserScreen(
         }
     }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            AdBlockEngine.loadDynamicBlocklist(context)
-            adBlockEngine.invalidateCaches()
-        }
+        FilterLists.load(context)
     }
     val blockedCount by adBlockEngine.blockedCount.collectAsStateWithLifecycle()
 
@@ -1161,6 +1163,19 @@ fun BrowserScreen(
             val shouldRestrictPopups = shieldEnabled && blockScriptPopups && !hostWhitelisted
             wv.settings.javaScriptCanOpenWindowsAutomatically = !shouldRestrictPopups
             wv.evaluateJavascript(PROTECTION_SYNC_JS, null)
+        }
+    }
+
+    val themeChoice by UserPreferencesManager.themeChoice.collectAsStateWithLifecycle()
+    val isDarkTheme = themeChoice.active(isSystemInDarkTheme()).isDark
+    LaunchedEffect(isDarkTheme) {
+        // An open page only hears about the new theme when one of its settings changes. This one does nothing else.
+        webViewPool.values.forEach { wv ->
+            runCatching {
+                val before = wv.settings.cursiveFontFamily
+                wv.settings.cursiveFontFamily = "serif"
+                wv.settings.cursiveFontFamily = before
+            }
         }
     }
 
@@ -2263,6 +2278,18 @@ fun BrowserScreen(
                     if (handler == null) return
                     if (BrowserDnsProxy.answerAuthRequest(handler, host, realm)) return
                     val authHost = host.orEmpty()
+                    // Android only names the host. The rest of the address comes from the page, when that has the same host.
+                    val site = sequenceOf(pendingMainFrameUrls[tab.id], view?.url)
+                        .firstOrNull { it != null && Uri.parse(it).host.equals(authHost, ignoreCase = true) }
+                        ?.let(SiteLogins::siteOf)
+                    val wasRefused = httpAuthAttempts[tab.id] == authHost
+                    // A private tab doesn't tell a site who you are by itself.
+                    val known = if (site == null || wasRefused || tab.isIncognito) null else SiteLogins.find(site)
+                    if (known != null) {
+                        httpAuthAttempts[tab.id] = authHost
+                        handler.proceed(known.user, known.password)
+                        return
+                    }
                     if (httpAuthPrompt != null || tabManager.activeTab.value.id != tab.id) {
                         handler.cancel()
                         return
@@ -2270,8 +2297,10 @@ fun BrowserScreen(
                     httpAuthPrompt = HttpAuthPrompt(
                         tabId = tab.id,
                         host = authHost,
+                        site = site,
                         realm = realm.orEmpty(),
-                        isRetry = httpAuthAttempts[tab.id] == authHost,
+                        isIncognito = tab.isIncognito,
+                        isRetry = wasRefused,
                         handler = handler
                     )
                 }
@@ -4440,7 +4469,6 @@ fun BrowserScreen(
             activeTab = activeTab,
             adBlockEngine = adBlockEngine,
             currentWebView = { webViewPool[activeTab.id] },
-            scope = scope,
             onDismiss = { showShieldModal = false }
         )
     }
@@ -4539,15 +4567,22 @@ fun BrowserScreen(
     }
 
     httpAuthPrompt?.let { prompt ->
-        HttpAuthDialog(
-            prompt = prompt,
+        SignInDialog(
+            site = prompt.site,
+            name = prompt.host,
+            realm = prompt.realm,
+            isRetry = prompt.isRetry,
+            canSave = prompt.site != null && !prompt.isIncognito,
             onCancel = {
                 httpAuthPrompt = null
                 httpAuthAttempts.remove(prompt.tabId)
                 prompt.handler.cancel()
             },
-            onSubmit = { user, password ->
+            onSubmit = { user, password, save ->
                 httpAuthPrompt = null
+                if (prompt.site != null && !prompt.isIncognito) {
+                    keepLogin(context, SiteLogin(prompt.site, user, password), save)
+                }
                 httpAuthAttempts[prompt.tabId] = prompt.host
                 prompt.handler.proceed(user, password)
             }

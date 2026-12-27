@@ -9,6 +9,7 @@ import com.getter.browser.TabManager
 import com.getter.core.DownloadCategory
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadStatus
+import com.getter.core.SiteLogins
 import com.getter.core.UserPreferencesManager
 import com.getter.core.resolveDestinationFile
 import com.getter.core.sanitizeFileName
@@ -69,6 +70,7 @@ internal object BackupManager {
     private suspend fun collect(context: Context): Backup {
         val db = AppDatabase.getInstance(context)
         AddedSources.load(context)
+        SiteLogins.load()
         return Backup(
             createdAt = System.currentTimeMillis(),
             settings = read(appSettings(context), BackupSettings.app),
@@ -78,7 +80,8 @@ internal object BackupManager {
             downloads = db.downloadDao().getAllTasksOnce(),
             torrents = db.torrentDao().getAllTorrentsOnce().map { torrent ->
                 BackupTorrent(torrent, torrent.torrentFilePath?.let { path -> runCatching { File(path).readBytes() }.getOrNull() })
-            }
+            },
+            logins = SiteLogins.saved.value
         )
     }
 
@@ -97,6 +100,7 @@ internal object BackupManager {
         val torrents = addTorrents(context, backup)
         val sources = addSources(context, backup)
         val bookmarks = TabManager.addSavedBookmarks(context, backup.bookmarks)
+        SiteLogins.addMissing(backup.logins)
 
         val kept = buildSet {
             if (!folderFits) addAll(BackupSettings.folder)

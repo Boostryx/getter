@@ -446,14 +446,15 @@ object DownloadManagerCore {
                     ?: debridResult?.fileName?.takeIf { it.isNotBlank() }
                     ?: fallbackName
             )
-            val rawMime = probe.mimeType?.takeIf { it.isNotBlank() } ?: inferMimeType(resolvedName, effectiveUrl)
+            val rawMime = probe.mimeType?.takeIf { it.isNotBlank() && probe.loginSite == null }
+                ?: inferMimeType(resolvedName, effectiveUrl)
             val isHtml = rawMime.startsWith("text/html", ignoreCase = true) &&
                 !resolvedName.endsWith(".html", ignoreCase = true) &&
                 !resolvedName.endsWith(".htm", ignoreCase = true)
             val ext = resolvedName.substringAfterLast('.', "").uppercase(Locale.ROOT)
                 .ifBlank { MdmFileUtils.extractMatchedMdmExtension(effectiveUrl)?.uppercase(Locale.ROOT) ?: "FILE" }
             val suggestedCat = MdmFileUtils.classifyCategory(resolvedName, effectiveUrl, rawMime)
-            val resolvedLength = if (probe.contentLength > 0L) {
+            val resolvedLength = if (probe.contentLength > 0L && probe.loginSite == null) {
                 probe.contentLength
             } else {
                 debridResult?.fileSize ?: -1L
@@ -474,7 +475,8 @@ object DownloadManagerCore {
                 rawResponseHeaders = probe.rawHeaders,
                 eTag = probe.eTag,
                 isHtmlWarning = isHtml,
-                debridProvider = debridResult?.providerName
+                debridProvider = debridResult?.providerName,
+                loginSite = probe.loginSite
             )
         }
     }

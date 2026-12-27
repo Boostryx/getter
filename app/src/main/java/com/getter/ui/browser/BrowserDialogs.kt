@@ -12,13 +12,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,9 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.getter.core.BrowserSearchEngine
@@ -174,71 +168,6 @@ internal fun SslErrorDialog(
                 onClick = onProceed,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) { Text(tr("Proceed anyway (unsafe)")) }
-        }
-    )
-}
-
-/** A site or router asking for a username and password. */
-@Composable
-internal fun HttpAuthDialog(
-    prompt: HttpAuthPrompt,
-    onCancel: () -> Unit,
-    onSubmit: (user: String, password: String) -> Unit
-) {
-    var authUser by remember(prompt) { mutableStateOf("") }
-    var authPassword by remember(prompt) { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        icon = { Icon(Icons.Default.Lock, contentDescription = null) },
-        title = { Text(tr("Sign in")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = if (prompt.realm.isNotBlank()) {
-                        tr("{0} asks for a username and password ({1}).", prompt.host, prompt.realm)
-                    } else {
-                        tr("{0} asks for a username and password.", prompt.host)
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                if (prompt.isRetry) {
-                    Text(
-                        text = tr("Wrong username or password. Try again."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                OutlinedTextField(
-                    value = authUser,
-                    onValueChange = { authUser = it },
-                    label = { Text(tr("Username")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = authPassword,
-                    onValueChange = { authPassword = it },
-                    label = { Text(tr("Password")) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onSubmit(authUser, authPassword) }),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onSubmit(authUser, authPassword) }) { Text(tr("Sign In")) }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) { Text(tr("Cancel")) }
         }
     )
 }

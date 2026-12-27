@@ -198,7 +198,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
             ) {
                 throw ExpiredDownloadUrlException(
                     httpCode = probe.responseCode,
-                    message = "HTTP ${probe.responseCode}: Download link expired."
+                    message = probe.loginSite?.let(LoginNeeded::messageFor) ?: "HTTP ${probe.responseCode}: Download link expired."
                 )
             }
 

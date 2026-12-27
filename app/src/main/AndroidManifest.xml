@@ -304,6 +304,58 @@
             </intent-filter>
         </activity-alias>
 
+        <activity-alias
+            android:name=".icon.RED"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_red"
+            android:roundIcon="@mipmap/ic_themed_red"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.ORANGE"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_orange"
+            android:roundIcon="@mipmap/ic_themed_orange"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.LIME"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_lime"
+            android:roundIcon="@mipmap/ic_themed_lime"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".icon.GREY"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_themed_grey"
+            android:roundIcon="@mipmap/ic_themed_grey"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".service.DownloadForegroundService"
             android:enabled="true"

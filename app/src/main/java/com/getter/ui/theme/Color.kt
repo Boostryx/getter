@@ -25,6 +25,8 @@ enum class AppThemeStyle(
     ROYAL_GOLD("24K Gold", true, Color(0xFFFFB300), Color(0xFF080705)),
     CYBER_SYNTH("Cyber Synth", true, Color(0xFFFF2E93), Color(0xFF070514)),
     ROYAL_AMETHYST("Amethyst", true, Color(0xFFB388FF), Color(0xFF0B0714)),
+    MATERIAL_YOU_LIGHT("Material You (light)", false, Color(0xFF0969DA), Color(0xFFF8FAFC)),
+    MATERIAL_YOU_DARK("Material You (dark)", true, Color(0xFF388BFD), Color(0xFF090C10)),
     CUSTOM("Custom", true, Color(0xFFAB47BC), Color(0xFF090C10));
 
     val displayName: String get() = tr(displayNameSource)
@@ -612,6 +614,9 @@ fun colorSchemeForStyle(
         AppThemeStyle.ROYAL_GOLD -> RoyalGoldColorScheme
         AppThemeStyle.CYBER_SYNTH -> CyberSynthColorScheme
         AppThemeStyle.ROYAL_AMETHYST -> RoyalAmethystColorScheme
+        // Only seen where Android has no colours of its own to give.
+        AppThemeStyle.MATERIAL_YOU_LIGHT -> DaylightSlateColorScheme
+        AppThemeStyle.MATERIAL_YOU_DARK -> ObsidianColorScheme
         AppThemeStyle.CUSTOM -> buildCustomColorScheme(customPrimary, customIsDark)
     }
 }

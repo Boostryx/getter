@@ -13,10 +13,11 @@ import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
-import java.security.MessageDigest
+import java.io.IOException
 
 object SystemFileIntegration {
 
@@ -657,35 +658,20 @@ object SystemFileIntegration {
         }
     }
 
-    data class FileChecksums(
-        val sha256: String,
-        val md5: String
-    )
-
-    suspend fun computeFileChecksums(context: Context, filePath: String): FileChecksums? = withContext(Dispatchers.IO) {
-        runCatching {
+    /** Null when the file can't be read. */
+    suspend fun checksumsOf(context: Context, filePath: String, kinds: Set<ChecksumKind>): Map<ChecksumKind, String>? = withContext(Dispatchers.IO) {
+        try {
             // Files copied into Downloads through the media library are "content://" addresses, not paths.
             val stream = if (filePath.startsWith("content://", ignoreCase = true)) {
-                context.contentResolver.openInputStream(Uri.parse(filePath)) ?: return@withContext null
+                context.contentResolver.openInputStream(Uri.parse(filePath))
             } else {
-                val file = File(filePath)
-                if (!file.exists() || !file.isFile) return@withContext null
-                FileInputStream(file)
+                FileInputStream(File(filePath))
             }
-            val sha256Digest = MessageDigest.getInstance("SHA-256")
-            val md5Digest = MessageDigest.getInstance("MD5")
-            val buffer = ByteArray(64 * 1024)
-            stream.use { fis ->
-                var read = fis.read(buffer)
-                while (read != -1) {
-                    sha256Digest.update(buffer, 0, read)
-                    md5Digest.update(buffer, 0, read)
-                    read = fis.read(buffer)
-                }
-            }
-            val sha256Hex = sha256Digest.digest().joinToString("") { "%02x".format(it) }
-            val md5Hex = md5Digest.digest().joinToString("") { "%02x".format(it) }
-            FileChecksums(sha256 = sha256Hex, md5 = md5Hex)
-        }.getOrNull()
+            stream?.use { Checksums.of(it, kinds) { ensureActive() } }
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
     }
 }

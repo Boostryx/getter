@@ -6,6 +6,7 @@ import android.os.Environment
 import com.getter.ui.theme.AppFontFamily
 import com.getter.ui.theme.TransferCardSize
 import com.getter.ui.theme.AppThemeStyle
+import com.getter.ui.theme.ThemeChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -117,6 +118,9 @@ object UserPreferencesManager {
     internal const val KEY_TRANSFER_CARD_SIZE = "pref_transfer_card_size_v1"
     internal const val KEY_CUSTOM_THEME_PRIMARY_HEX = "pref_custom_theme_primary_hex_v1"
     internal const val KEY_CUSTOM_THEME_IS_DARK = "pref_custom_theme_is_dark_v1"
+    internal const val KEY_THEME_FOLLOWS_PHONE = "pref_theme_follows_phone"
+    internal const val KEY_THEME_LIGHT = "pref_theme_light"
+    internal const val KEY_THEME_DARK = "pref_theme_dark"
     internal const val KEY_MAX_THREADS = "pref_max_threads_v2"
     internal const val KEY_MAX_CONCURRENT_TASKS = "pref_max_concurrent_tasks_v2"
     internal const val KEY_WIFI_ONLY = "pref_wifi_only_v2"
@@ -149,8 +153,7 @@ object UserPreferencesManager {
     internal const val KEY_BROWSER_FORCE_DARK = "pref_browser_force_dark_v6"
     internal const val KEY_BROWSER_SEARCH_SUGGESTIONS = "pref_browser_search_suggestions_v1"
     internal const val KEY_BROWSER_TEXT_ZOOM = "pref_browser_text_zoom_v1"
-    internal const val KEY_ADBLOCK_FILTERS_UPDATED_AT = "pref_adblock_filters_updated_at_v1"
-    internal const val KEY_ADBLOCK_FILTERS_COUNT = "pref_adblock_filters_count_v1"
+    internal const val KEY_ADBLOCK_LISTS = "pref_adblock_lists"
 
     internal const val KEY_PAUSE_ON_METERED_DATA = "pref_pause_on_metered_data_v10"
     internal const val KEY_DAILY_CELLULAR_CAP_MB = "pref_daily_cellular_cap_mb_v10"
@@ -256,8 +259,8 @@ object UserPreferencesManager {
     private val _clipboardGrabberEnabled = MutableStateFlow(true)
     val clipboardGrabberEnabled: StateFlow<Boolean> = _clipboardGrabberEnabled.asStateFlow()
 
-    private val _themeStyle = MutableStateFlow(AppThemeStyle.OBSIDIAN_OLED)
-    val themeStyle: StateFlow<AppThemeStyle> = _themeStyle.asStateFlow()
+    private val _themeChoice = MutableStateFlow(ThemeChoice())
+    val themeChoice: StateFlow<ThemeChoice> = _themeChoice.asStateFlow()
 
     private val _fontFamily = MutableStateFlow(AppFontFamily.DEFAULT)
     val fontFamily: StateFlow<AppFontFamily> = _fontFamily.asStateFlow()
@@ -270,9 +273,6 @@ object UserPreferencesManager {
 
     private val _customThemePrimaryHex = MutableStateFlow("#AB47BC")
     val customThemePrimaryHex: StateFlow<String> = _customThemePrimaryHex.asStateFlow()
-
-    private val _customThemeIsDark = MutableStateFlow(true)
-    val customThemeIsDark: StateFlow<Boolean> = _customThemeIsDark.asStateFlow()
 
     private val _showFilePreviews = MutableStateFlow(true)
     val showFilePreviews: StateFlow<Boolean> = _showFilePreviews.asStateFlow()
@@ -366,11 +366,9 @@ object UserPreferencesManager {
     private val _browserTextZoom = MutableStateFlow(100)
     val browserTextZoom: StateFlow<Int> = _browserTextZoom.asStateFlow()
 
-    private val _adblockFiltersUpdatedAtMs = MutableStateFlow(0L)
-    val adblockFiltersUpdatedAtMs: StateFlow<Long> = _adblockFiltersUpdatedAtMs.asStateFlow()
-
-    private val _adblockDynamicDomainCount = MutableStateFlow(0)
-    val adblockDynamicDomainCount: StateFlow<Int> = _adblockDynamicDomainCount.asStateFlow()
+    /** Which filter lists are on, written and read by FilterLists. */
+    private val _adblockLists = MutableStateFlow("")
+    val adblockLists: StateFlow<String> = _adblockLists.asStateFlow()
 
     private val _pauseOnMeteredData = MutableStateFlow(false)
     val pauseOnMeteredData: StateFlow<Boolean> = _pauseOnMeteredData.asStateFlow()
@@ -516,14 +514,19 @@ object UserPreferencesManager {
         if (prefs != null) return
         synchronized(this) {
             if (prefs != null) return
+            SiteLogins.init(context)
             val shared = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val isNewInstall = shared.all.isEmpty()
             _deleteActionPreference.value = DeleteActionPreference.fromName(
                 shared.getString(KEY_DELETE_ACTION, DeleteActionPreference.ASK_ALWAYS.name)
             )
             _clipboardGrabberEnabled.value = shared.getBoolean(KEY_CLIPBOARD_GRABBER_ENABLED, true)
-            _themeStyle.value = AppThemeStyle.fromName(
-                shared.getString(KEY_THEME_STYLE, AppThemeStyle.OBSIDIAN_OLED.name)
+            _themeChoice.value = ThemeChoice(
+                single = AppThemeStyle.fromName(shared.getString(KEY_THEME_STYLE, null)),
+                customIsDark = shared.getBoolean(KEY_CUSTOM_THEME_IS_DARK, true),
+                followsPhone = shared.getBoolean(KEY_THEME_FOLLOWS_PHONE, false),
+                light = shared.getString(KEY_THEME_LIGHT, null)?.let(AppThemeStyle::fromName),
+                dark = shared.getString(KEY_THEME_DARK, null)?.let(AppThemeStyle::fromName)
             )
             _fontFamily.value = AppFontFamily.fromName(
                 shared.getString(KEY_FONT_FAMILY, AppFontFamily.DEFAULT.name)
@@ -533,7 +536,6 @@ object UserPreferencesManager {
             )
             _appIconMatchesTheme.value = shared.getBoolean(KEY_APP_ICON_MATCHES_THEME, false)
             _customThemePrimaryHex.value = shared.getString(KEY_CUSTOM_THEME_PRIMARY_HEX, "#AB47BC") ?: "#AB47BC"
-            _customThemeIsDark.value = shared.getBoolean(KEY_CUSTOM_THEME_IS_DARK, true)
             _showFilePreviews.value = shared.getBoolean(KEY_SHOW_FILE_PREVIEWS, true)
             _maxThreadsPerTask.value = shared.getInt(KEY_MAX_THREADS, 16).coerceIn(1, 32)
             _maxConcurrentDownloads.value = shared.getInt(KEY_MAX_CONCURRENT_TASKS, 3).coerceIn(1, 6)
@@ -584,8 +586,7 @@ object UserPreferencesManager {
             _browserForceDarkWeb.value = shared.getBoolean(KEY_BROWSER_FORCE_DARK, false)
             _browserSearchSuggestions.value = shared.getBoolean(KEY_BROWSER_SEARCH_SUGGESTIONS, true)
             _browserTextZoom.value = shared.getInt(KEY_BROWSER_TEXT_ZOOM, 100).coerceIn(50, 200)
-            _adblockFiltersUpdatedAtMs.value = shared.getLong(KEY_ADBLOCK_FILTERS_UPDATED_AT, 0L)
-            _adblockDynamicDomainCount.value = shared.getInt(KEY_ADBLOCK_FILTERS_COUNT, 0).coerceAtLeast(0)
+            _adblockLists.value = shared.getString(KEY_ADBLOCK_LISTS, null).orEmpty()
 
             _pauseOnMeteredData.value = shared.getBoolean(KEY_PAUSE_ON_METERED_DATA, false)
             _dailyCellularCapMb.value = shared.getInt(KEY_DAILY_CELLULAR_CAP_MB, 0).coerceAtLeast(0)
@@ -683,9 +684,15 @@ object UserPreferencesManager {
         prefs?.edit()?.putBoolean(KEY_CLIPBOARD_GRABBER_ENABLED, enabled)?.apply()
     }
 
-    fun setThemeStyle(style: AppThemeStyle) {
-        _themeStyle.value = style
-        prefs?.edit()?.putString(KEY_THEME_STYLE, style.name)?.apply()
+    fun setThemeChoice(choice: ThemeChoice) {
+        _themeChoice.value = choice
+        prefs?.edit()
+            ?.putString(KEY_THEME_STYLE, choice.single.name)
+            ?.putBoolean(KEY_CUSTOM_THEME_IS_DARK, choice.customIsDark)
+            ?.putBoolean(KEY_THEME_FOLLOWS_PHONE, choice.followsPhone)
+            ?.putString(KEY_THEME_LIGHT, choice.light?.name)
+            ?.putString(KEY_THEME_DARK, choice.dark?.name)
+            ?.apply()
     }
 
     fun setAppIconMatchesTheme(matches: Boolean) {
@@ -693,23 +700,9 @@ object UserPreferencesManager {
         prefs?.edit()?.putBoolean(KEY_APP_ICON_MATCHES_THEME, matches)?.apply()
     }
 
-    fun setCustomThemeConfig(hex: String, isDark: Boolean) {
-        _customThemePrimaryHex.value = hex
-        _customThemeIsDark.value = isDark
-        prefs?.edit()
-            ?.putString(KEY_CUSTOM_THEME_PRIMARY_HEX, hex)
-            ?.putBoolean(KEY_CUSTOM_THEME_IS_DARK, isDark)
-            ?.apply()
-    }
-
     fun setCustomThemePrimaryHex(hex: String) {
         _customThemePrimaryHex.value = hex
         prefs?.edit()?.putString(KEY_CUSTOM_THEME_PRIMARY_HEX, hex)?.apply()
-    }
-
-    fun setCustomThemeIsDark(isDark: Boolean) {
-        _customThemeIsDark.value = isDark
-        prefs?.edit()?.putBoolean(KEY_CUSTOM_THEME_IS_DARK, isDark)?.apply()
     }
 
     fun setFontFamily(font: AppFontFamily) {
@@ -946,14 +939,9 @@ object UserPreferencesManager {
         prefs?.edit()?.putInt(KEY_BROWSER_TEXT_ZOOM, clean)?.apply()
     }
 
-    fun setAdblockFilterMetadata(domainCount: Int, updatedAtMs: Long = System.currentTimeMillis()) {
-        val safeCount = domainCount.coerceAtLeast(0)
-        _adblockDynamicDomainCount.value = safeCount
-        _adblockFiltersUpdatedAtMs.value = updatedAtMs
-        prefs?.edit()
-            ?.putInt(KEY_ADBLOCK_FILTERS_COUNT, safeCount)
-            ?.putLong(KEY_ADBLOCK_FILTERS_UPDATED_AT, updatedAtMs)
-            ?.apply()
+    fun setAdblockLists(lists: String) {
+        _adblockLists.value = lists
+        prefs?.edit()?.putString(KEY_ADBLOCK_LISTS, lists)?.apply()
     }
 
     fun getLastIgnoredClipboardUrl(): String {

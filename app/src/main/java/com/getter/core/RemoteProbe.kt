@@ -15,7 +15,9 @@ internal data class RemoteResourceProbe(
     val rawHeaders: String,
     val eTag: String?,
     val detectedManifestKind: String? = null,
-    val detectedHtmlPage: Boolean = false
+    val detectedHtmlPage: Boolean = false,
+    /** The site that wants a user name and password first. */
+    val loginSite: String? = null
 )
 
 internal fun probeRemoteResource(
@@ -151,7 +153,8 @@ internal fun probeRemoteResource(
             rawHeaders = formattedHeaders,
             eTag = eTag,
             detectedManifestKind = detectedManifestKind,
-            detectedHtmlPage = detectedHtmlPage
+            detectedHtmlPage = detectedHtmlPage,
+            loginSite = LoginNeeded.siteOf(connection)
         )
     } finally {
         connection?.disconnect()

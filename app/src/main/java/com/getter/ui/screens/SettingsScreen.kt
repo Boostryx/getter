@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -39,6 +37,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Schedule
@@ -79,7 +78,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -103,10 +101,11 @@ import com.getter.search.added.AddedSources
 import com.getter.service.DownloadForegroundService
 import com.getter.ui.components.AboutUpdatesSettingsCard
 import com.getter.ui.components.AppIconPicker
+import com.getter.ui.components.ThemePicker
+import com.getter.ui.components.themeSummary
 import com.getter.ui.components.AutoFitText
 import com.getter.ui.components.BackgroundReliabilitySettingsCard
 import com.getter.ui.components.BandwidthPrioritySettingsCard
-import com.getter.ui.components.CustomColorPaletteDialog
 import com.getter.ui.components.DataSaverSettingsCard
 import com.getter.ui.components.FileSafetySettingsCard
 import com.getter.ui.components.LanguagePickerDialog
@@ -118,24 +117,17 @@ import com.getter.ui.components.TorrentSettingsCard
 import com.getter.ui.search.SourcesList
 import com.getter.ui.search.SourcesModel
 import com.getter.ui.theme.AppFontFamily
-import com.getter.ui.theme.AppThemeStyle
 import com.getter.ui.theme.TransferCardSize
 import com.getter.ui.theme.fontFamilyForChoice
-import com.getter.ui.theme.parseHexColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun SettingsScreen(
-    themeStyle: AppThemeStyle,
-    onThemeStyleChange: (AppThemeStyle) -> Unit,
     fontChoice: AppFontFamily,
     onFontChoiceChange: (AppFontFamily) -> Unit,
     transferCardSize: TransferCardSize = TransferCardSize.MEDIUM,
     onTransferCardSizeChange: (TransferCardSize) -> Unit = {},
-    customThemePrimaryHex: String = "#AB47BC",
-    customThemeIsDark: Boolean = true,
-    onCustomThemeChange: (String, Boolean) -> Unit = { _, _ -> },
     showFilePreviews: Boolean,
     onShowFilePreviewsChange: (Boolean) -> Unit,
     nerdModeEnabled: Boolean,
@@ -260,7 +252,6 @@ internal fun SettingsScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val browserAllowOncePrompt by UserPreferencesManager.browserAllowOncePrompt.collectAsStateWithLifecycle()
-    var showCustomColorDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showLanguageDialog) {
@@ -300,18 +291,6 @@ internal fun SettingsScreen(
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val next = if (key in expandedSet) expandedSet - key else expandedSet + key
         expandedKeysCsv = next.joinToString(",")
-    }
-
-    if (showCustomColorDialog) {
-        CustomColorPaletteDialog(
-            initialHex = customThemePrimaryHex,
-            initialIsDark = customThemeIsDark,
-            onDismiss = { showCustomColorDialog = false },
-            onApply = { hex, isDark ->
-                onCustomThemeChange(hex, isDark)
-                showCustomColorDialog = false
-            }
-        )
     }
 
     val defaultFolderPicker = rememberLauncherForActivityResult(
@@ -592,151 +571,19 @@ internal fun SettingsScreen(
             item(key = "sec_appearance") {
                 SettingsAccordionCard(
                     title = tr("Appearance"),
-                    subtitle = "${themeStyle.displayName} · ${fontChoice.displayName}",
+                    subtitle = "${themeSummary()} · ${fontChoice.displayName}",
                     icon = Icons.Default.Palette,
                     expanded = "appearance" in expandedSet,
                     onToggle = { toggleSection("appearance") }
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = tr("Color Palette"),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (themeStyle == AppThemeStyle.CUSTOM) {
-                            TextButton(
-                                onClick = { showCustomColorDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = tr("Customize"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 4.dp)
-                    ) {
-                        AppThemeStyle.entries.forEach { style ->
-                            run {
-                                val selected = themeStyle == style
-                                val swatchPrimary = if (style == AppThemeStyle.CUSTOM) {
-                                    parseHexColor(customThemePrimaryHex)
-                                } else {
-                                    style.previewPrimary
-                                }
-                                val swatchBg = if (style == AppThemeStyle.CUSTOM) {
-                                    if (customThemeIsDark) Color(0xFF090C10) else Color(0xFFF8FAFC)
-                                } else {
-                                    style.previewBackground
-                                }
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                            else Color.Transparent
-                                        )
-                                        .border(
-                                            width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                            },
-                                            shape = CircleShape
-                                        )
-                                        .clickable {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (style == AppThemeStyle.CUSTOM) {
-                                                onThemeStyleChange(AppThemeStyle.CUSTOM)
-                                                showCustomColorDialog = true
-                                            } else {
-                                                onThemeStyleChange(style)
-                                            }
-                                        }
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchBg)
-                                            .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f), CircleShape)
-                                    ) {
-                                        if (style == AppThemeStyle.CUSTOM) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(20.dp)
-                                                    .clip(CircleShape)
-                                                    .background(swatchPrimary)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Palette,
-                                                    contentDescription = tr("Custom Palette"),
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                            }
-                                        } else {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(16.dp)
-                                                    .clip(CircleShape)
-                                                    .background(swatchPrimary)
-                                            ) {
-                                                if (selected) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Check,
-                                                        contentDescription = tr("Selected"),
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(10.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ThemePicker()
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
 
-                    AppIconPicker(
-                        themeStyle = themeStyle,
-                        customPrimaryHex = customThemePrimaryHex,
-                        customIsDark = customThemeIsDark
-                    )
+                    AppIconPicker()
 
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -1136,6 +983,18 @@ internal fun SettingsScreen(
 
             item(key = "sec_search_sources") {
                 SearchSourcesCard(expanded = "search_sources" in expandedSet, onToggle = { toggleSection("search_sources") })
+            }
+
+            item(key = "sec_logins") {
+                SettingsAccordionCard(
+                    title = tr("Website Logins"),
+                    subtitle = tr("Usernames and passwords for servers that ask for them"),
+                    icon = Icons.Default.Key,
+                    expanded = "logins" in expandedSet,
+                    onToggle = { toggleSection("logins") }
+                ) {
+                    com.getter.ui.components.SiteLoginsPanel()
+                }
             }
 
             item(key = "sec_advanced") {

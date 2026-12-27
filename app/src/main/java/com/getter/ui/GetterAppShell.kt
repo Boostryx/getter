@@ -84,6 +84,7 @@ import com.getter.core.SafetyVerdict
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
 import com.getter.core.cancelTaskSchedule
+import com.getter.core.loginSite
 import com.getter.core.refreshPageUrlFor
 import com.getter.core.resumePendingBackgroundWork
 import com.getter.core.scheduleTasks
@@ -115,6 +116,7 @@ import com.getter.ui.components.AppUpdateDialog
 import com.getter.ui.components.BandwidthPriorityPermissionDialog
 import com.getter.ui.components.BatchImportDialog
 import com.getter.ui.components.DownloadDetailsBottomSheet
+import com.getter.ui.components.DownloadSignInDialog
 import com.getter.ui.components.DualOptionDeleteDialog
 import com.getter.ui.components.DuplicateDownloadConfirmDialog
 import com.getter.ui.components.FileSafetyReportDialog
@@ -138,7 +140,6 @@ import com.getter.ui.search.SourcesModel
 import com.getter.ui.search.SourcesPage
 import com.getter.ui.search.SourcesSheet
 import com.getter.ui.theme.AppFontFamily
-import com.getter.ui.theme.AppThemeStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -171,10 +172,7 @@ data class NotificationCancelRequest(val taskIds: List<String>)
 
 @Composable
 fun GetterAppShell(
-    themeStyle: AppThemeStyle,
     fontChoice: AppFontFamily,
-    customThemePrimaryHex: String = "#AB47BC",
-    customThemeIsDark: Boolean = true,
     incomingSharedRequest: PreFlightRequest?,
     onConsumeSharedRequest: () -> Unit,
     incomingTorrentRequest: IncomingTorrentRequest? = null,
@@ -550,7 +548,13 @@ fun GetterAppShell(
         currentDestination = AppDestination.BROWSER
     }
 
+    var signInTask by remember { mutableStateOf<DownloadTask?>(null) }
+
     fun triggerRefreshFlow(task: DownloadTask) {
+        if (task.loginSite != null) {
+            signInTask = task
+            return
+        }
         val targetReferer = DownloadManagerCore.refreshPageUrlFor(task) ?: "https://www.google.com"
         DownloadManagerCore.setPendingRefreshTask(task.id)
         openUrlInBrowser(url = targetReferer)
@@ -885,10 +889,7 @@ fun GetterAppShell(
 
                 if (currentDestination == AppDestination.SETTINGS) {
                     SettingsTab(
-                        themeStyle = themeStyle,
                         fontChoice = fontChoice,
-                        customThemePrimaryHex = customThemePrimaryHex,
-                        customThemeIsDark = customThemeIsDark,
                         isBatteryUnrestricted = isBatteryUnrestricted,
                         isDataUnrestricted = isDataUnrestricted,
                         canScheduleExactAlarms = canScheduleExactAlarms,
@@ -1176,6 +1177,8 @@ fun GetterAppShell(
             onDismiss = { notificationCancelRequest = null }
         )
     }
+
+    signInTask?.let { task -> DownloadSignInDialog(task, onDismiss = { signInTask = null }) }
 
     if (showDeleteAllConfirmDialog) {
         DeleteAllDownloadsDialog(onDismiss = { showDeleteAllConfirmDialog = false })

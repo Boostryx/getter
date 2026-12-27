@@ -21,11 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -36,13 +38,17 @@ import com.getter.R
 import com.getter.core.AppIcon
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
-import com.getter.ui.theme.AppThemeStyle
+import com.getter.ui.theme.WallpaperColors
 
 /** Chooses the home screen icon: Getter's logo, or the logo in the colours of the current theme. */
 @Composable
-fun AppIconPicker(themeStyle: AppThemeStyle, customPrimaryHex: String, customIsDark: Boolean) {
+fun AppIconPicker() {
     val matchesTheme by UserPreferencesManager.appIconMatchesTheme.collectAsStateWithLifecycle()
-    val iconStyle = AppIcon.styleFor(themeStyle, customPrimaryHex, customIsDark)
+    val theme by UserPreferencesManager.themeChoice.collectAsStateWithLifecycle()
+    val customHex by UserPreferencesManager.customThemePrimaryHex.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val wallpaper by remember { WallpaperColors.main(context) }.collectAsStateWithLifecycle()
+    val look = remember(theme, customHex, wallpaper) { AppIcon.lookFor(context, theme, customHex) }
 
     Text(
         text = tr("App Icon"),
@@ -73,9 +79,9 @@ fun AppIconPicker(themeStyle: AppThemeStyle, customPrimaryHex: String, customIsD
         IconChoice(
             label = tr("Match theme"),
             selected = matchesTheme,
-            background = iconStyle.previewBackground,
+            background = Color(0xFF000000 or look.background.toLong()),
             logo = R.drawable.ic_launcher_monochrome,
-            tint = iconStyle.previewPrimary,
+            tint = Color(0xFF000000 or look.logo.toLong()),
             onClick = { UserPreferencesManager.setAppIconMatchesTheme(true) },
             modifier = Modifier.weight(1f)
         )
