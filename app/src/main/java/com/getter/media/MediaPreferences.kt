@@ -49,7 +49,7 @@ enum class AudioOutputFormat(val key: String, private val labelSource: String, p
 }
 
 object MediaPreferences {
-    private const val FILE = "getter_media_prefs"
+    internal const val FILE = "getter_media_prefs"
     private var prefs: SharedPreferences? = null
 
     private val _snifferEnabled = MutableStateFlow(true)

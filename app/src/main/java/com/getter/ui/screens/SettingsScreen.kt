@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
@@ -282,6 +283,7 @@ internal fun SettingsScreen(
             "data_speed",
             "background_safety",
             "storage",
+            "backup",
             "media",
             "torrents",
             "search_sources",
@@ -1057,6 +1059,18 @@ internal fun SettingsScreen(
                     onToggle = { toggleSection("storage") }
                 ) {
                     com.getter.ui.components.StorageSettingsPanel()
+                }
+            }
+
+            item(key = "sec_backup") {
+                SettingsAccordionCard(
+                    title = tr("Backup & Restore"),
+                    subtitle = tr("Save your settings and lists, or bring them back"),
+                    icon = Icons.Default.SettingsBackupRestore,
+                    expanded = "backup" in expandedSet,
+                    onToggle = { toggleSection("backup") }
+                ) {
+                    com.getter.ui.components.BackupSettingsPanel()
                 }
             }
 

@@ -4,6 +4,9 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Backup & Restore in Settings: save your settings, search sources, bookmarks and the lists of your downloads and torrents to a file, and bring them back on a new phone or after reinstalling. Passwords and keys are only included if you switch that on.
+
 ## [1.1.0-beta.1] - 2026-12-26
 
 ### Added

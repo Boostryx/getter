@@ -63,8 +63,8 @@ enum class AppLanguage(val tag: String, val nativeName: String) {
  */
 object I18n {
     private const val TAG = "I18n"
-    private const val PREFS_NAME = "getter_user_prefs"
-    private const val KEY_APP_LANGUAGE = "pref_app_language_v1"
+    internal const val PREFS_NAME = "getter_user_prefs"
+    internal const val KEY_APP_LANGUAGE = "pref_app_language_v1"
     private const val DYNAMIC_CACHE_SIZE = 256
 
     @Volatile
