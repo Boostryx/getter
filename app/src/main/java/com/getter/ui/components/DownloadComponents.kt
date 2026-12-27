@@ -1324,7 +1324,7 @@ fun DownloadDetailsBottomSheet(
 
             if (task.status == DownloadStatus.COMPLETED) {
                 item {
-                    FileIntegrityVerifierCard(filePath = task.destinationPath)
+                    ChecksumCard(filePath = task.destinationPath)
                 }
 
                 item {

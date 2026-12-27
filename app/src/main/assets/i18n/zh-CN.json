@@ -462,13 +462,8 @@
  "No response headers returned.": "未返回响应标头。",
  "Copy All": "全部复制",
  "File Integrity & Checksum": "文件完整性和校验和",
- "Calculate Hashes": "计算哈希",
  "File could not be read from storage.": "无法从存储读取文件。",
- "Expected Hash (SHA-256 or MD5)": "预期哈希（SHA-256 或 MD5）",
- "Paste hash from website to verify": "粘贴网站上的哈希以验证",
  "Paste": "粘贴",
- "MATCH! File is 100% verified and uncorrupted ({0})": "匹配！文件已 100% 验证且完好（{0}）",
- "MISMATCH! Hash does not match": "不匹配！哈希不一致",
  "Copy {0}": "复制 {0}",
  "Probe failed": "探测失败",
  "Checking file size...": "正在检查文件大小...",
@@ -1608,5 +1603,11 @@
  "They are saved inside the video. Players such as VLC can show them and switch them off.": "字幕保存在视频文件中，VLC 等播放器可以显示或关闭它们。",
  "Made automatically, so expect some mistakes": "自动生成，可能有错误",
  "Getting subtitles…": "正在获取字幕…",
- "Some subtitles couldn't be added to {0}": "部分字幕无法添加到 {0}"
+ "Some subtitles couldn't be added to {0}": "部分字幕无法添加到 {0}",
+ "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "如果网站提供了此文件的校验和，粘贴到这里即可检查文件是否完整且未被更改。",
+ "Checksum from the website": "网站上的校验和",
+ "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "这不是完整的校验和。Getter 支持 MD5、SHA-1、SHA-256 和 SHA-512。",
+ "Match! The file is complete and unchanged ({0})": "匹配！文件完整且未被更改（{0}）",
+ "No match! The file is damaged, was changed, or this checksum is for another file or version.": "不匹配！文件已损坏或被更改，或者该校验和属于其他文件或版本。",
+ "Show this file's checksums": "显示此文件的校验和"
 }

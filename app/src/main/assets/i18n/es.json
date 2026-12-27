@@ -456,13 +456,8 @@
  "No response headers returned.": "No se devolvieron cabeceras de respuesta.",
  "Copy All": "Copiar todo",
  "File Integrity & Checksum": "Integridad y suma de verificación",
- "Calculate Hashes": "Calcular hashes",
  "File could not be read from storage.": "No se pudo leer el archivo del almacenamiento.",
- "Expected Hash (SHA-256 or MD5)": "Hash esperado (SHA-256 o MD5)",
- "Paste hash from website to verify": "Pega el hash del sitio web para verificar",
  "Paste": "Pegar",
- "MATCH! File is 100% verified and uncorrupted ({0})": "¡COINCIDE! El archivo está 100 % verificado y sin daños ({0})",
- "MISMATCH! Hash does not match": "¡NO COINCIDE! El hash no coincide",
  "Copy {0}": "Copiar {0}",
  "Probe failed": "La comprobación falló",
  "Checking file size...": "Comprobando el tamaño del archivo...",
@@ -1592,5 +1587,11 @@
  "They are saved inside the video. Players such as VLC can show them and switch them off.": "Se guardan dentro del vídeo. Reproductores como VLC pueden mostrarlos y ocultarlos.",
  "Made automatically, so expect some mistakes": "Creados automáticamente, pueden tener errores",
  "Getting subtitles…": "Obteniendo subtítulos…",
- "Some subtitles couldn't be added to {0}": "No se pudieron añadir algunos subtítulos a {0}"
+ "Some subtitles couldn't be added to {0}": "No se pudieron añadir algunos subtítulos a {0}",
+ "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Si el sitio web muestra una suma de verificación de este archivo, pégala para saber si llegó completo y sin cambios.",
+ "Checksum from the website": "Suma de verificación del sitio",
+ "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "No es una suma de verificación completa. Getter reconoce MD5, SHA-1, SHA-256 y SHA-512.",
+ "Match! The file is complete and unchanged ({0})": "¡Coincide! El archivo está completo y sin cambios ({0})",
+ "No match! The file is damaged, was changed, or this checksum is for another file or version.": "¡No coincide! El archivo está dañado, fue modificado, o la suma es de otro archivo o versión.",
+ "Show this file's checksums": "Mostrar las sumas de este archivo"
 }

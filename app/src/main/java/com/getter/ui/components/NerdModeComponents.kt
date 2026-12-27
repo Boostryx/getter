@@ -35,25 +35,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -70,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -642,218 +634,6 @@ fun RawHeadersDialog(
             }
         }
     )
-}
-
-@Composable
-fun FileIntegrityVerifierCard(
-    filePath: String,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var checksums by remember(filePath) { mutableStateOf<SystemFileIntegration.FileChecksums?>(null) }
-    var computing by remember(filePath) { mutableStateOf(false) }
-    var computeFailed by remember(filePath) { mutableStateOf(false) }
-    var expectedHash by rememberSaveable(filePath) { mutableStateOf("") }
-
-    val normalizedExpected = remember(expectedHash) {
-        expectedHash.trim().lowercase().replace(Regex("\\s+"), "")
-    }
-    val verificationState = remember(checksums, normalizedExpected) {
-        val c = checksums ?: return@remember null
-        if (normalizedExpected.isEmpty()) return@remember null
-        when {
-            normalizedExpected == c.sha256.lowercase() -> true to "SHA-256"
-            normalizedExpected == c.md5.lowercase() -> true to "MD5"
-            else -> false to ""
-        }
-    }
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(14.dp)
-        ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .align(Alignment.CenterVertically)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.VerifiedUser,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = tr("File Integrity & Checksum"),
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                }
-                if (checksums == null && !computing) {
-                    Button(
-                        onClick = {
-                            computing = true
-                            computeFailed = false
-                            scope.launch {
-                                val result = SystemFileIntegration.computeFileChecksums(context, filePath)
-                                checksums = result
-                                computeFailed = result == null
-                                computing = false
-                            }
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = 34.dp)
-                    ) {
-                        Text(
-                            text = tr("Calculate Hashes"),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else if (computing) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                }
-            }
-
-            if (computeFailed) {
-                Text(
-                    text = tr("File could not be read from storage."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-
-            checksums?.let { hashes ->
-                HashValueRow(
-                    algorithm = "SHA-256",
-                    value = hashes.sha256,
-                    onCopy = { SystemFileIntegration.copyToClipboard(context, "SHA-256", hashes.sha256) }
-                )
-                HashValueRow(
-                    algorithm = "MD5",
-                    value = hashes.md5,
-                    onCopy = { SystemFileIntegration.copyToClipboard(context, "MD5", hashes.md5) }
-                )
-
-                OutlinedTextField(
-                    value = expectedHash,
-                    onValueChange = { expectedHash = it },
-                    label = { Text(tr("Expected Hash (SHA-256 or MD5)")) },
-                    placeholder = { Text(tr("Paste hash from website to verify")) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    trailingIcon = {
-                        Row {
-                            if (expectedHash.isNotEmpty()) {
-                                IconButton(onClick = { expectedHash = "" }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = tr("Clear"), modifier = Modifier.size(17.dp))
-                                }
-                            } else {
-                                IconButton(
-                                    onClick = {
-                                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                        val txt = cm?.primaryClip?.takeIf { it.itemCount > 0 }
-                                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
-                                        if (!txt.isNullOrBlank()) expectedHash = txt
-                                    }
-                                ) {
-                                    Icon(Icons.Filled.ContentPaste, contentDescription = tr("Paste"), modifier = Modifier.size(17.dp))
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                verificationState?.let { (isMatch, matchedAlgo) ->
-                    val bannerColor = if (isMatch) Color(0xFF10B981) else MaterialTheme.colorScheme.error
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = bannerColor.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, bannerColor.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isMatch) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
-                                contentDescription = null,
-                                tint = bannerColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (isMatch) {
-                                    tr("MATCH! File is 100% verified and uncorrupted ({0})", matchedAlgo)
-                                } else {
-                                    tr("MISMATCH! Hash does not match")
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = bannerColor
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HashValueRow(
-    algorithm: String,
-    value: String,
-    onCopy: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = algorithm,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = tr("Copy {0}", algorithm), modifier = Modifier.size(16.dp))
-            }
-        }
-    }
 }
 
 @Composable

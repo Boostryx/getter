@@ -447,13 +447,8 @@
  "No response headers returned.": "Keine Antwort-Header zurückgegeben.",
  "Copy All": "Alle kopieren",
  "File Integrity & Checksum": "Dateiintegrität & Prüfsumme",
- "Calculate Hashes": "Hashes berechnen",
  "File could not be read from storage.": "Datei konnte nicht aus dem Speicher gelesen werden.",
- "Expected Hash (SHA-256 or MD5)": "Erwarteter Hash (SHA-256 oder MD5)",
- "Paste hash from website to verify": "Hash von der Website einfügen, um zu prüfen",
  "Paste": "Einfügen",
- "MATCH! File is 100% verified and uncorrupted ({0})": "ÜBEREINSTIMMUNG! Datei ist zu 100 % geprüft und unbeschädigt ({0})",
- "MISMATCH! Hash does not match": "ABWEICHUNG! Hash stimmt nicht überein",
  "Copy {0}": "{0} kopieren",
  "Probe failed": "Prüfung fehlgeschlagen",
  "Checking file size...": "Dateigröße wird geprüft...",
@@ -1571,5 +1566,11 @@
  "They are saved inside the video. Players such as VLC can show them and switch them off.": "Sie werden im Video gespeichert. Player wie VLC können sie anzeigen und ausblenden.",
  "Made automatically, so expect some mistakes": "Automatisch erstellt, kann Fehler enthalten",
  "Getting subtitles…": "Untertitel werden geladen…",
- "Some subtitles couldn't be added to {0}": "Einige Untertitel fehlen in {0}"
+ "Some subtitles couldn't be added to {0}": "Einige Untertitel fehlen in {0}",
+ "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Zeigt die Website eine Prüfsumme für diese Datei, füge sie ein. Dann siehst du, ob die Datei vollständig und unverändert ist.",
+ "Checksum from the website": "Prüfsumme von der Website",
+ "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Das ist keine vollständige Prüfsumme. Getter kennt MD5, SHA-1, SHA-256 und SHA-512.",
+ "Match! The file is complete and unchanged ({0})": "Stimmt überein! Die Datei ist vollständig und unverändert ({0})",
+ "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Keine Übereinstimmung! Die Datei ist beschädigt, wurde verändert, oder die Prüfsumme gehört zu einer anderen Datei oder Version.",
+ "Show this file's checksums": "Prüfsummen dieser Datei anzeigen"
 }

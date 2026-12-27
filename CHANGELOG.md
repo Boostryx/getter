@@ -8,7 +8,11 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Backup & Restore in Settings: save your settings, search sources, bookmarks and the lists of your downloads and torrents to a file, and bring them back on a new phone or after reinstalling. Passwords and keys are only included if you switch that on.
 - Subtitles for videos: when a site has them, pick one or more languages in the Download video window. They are saved inside the video, and Getter remembers your languages.
 
+### Changed
+- Checking a finished download against a website's checksum is easier: paste it in the download's details and Getter compares it right away. SHA-1 and SHA-512 work too.
+
 ### Fixed
+- A pasted checksum with a file name or "sha256:" next to it is no longer reported as a mismatch.
 - The Download button in the Download video window can be reached with the phone on its side.
 
 ## [1.1.0-beta.1] - 2026-12-26

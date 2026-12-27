@@ -455,13 +455,8 @@
  "No response headers returned.": "Nenhum cabeçalho de resposta retornado.",
  "Copy All": "Copiar tudo",
  "File Integrity & Checksum": "Integridade e checksum do arquivo",
- "Calculate Hashes": "Calcular hashes",
  "File could not be read from storage.": "Não foi possível ler o arquivo do armazenamento.",
- "Expected Hash (SHA-256 or MD5)": "Hash esperado (SHA-256 ou MD5)",
- "Paste hash from website to verify": "Cole o hash do site para verificar",
  "Paste": "Colar",
- "MATCH! File is 100% verified and uncorrupted ({0})": "CONFERE! Arquivo 100% verificado e íntegro ({0})",
- "MISMATCH! Hash does not match": "NÃO CONFERE! O hash não corresponde",
  "Copy {0}": "Copiar {0}",
  "Probe failed": "Falha na sondagem",
  "Checking file size...": "Verificando o tamanho do arquivo...",
@@ -1586,5 +1581,11 @@
  "They are saved inside the video. Players such as VLC can show them and switch them off.": "Elas são salvas dentro do vídeo. Players como o VLC podem mostrá-las e desativá-las.",
  "Made automatically, so expect some mistakes": "Criadas automaticamente, podem ter erros",
  "Getting subtitles…": "Obtendo legendas…",
- "Some subtitles couldn't be added to {0}": "Algumas legendas não puderam ser adicionadas a {0}"
+ "Some subtitles couldn't be added to {0}": "Algumas legendas não puderam ser adicionadas a {0}",
+ "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Se o site mostra uma soma de verificação deste arquivo, cole-a para saber se ele chegou completo e sem alterações.",
+ "Checksum from the website": "Soma de verificação do site",
+ "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Esta não é uma soma de verificação completa. O Getter reconhece MD5, SHA-1, SHA-256 e SHA-512.",
+ "Match! The file is complete and unchanged ({0})": "Confere! O arquivo está completo e sem alterações ({0})",
+ "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Não confere! O arquivo está danificado, foi alterado, ou a soma é de outro arquivo ou versão.",
+ "Show this file's checksums": "Mostrar as somas deste arquivo"
 }

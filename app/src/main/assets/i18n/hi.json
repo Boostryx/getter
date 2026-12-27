@@ -461,13 +461,8 @@
  "No response headers returned.": "कोई रिस्पॉन्स हेडर नहीं मिला।",
  "Copy All": "सभी कॉपी करें",
  "File Integrity & Checksum": "फ़ाइल अखंडता और चेकसम",
- "Calculate Hashes": "हैश गणना करें",
  "File could not be read from storage.": "फ़ाइल स्टोरेज से पढ़ी नहीं जा सकी।",
- "Expected Hash (SHA-256 or MD5)": "अपेक्षित हैश (SHA-256 या MD5)",
- "Paste hash from website to verify": "सत्यापित करने के लिए वेबसाइट से हैश पेस्ट करें",
  "Paste": "पेस्ट करें",
- "MATCH! File is 100% verified and uncorrupted ({0})": "मिलान! फ़ाइल 100% सत्यापित और सही है ({0})",
- "MISMATCH! Hash does not match": "मेल नहीं खाता! हैश अलग है",
  "Copy {0}": "{0} कॉपी करें",
  "Probe failed": "जांच विफल",
  "Checking file size...": "फ़ाइल का आकार जांचा जा रहा है...",
@@ -1607,5 +1602,11 @@
  "They are saved inside the video. Players such as VLC can show them and switch them off.": "ये वीडियो के अंदर सहेजे जाते हैं। VLC जैसे प्लेयर इन्हें दिखा और बंद कर सकते हैं।",
  "Made automatically, so expect some mistakes": "अपने आप बनाए गए, कुछ गलतियाँ हो सकती हैं",
  "Getting subtitles…": "सबटाइटल लाए जा रहे हैं…",
- "Some subtitles couldn't be added to {0}": "{0} में कुछ सबटाइटल नहीं जोड़े जा सके"
+ "Some subtitles couldn't be added to {0}": "{0} में कुछ सबटाइटल नहीं जोड़े जा सके",
+ "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "अगर वेबसाइट इस फ़ाइल का चेकसम दिखाती है, तो उसे यहाँ पेस्ट करके देखें कि फ़ाइल पूरी और बिना बदलाव के आई है या नहीं।",
+ "Checksum from the website": "वेबसाइट का चेकसम",
+ "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "यह पूरा चेकसम नहीं है। Getter MD5, SHA-1, SHA-256 और SHA-512 पहचानता है।",
+ "Match! The file is complete and unchanged ({0})": "मेल खाता है! फ़ाइल पूरी है और बदली नहीं गई ({0})",
+ "No match! The file is damaged, was changed, or this checksum is for another file or version.": "मेल नहीं खाता! फ़ाइल खराब है, बदली गई है, या यह चेकसम किसी दूसरी फ़ाइल या संस्करण का है।",
+ "Show this file's checksums": "इस फ़ाइल के चेकसम दिखाएँ"
 }

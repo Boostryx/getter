@@ -461,13 +461,8 @@
  "No response headers returned.": "Заголовки ответа не получены.",
  "Copy All": "Копировать всё",
  "File Integrity & Checksum": "Целостность файла и контрольная сумма",
- "Calculate Hashes": "Вычислить хеши",
  "File could not be read from storage.": "Не удалось прочитать файл из хранилища.",
- "Expected Hash (SHA-256 or MD5)": "Ожидаемый хеш (SHA-256 или MD5)",
- "Paste hash from website to verify": "Вставьте хеш с сайта для проверки",
  "Paste": "Вставить",
- "MATCH! File is 100% verified and uncorrupted ({0})": "СОВПАДАЕТ! Файл полностью проверен и не повреждён ({0})",
- "MISMATCH! Hash does not match": "НЕ СОВПАДАЕТ! Хеш отличается",
  "Copy {0}": "Копировать {0}",
  "Probe failed": "Проверка не удалась",
  "Checking file size...": "Проверка размера файла...",
@@ -1605,5 +1600,11 @@
  "They are saved inside the video. Players such as VLC can show them and switch them off.": "Они сохраняются внутри видео. Плееры, например VLC, могут показать их или отключить.",
  "Made automatically, so expect some mistakes": "Созданы автоматически, возможны ошибки",
  "Getting subtitles…": "Загрузка субтитров…",
- "Some subtitles couldn't be added to {0}": "Не удалось добавить часть субтитров в {0}"
+ "Some subtitles couldn't be added to {0}": "Не удалось добавить часть субтитров в {0}",
+ "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Если на сайте указана контрольная сумма этого файла, вставьте её, чтобы узнать, скачан ли файл полностью и без изменений.",
+ "Checksum from the website": "Контрольная сумма с сайта",
+ "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Это не полная контрольная сумма. Getter понимает MD5, SHA-1, SHA-256 и SHA-512.",
+ "Match! The file is complete and unchanged ({0})": "Совпадает! Файл скачан полностью и без изменений ({0})",
+ "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Не совпадает! Файл повреждён или изменён, либо эта сумма от другого файла или версии.",
+ "Show this file's checksums": "Показать контрольные суммы файла"
 }

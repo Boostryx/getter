@@ -462,13 +462,8 @@
  "No response headers returned.": "レスポンスヘッダーは返されませんでした。",
  "Copy All": "すべてコピー",
  "File Integrity & Checksum": "ファイルの整合性とチェックサム",
- "Calculate Hashes": "ハッシュを計算",
  "File could not be read from storage.": "ストレージからファイルを読み込めませんでした。",
- "Expected Hash (SHA-256 or MD5)": "期待されるハッシュ（SHA-256 または MD5）",
- "Paste hash from website to verify": "ウェブサイトのハッシュを貼り付けて検証",
  "Paste": "貼り付け",
- "MATCH! File is 100% verified and uncorrupted ({0})": "一致！ファイルは 100% 検証済みで破損していません（{0}）",
- "MISMATCH! Hash does not match": "不一致！ハッシュが一致しません",
  "Copy {0}": "{0} をコピー",
  "Probe failed": "調査に失敗しました",
  "Checking file size...": "ファイルサイズを確認中...",
@@ -1607,5 +1602,11 @@
  "They are saved inside the video. Players such as VLC can show them and switch them off.": "動画の中に保存されます。VLC などのプレーヤーで表示・非表示を切り替えられます。",
  "Made automatically, so expect some mistakes": "自動生成のため、誤りを含むことがあります",
  "Getting subtitles…": "字幕を取得中…",
- "Some subtitles couldn't be added to {0}": "一部の字幕を {0} に追加できませんでした"
+ "Some subtitles couldn't be added to {0}": "一部の字幕を {0} に追加できませんでした",
+ "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "サイトにこのファイルのチェックサムがある場合は、貼り付けるとファイルが完全で変更されていないか確認できます。",
+ "Checksum from the website": "サイトのチェックサム",
+ "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "完全なチェックサムではありません。Getter は MD5、SHA-1、SHA-256、SHA-512 に対応しています。",
+ "Match! The file is complete and unchanged ({0})": "一致しました。ファイルは完全で、変更されていません（{0}）",
+ "No match! The file is damaged, was changed, or this checksum is for another file or version.": "一致しません。ファイルが壊れているか変更されたか、別のファイルやバージョンのチェックサムです。",
+ "Show this file's checksums": "このファイルのチェックサムを表示"
 }
