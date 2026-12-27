@@ -1598,5 +1598,12 @@
  "Downloads: {0}": "Загрузки: {0}",
  "Torrents: {0}": "Торренты: {0}",
  "Bookmarks: {0}": "Закладки: {0}",
- "Search sources: {0}": "Источники поиска: {0}"
+ "Search sources: {0}": "Источники поиска: {0}",
+ "Add subtitles": "Добавить субтитры",
+ "Subtitles: {0}": "Субтитры: {0}",
+ "Subtitles": "Субтитры",
+ "They are saved inside the video. Players such as VLC can show them and switch them off.": "Они сохраняются внутри видео. Плееры, например VLC, могут показать их или отключить.",
+ "Made automatically, so expect some mistakes": "Созданы автоматически, возможны ошибки",
+ "Getting subtitles…": "Загрузка субтитров…",
+ "Some subtitles couldn't be added to {0}": "Не удалось добавить часть субтитров в {0}"
 }

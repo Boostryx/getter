@@ -1600,5 +1600,12 @@
  "Downloads: {0}": "डाउनलोड: {0}",
  "Torrents: {0}": "टोरेंट: {0}",
  "Bookmarks: {0}": "बुकमार्क: {0}",
- "Search sources: {0}": "खोज स्रोत: {0}"
+ "Search sources: {0}": "खोज स्रोत: {0}",
+ "Add subtitles": "सबटाइटल जोड़ें",
+ "Subtitles: {0}": "सबटाइटल: {0}",
+ "Subtitles": "सबटाइटल",
+ "They are saved inside the video. Players such as VLC can show them and switch them off.": "ये वीडियो के अंदर सहेजे जाते हैं। VLC जैसे प्लेयर इन्हें दिखा और बंद कर सकते हैं।",
+ "Made automatically, so expect some mistakes": "अपने आप बनाए गए, कुछ गलतियाँ हो सकती हैं",
+ "Getting subtitles…": "सबटाइटल लाए जा रहे हैं…",
+ "Some subtitles couldn't be added to {0}": "{0} में कुछ सबटाइटल नहीं जोड़े जा सके"
 }

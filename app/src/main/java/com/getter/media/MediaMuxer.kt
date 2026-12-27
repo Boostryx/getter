@@ -29,13 +29,31 @@ object MediaMuxer {
         "-fflags", "+genpts+discardcorrupt"
     )
 
-    suspend fun mux(context: Context, video: File?, audio: File?, output: File): File {
+    /**
+     * Joins the parts into [output]. Subtitles that don't fit must not cost the video: it is then saved
+     * without them, and [onSubtitlesLeftOut] is called.
+     */
+    suspend fun mux(
+        context: Context,
+        video: File?,
+        audio: File?,
+        output: File,
+        subtitles: List<SubtitleFile> = emptyList(),
+        onSubtitlesLeftOut: () -> Unit = {}
+    ): File {
         require(video != null || audio != null)
         val ext = output.extension.lowercase(Locale.ROOT)
         output.parentFile?.mkdirs()
 
         if (video == null || ext in audioExts) {
+            if (subtitles.isNotEmpty()) onSubtitlesLeftOut()
             return audioOnly(context, audio ?: video!!, output)
+        }
+
+        if (subtitles.isNotEmpty()) {
+            joinWithSubtitles(context, video, audio, output, subtitles)?.let { return it }
+            Log.w(TAG, "The subtitles don't fit into this video; saving it without them")
+            onSubtitlesLeftOut()
         }
 
         val attempts = mutableListOf<Pair<String, List<String>>>()
@@ -82,6 +100,53 @@ object MediaMuxer {
         }
         Log.w(TAG, "Couldn't join video and audio: ${lastError.takeLast(400)}")
         throw MediaFailure("Couldn't combine the video and its sound. Try another quality")
+    }
+
+    /** Null when FFmpeg can't do it with these subtitles. */
+    private suspend fun joinWithSubtitles(context: Context, video: File, audio: File?, output: File, subtitles: List<SubtitleFile>): File? {
+        val ext = output.extension.lowercase(Locale.ROOT)
+        for (args in subtitleAttempts(video, audio, ext, subtitles)) {
+            val tmp = tempFor(output, ext)
+            val (code, log) = runIntoTemp(context, tmp, baseArgs() + args + listOf("-f", formatFor(ext), tmp.absolutePath))
+            if (code == 0 && tmp.length() > 0L) return publish(tmp, output)
+            tmp.delete()
+            Log.w(TAG, "mux attempt with subtitles failed ($code): ${log.takeLast(400)}")
+        }
+        return null
+    }
+
+    internal fun subtitleAttempts(video: File, audio: File?, ext: String, subtitles: List<SubtitleFile>): List<List<String>> {
+        val format = formatFor(ext)
+        val inputs = listOfNotNull(video, audio) + subtitles.map { it.file }
+        val base = buildList {
+            inputs.forEach { add("-i"); add(it.absolutePath) }
+            add("-map"); add("0:v:0")
+            add("-map"); add(if (audio != null) "1:a:0" else "0:a?")
+            val first = inputs.size - subtitles.size
+            subtitles.indices.forEach { add("-map"); add("${first + it}:0") }
+            add("-dn")
+        }
+        val names = buildList {
+            subtitles.forEachIndexed { i, it ->
+                val name = it.subtitle.label(Locale.ENGLISH) + if (it.subtitle.isAuto) " (auto)" else ""
+                add("-metadata:s:s:$i"); add("language=${it.subtitle.fileCode}")
+                add("-metadata:s:s:$i"); add("title=$name")
+                // Where MP4 players look for the name.
+                if (format == "mp4") { add("-metadata:s:s:$i"); add("handler_name=$name") }
+            }
+            // Whoever picks subtitles wants to see them, so players show the first one.
+            add("-disposition:s:0"); add("default")
+        }
+        val codec = listOf("-c:s", when (format) { "mp4" -> "mov_text"; "webm" -> "webvtt"; else -> "srt" })
+        val copy = listOf("-c", "copy")
+        val newSound = listOf("-c:v", "copy", "-c:a", "aac", "-b:a", "192k")
+        val end = if (format == "mp4") {
+            listOf("-movflags", "+faststart", "-strict", "experimental", "-avoid_negative_ts", "make_zero")
+        } else {
+            emptyList()
+        }
+        val fixedSound = copy + listOf("-bsf:a", "aac_adtstoasc")
+        return (if (format == "mp4") listOf(fixedSound, copy, newSound) else listOf(copy, newSound)).map { base + it + codec + names + end }
     }
 
     private suspend fun audioOnly(context: Context, input: File, output: File): File {

@@ -1579,5 +1579,12 @@
  "Downloads: {0}": "Downloads: {0}",
  "Torrents: {0}": "Torrents: {0}",
  "Bookmarks: {0}": "Favoritos: {0}",
- "Search sources: {0}": "Fontes de busca: {0}"
+ "Search sources: {0}": "Fontes de busca: {0}",
+ "Add subtitles": "Adicionar legendas",
+ "Subtitles: {0}": "Legendas: {0}",
+ "Subtitles": "Legendas",
+ "They are saved inside the video. Players such as VLC can show them and switch them off.": "Elas são salvas dentro do vídeo. Players como o VLC podem mostrá-las e desativá-las.",
+ "Made automatically, so expect some mistakes": "Criadas automaticamente, podem ter erros",
+ "Getting subtitles…": "Obtendo legendas…",
+ "Some subtitles couldn't be added to {0}": "Algumas legendas não puderam ser adicionadas a {0}"
 }

@@ -99,7 +99,8 @@ data class MediaItem(
     val extractor: String,
     val drmProtected: Boolean = false,
     // Still broadcasting: a recording would never end, so it isn't offered for download.
-    val isLive: Boolean = false
+    val isLive: Boolean = false,
+    val subtitles: List<MediaSubtitle> = emptyList()
 ) {
     val videoFormats: List<MediaFormat> get() = formats.filterNot { it.isAudioOnly }
     val audioFormats: List<MediaFormat> get() = formats.filter { it.isAudioOnly }
@@ -112,7 +113,9 @@ data class MediaSourceRef(
     val audioOnly: Boolean,
     val streamUrl: String? = null,
     // Started from an Incognito tab: the download never borrows the normal browser's cookies.
-    val incognito: Boolean = false
+    val incognito: Boolean = false,
+    /** The subtitles that go into the video. */
+    val subtitles: List<MediaSubtitle> = emptyList()
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", pageUrl)
@@ -121,6 +124,7 @@ data class MediaSourceRef(
         put("ao", audioOnly)
         streamUrl?.let { put("stream", it) }
         if (incognito) put("inc", true)
+        if (subtitles.isNotEmpty()) put("subs", MediaSubtitles.toJson(subtitles))
     }.toString()
 
     companion object {
@@ -137,7 +141,8 @@ data class MediaSourceRef(
                     height = o.optInt("h", 0),
                     audioOnly = o.optBoolean("ao", false),
                     streamUrl = o.optString("stream").takeIf { it.isNotBlank() },
-                    incognito = o.optBoolean("inc", false)
+                    incognito = o.optBoolean("inc", false),
+                    subtitles = MediaSubtitles.fromJson(o.optJSONArray("subs"))
                 )
             }.getOrNull()?.takeIf { it.pageUrl.isNotBlank() }
         }
@@ -152,5 +157,6 @@ data class MediaDownloadRequest(
     val userAgent: String?,
     val refererUrl: String?,
     val container: String,
-    val incognito: Boolean = false
+    val incognito: Boolean = false,
+    val subtitles: List<MediaSubtitle> = emptyList()
 )

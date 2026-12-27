@@ -1565,5 +1565,12 @@
  "Downloads: {0}": "Unduhan: {0}",
  "Torrents: {0}": "Torrent: {0}",
  "Bookmarks: {0}": "Markah: {0}",
- "Search sources: {0}": "Sumber pencarian: {0}"
+ "Search sources: {0}": "Sumber pencarian: {0}",
+ "Add subtitles": "Tambahkan subtitel",
+ "Subtitles: {0}": "Subtitel: {0}",
+ "Subtitles": "Subtitel",
+ "They are saved inside the video. Players such as VLC can show them and switch them off.": "Subtitel disimpan di dalam video. Pemutar seperti VLC dapat menampilkan dan mematikannya.",
+ "Made automatically, so expect some mistakes": "Dibuat otomatis, mungkin ada kesalahan",
+ "Getting subtitles…": "Mengambil subtitel…",
+ "Some subtitles couldn't be added to {0}": "Beberapa subtitel tidak dapat ditambahkan ke {0}"
 }

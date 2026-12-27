@@ -67,6 +67,7 @@ internal object BackupSettings {
         "segment_connections" to SettingType.NUMBER,
         "ytdlp_channel" to SettingType.TEXT,
         "container" to SettingType.TEXT,
+        "subtitle_languages" to SettingType.TEXT,
         "audio_format" to SettingType.TEXT
     )
 }

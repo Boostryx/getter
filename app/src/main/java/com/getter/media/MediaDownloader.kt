@@ -42,6 +42,8 @@ interface MediaTransferHost {
     fun accountOnly(bytes: Long)
     fun setTotalBytes(bytes: Long)
     fun setStage(message: String?)
+    /** The video is fine, but not all the subtitles that were picked are in it. */
+    fun onSubtitlesMissing()
     fun setConnections(count: Int)
     fun onFinalizing(message: String)
     fun currentLimitKbps(): Int
@@ -115,12 +117,21 @@ object MediaDownloader {
         Log.i(TAG, "Task ${host.taskId}: ${job.mode} from ${MediaHttp.hostOf(job.url)}" +
             (job.audioUrl?.let { " + audio from ${MediaHttp.hostOf(it)}" } ?: ""))
         try {
-            return when (job.mode) {
-                MediaDownloadMode.HLS -> runHls(job, host, work)
-                MediaDownloadMode.HTTP -> runHttp(job, host, work)
-                MediaDownloadMode.YTDLP -> runYtdlp(job, host, work)
+            // Their links expire like the video's, so the subtitles come first, while the links are fresh.
+            val wanted = job.source?.subtitles.orEmpty().size
+            if (wanted > 0) host.setStage("Getting subtitles…")
+            val subtitles = MediaSubtitles.fetch(host.context, job, work)
+            var added = subtitles.size
+            val onLeftOut = { added = 0 }
+            val saved = when (job.mode) {
+                MediaDownloadMode.HLS -> runHls(job, host, work, subtitles, onLeftOut)
+                MediaDownloadMode.HTTP -> runHttp(job, host, work, subtitles, onLeftOut)
+                MediaDownloadMode.YTDLP -> runYtdlp(job, host, work, subtitles, onLeftOut)
                 else -> throw IllegalArgumentException("Unknown media mode ${job.mode}")
-            }.also { cleanup(host.context, host.taskId) }
+            }
+            cleanup(host.context, host.taskId)
+            if (added < wanted) host.onSubtitlesMissing()
+            return saved
         } finally {
             retryNotices.remove(host.taskId)
         }
@@ -144,7 +155,13 @@ object MediaDownloader {
         }
     }
 
-    private suspend fun runHls(job: MediaJob, host: MediaTransferHost, work: File): File {
+    private suspend fun runHls(
+        job: MediaJob,
+        host: MediaTransferHost,
+        work: File,
+        subtitles: List<SubtitleFile>,
+        onSubtitlesLeftOut: () -> Unit
+    ): File {
         val assembled = File(work, "assembled.json")
         val joined = runCatching {
             val o = JSONObject(assembled.readText())
@@ -177,7 +194,7 @@ object MediaDownloader {
             outs[0] to outs.getOrNull(1)
         }
         host.onFinalizing(if (audioOut != null) "Merging video and audio…" else "Saving video…")
-        return MediaMuxer.mux(host.context, videoOut, audioOut, job.output)
+        return MediaMuxer.mux(host.context, videoOut, audioOut, job.output, subtitles, onSubtitlesLeftOut)
     }
 
     // Pieces from an earlier try are kept only if they came from the same stream (see HlsResumeCheck).
@@ -454,7 +471,13 @@ object MediaDownloader {
         val sequentialMark: File get() = File(file.parentFile, file.name + ".seq")
     }
 
-    private suspend fun runHttp(job: MediaJob, host: MediaTransferHost, work: File): File {
+    private suspend fun runHttp(
+        job: MediaJob,
+        host: MediaTransferHost,
+        work: File,
+        subtitles: List<SubtitleFile>,
+        onSubtitlesLeftOut: () -> Unit
+    ): File {
         val parts = listOfNotNull(
             RangedFile("video", job.url, File(work, "video.bin"), File(work, "video.chunks")),
             job.audioUrl?.let { RangedFile("audio", it, File(work, "audio.bin"), File(work, "audio.chunks")) }
@@ -464,11 +487,11 @@ object MediaDownloader {
         val outExt = job.output.extension.lowercase(Locale.ROOT)
         host.onFinalizing(if (parts.size > 1) "Merging video and audio…" else "Saving…")
         return if (parts.size > 1) {
-            MediaMuxer.mux(host.context, parts[0].file, parts[1].file, job.output)
+            MediaMuxer.mux(host.context, parts[0].file, parts[1].file, job.output, subtitles, onSubtitlesLeftOut)
         } else if (outExt in setOf("mp3", "m4a", "opus", "ogg")) {
             MediaMuxer.mux(host.context, null, parts[0].file, job.output)
         } else {
-            MediaMuxer.mux(host.context, parts[0].file, null, job.output)
+            MediaMuxer.mux(host.context, parts[0].file, null, job.output, subtitles, onSubtitlesLeftOut)
         }
     }
 
@@ -694,7 +717,13 @@ object MediaDownloader {
 
     private val progressRegex = Regex("""\[getter]\s+(\S+)\s+(\S+)\s+(\S+)""")
 
-    private suspend fun runYtdlp(job: MediaJob, host: MediaTransferHost, work: File): File = coroutineScope {
+    private suspend fun runYtdlp(
+        job: MediaJob,
+        host: MediaTransferHost,
+        work: File,
+        subtitles: List<SubtitleFile>,
+        onSubtitlesLeftOut: () -> Unit
+    ): File = coroutineScope {
         val ctx = host.context
         host.setStage("Starting download…")
         val outExt = job.output.extension.lowercase(Locale.ROOT)
@@ -793,8 +822,12 @@ object MediaDownloader {
         val target = MediaMuxer.uniqueTarget(
             if (producedExt == outExt) job.output else File(job.output.parentFile, job.output.nameWithoutExtension + "." + producedExt)
         )
-        MediaMuxer.moveFile(produced, target)
-        target
+        if (subtitles.isEmpty()) {
+            MediaMuxer.moveFile(produced, target)
+            target
+        } else {
+            MediaMuxer.mux(ctx, produced, null, target, subtitles, onSubtitlesLeftOut)
+        }
     }
 
     private fun ytdlpFailure(raw: String, cause: Throwable?): Exception {
