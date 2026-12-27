@@ -23,6 +23,8 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.getter.R
 
 private val MontserratFontFamily = FontFamily(
@@ -245,8 +247,12 @@ fun GetterTheme(
     val isDark = theme.isDark
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val targetScheme = remember(theme, customPrimary, configuration) {
-        (if (theme.style.isMaterialYou) materialYouColors(context, isDark) else null)
+    val usesWallpaper = theme.style.isMaterialYou
+    val wallpaper by remember(usesWallpaper) {
+        if (usesWallpaper) WallpaperColors.main(context) else MutableStateFlow(null)
+    }.collectAsStateWithLifecycle()
+    val targetScheme = remember(theme, customPrimary, configuration, wallpaper) {
+        (if (theme.style.isMaterialYou) WallpaperColors.scheme(context, isDark) else null)
             ?: colorSchemeForStyle(theme.style, customPrimary, isDark)
     }
     val smoothColorScheme = animatedColorScheme(targetScheme)

@@ -54,10 +54,10 @@ import com.getter.core.tr
 import com.getter.ui.screens.SettingsQuickSwitchRow
 import com.getter.ui.theme.AppThemeStyle
 import com.getter.ui.theme.ThemeChoice
+import com.getter.ui.theme.WallpaperColors
 import com.getter.ui.theme.availableThemes
 import com.getter.ui.theme.fits
 import com.getter.ui.theme.isMaterialYou
-import com.getter.ui.theme.materialYouColors
 import com.getter.ui.theme.parseHexColor
 
 /** True while the phone itself is in dark mode, whatever Getter's theme is. */
@@ -193,8 +193,9 @@ private fun ThemeSwatch(
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val phoneColors = remember(style, configuration) {
-        if (style.isMaterialYou) materialYouColors(context, style.isDark) else null
+    val wallpaper by remember { WallpaperColors.main(context) }.collectAsStateWithLifecycle()
+    val phoneColors = remember(style, configuration, wallpaper) {
+        if (style.isMaterialYou) WallpaperColors.scheme(context, style.isDark) else null
     }
     val accent = when {
         phoneColors != null -> phoneColors.primary

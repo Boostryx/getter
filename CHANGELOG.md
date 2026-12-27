@@ -7,12 +7,13 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 ### Added
 - Backup & Restore in Settings: save your settings, search sources, bookmarks and the lists of your downloads and torrents to a file, and bring them back on a new phone or after reinstalling. Passwords and keys are only included if you switch that on.
 - Automatic light and dark: Getter can change together with your phone, and you pick the light and the dark theme yourself.
-- Material You: on Android 12 and newer, Getter can take its colors from your wallpaper.
+- Material You: Getter can take its colors from your wallpaper, on Android 8.1 and newer. It also works on phones that only give apps a standard blue.
 - Filter lists for the browser's ad blocker: tap the shield and pick from HaGeZi, OISD, AdGuard and StevenBlack, or add the link to any other list. They stay up to date on Wi-Fi.
 - Website logins: when a server asks for a username and password, such as a home server, sign in once and Getter downloads from it and remembers the login if you want. Saved logins are encrypted on your phone, only sent to their own site, and listed in Settings.
 - Subtitles for videos: when a site has them, pick one or more languages in the Download video window. They are saved inside the video, and Getter remembers your languages.
 
 ### Changed
+- The app icon that matches your theme is now a tile in the theme's color, so it can be seen on a dark wallpaper.
 - Checking a finished download against a website's checksum is easier: paste it in the download's details and Getter compares it right away. SHA-1 and SHA-512 work too.
 
 ### Fixed
