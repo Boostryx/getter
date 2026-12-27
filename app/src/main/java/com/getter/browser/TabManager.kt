@@ -505,39 +505,13 @@ class TabManager(context: Context) {
     }
 
     private fun restoreBookmarksFromStorage() {
-        val raw = prefs.getString(KEY_BOOKMARKS_JSON, null) ?: return
-        try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<BrowserBookmark>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
-                val title = obj.optString("title").ifBlank { "Bookmark" }
-                val url = obj.optString("url")
-                val createdAt = obj.optLong("createdAt", System.currentTimeMillis())
-                if (url.isNotBlank()) {
-                    list.add(BrowserBookmark(id = id, title = title, url = url, createdAt = createdAt))
-                }
-            }
-            setBookmarks(list)
-        } catch (_: Exception) {
-        }
+        setBookmarks(readBookmarks(prefs))
     }
 
     private fun persistBookmarksToStorage(entries: List<BrowserBookmark>) {
         persistScope.launch {
             try {
-                val arr = JSONArray()
-                for (item in entries) {
-                    val obj = JSONObject().apply {
-                        put("id", item.id)
-                        put("title", item.title)
-                        put("url", item.url)
-                        put("createdAt", item.createdAt)
-                    }
-                    arr.put(obj)
-                }
-                prefs.edit().putString(KEY_BOOKMARKS_JSON, arr.toString()).apply()
+                prefs.edit().putString(KEY_BOOKMARKS_JSON, bookmarksToJson(entries)).apply()
             } catch (_: Exception) {
             }
         }
@@ -561,5 +535,48 @@ class TabManager(context: Context) {
         private const val KEY_HISTORY_JSON = "persisted_history_v1"
         private const val KEY_BOOKMARKS_JSON = "persisted_bookmarks_v1"
         private const val MAX_HISTORY_ENTRIES = 150
+
+        private fun savedPrefs(context: Context) =
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+        internal fun savedBookmarks(context: Context): List<BrowserBookmark> = readBookmarks(savedPrefs(context))
+
+        /**
+         * Adds the bookmarks whose pages have none yet, and returns how many. Only for a restore: the open
+         * browser shows them after a restart.
+         */
+        internal fun addSavedBookmarks(context: Context, bookmarks: List<BrowserBookmark>): Int {
+            val prefs = savedPrefs(context)
+            val here = readBookmarks(prefs)
+            val pages = here.mapNotNullTo(HashSet()) { BookmarkUrls.normalize(it.url) }
+            val new = bookmarks.filter { bookmark -> BookmarkUrls.normalize(bookmark.url)?.let { pages.add(it) } == true }
+            if (new.isNotEmpty()) prefs.edit().putString(KEY_BOOKMARKS_JSON, bookmarksToJson(here + new)).commit()
+            return new.size
+        }
+
+        private fun readBookmarks(prefs: SharedPreferences): List<BrowserBookmark> {
+            val raw = prefs.getString(KEY_BOOKMARKS_JSON, null) ?: return emptyList()
+            return try {
+                val arr = JSONArray(raw)
+                (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { obj ->
+                    val url = obj.optString("url")
+                    if (url.isBlank()) return@mapNotNull null
+                    BrowserBookmark(
+                        id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                        title = obj.optString("title").ifBlank { "Bookmark" },
+                        url = url,
+                        createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                    )
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        private fun bookmarksToJson(entries: List<BrowserBookmark>): String = JSONArray(
+            entries.map {
+                JSONObject().put("id", it.id).put("title", it.title).put("url", it.url).put("createdAt", it.createdAt)
+            }
+        ).toString()
     }
 }

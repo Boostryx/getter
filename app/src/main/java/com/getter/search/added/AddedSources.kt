@@ -74,6 +74,20 @@ object AddedSources {
         save(context, _items.value.filterNot { it.key == source.key } + source)
     }
 
+    /** The site's file as it is saved, for a backup. */
+    internal fun siteFileText(context: Context, source: AddedSource): String? =
+        if (source.isServer) null else runCatching { fileOf(context, source.key).readText() }.getOrNull()
+
+    /** Adds a source from a backup. False when its site file is not usable. */
+    internal fun restore(context: Context, source: AddedSource, siteFile: String?): Boolean {
+        if (!source.isServer) {
+            val file = siteFile?.let { SiteFile.read(it) } ?: return false
+            if (keyOf(file) != source.key) return false
+        }
+        add(context, source, if (source.isServer) null else siteFile)
+        return true
+    }
+
     @Synchronized
     fun setOn(context: Context, source: AddedSource, isOn: Boolean) = change(context, source.key) { it.copy(isOn = isOn) }
 
