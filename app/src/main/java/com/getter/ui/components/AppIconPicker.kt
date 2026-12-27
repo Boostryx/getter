@@ -21,11 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -36,13 +38,15 @@ import com.getter.R
 import com.getter.core.AppIcon
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
-import com.getter.ui.theme.AppThemeStyle
 
 /** Chooses the home screen icon: Getter's logo, or the logo in the colours of the current theme. */
 @Composable
-fun AppIconPicker(themeStyle: AppThemeStyle, customPrimaryHex: String, customIsDark: Boolean) {
+fun AppIconPicker() {
     val matchesTheme by UserPreferencesManager.appIconMatchesTheme.collectAsStateWithLifecycle()
-    val iconStyle = AppIcon.styleFor(themeStyle, customPrimaryHex, customIsDark)
+    val theme by UserPreferencesManager.themeChoice.collectAsStateWithLifecycle()
+    val customHex by UserPreferencesManager.customThemePrimaryHex.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val iconStyle = remember(theme, customHex) { AppIcon.styleFor(context, theme, customHex) }
 
     Text(
         text = tr("App Icon"),

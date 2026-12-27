@@ -9,8 +9,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -234,14 +237,18 @@ private fun animatedColorScheme(target: ColorScheme): ColorScheme {
 
 @Composable
 fun GetterTheme(
-    themeStyle: AppThemeStyle = AppThemeStyle.OBSIDIAN_OLED,
+    theme: ActiveTheme,
     fontChoice: AppFontFamily = AppFontFamily.DEFAULT,
     customPrimary: Color = Color(0xFFAB47BC),
-    customIsDark: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val isDark = if (themeStyle == AppThemeStyle.CUSTOM) customIsDark else themeStyle.isDark
-    val targetScheme = colorSchemeForStyle(themeStyle, customPrimary, customIsDark)
+    val isDark = theme.isDark
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val targetScheme = remember(theme, customPrimary, configuration) {
+        (if (theme.style.isMaterialYou) materialYouColors(context, isDark) else null)
+            ?: colorSchemeForStyle(theme.style, customPrimary, isDark)
+    }
     val smoothColorScheme = animatedColorScheme(targetScheme)
 
     val view = LocalView.current
@@ -255,6 +262,8 @@ fun GetterTheme(
             val insetsController = WindowCompat.getInsetsController(window, view)
             insetsController.isAppearanceLightStatusBars = !isDark
             insetsController.isAppearanceLightNavigationBars = !isDark
+            // Websites with a light and a dark version read this.
+            window.context.theme.applyStyle(if (isDark) R.style.DarkWebsites else R.style.LightWebsites, true)
         }
     }
 

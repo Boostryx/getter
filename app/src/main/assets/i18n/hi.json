@@ -159,7 +159,6 @@
  "Appearance": "रूप-रंग",
  "Color Palette": "रंग पैलेट",
  "Customize": "कस्टमाइज़ करें",
- "Custom Palette": "कस्टम पैलेट",
  "Selected": "चुना गया",
  "Font Style": "फ़ॉन्ट शैली",
  "Card Size": "कार्ड का आकार",
@@ -1622,5 +1621,12 @@
  "Website address": "वेबसाइट का पता",
  "Start with http:// if the site isn't encrypted": "अगर साइट एन्क्रिप्टेड नहीं है तो http:// से शुरू करें",
  "Website Logins": "वेबसाइट लॉगिन",
- "Usernames and passwords for servers that ask for them": "उन सर्वरों के यूज़रनेम और पासवर्ड जो इन्हें माँगते हैं"
+ "Usernames and passwords for servers that ask for them": "उन सर्वरों के यूज़रनेम और पासवर्ड जो इन्हें माँगते हैं",
+ "Automatic": "अपने-आप",
+ "Match phone's light & dark mode": "फ़ोन के लाइट और डार्क मोड के साथ",
+ "Getter turns light or dark together with your phone": "Getter आपके फ़ोन के साथ लाइट या डार्क हो जाता है",
+ "Light theme": "लाइट थीम",
+ "Dark theme": "डार्क थीम",
+ "Material You (light)": "Material You (लाइट)",
+ "Material You (dark)": "Material You (डार्क)"
 }

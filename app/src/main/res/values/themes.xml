@@ -5,4 +5,12 @@
         <item name="android:navigationBarColor">#0A0C10</item>
         <item name="android:windowBackground">#0A0C10</item>
     </style>
+
+    <!-- Laid over the theme above while Getter is light or dark. isLightTheme is known since Android 10. -->
+    <style name="LightWebsites">
+        <item name="android:isLightTheme">true</item>
+    </style>
+    <style name="DarkWebsites">
+        <item name="android:isLightTheme">false</item>
+    </style>
 </resources>

@@ -160,7 +160,6 @@
  "Appearance": "外观",
  "Color Palette": "配色方案",
  "Customize": "自定义",
- "Custom Palette": "自定义配色",
  "Selected": "已选择",
  "Font Style": "字体样式",
  "Card Size": "卡片尺寸",
@@ -1623,5 +1622,12 @@
  "Website address": "网站地址",
  "Start with http:// if the site isn't encrypted": "如果网站未加密，请以 http:// 开头",
  "Website Logins": "网站登录信息",
- "Usernames and passwords for servers that ask for them": "供要求登录的服务器使用的用户名和密码"
+ "Usernames and passwords for servers that ask for them": "供要求登录的服务器使用的用户名和密码",
+ "Automatic": "自动",
+ "Match phone's light & dark mode": "跟随手机的浅色和深色模式",
+ "Getter turns light or dark together with your phone": "Getter 会随手机一起变为浅色或深色",
+ "Light theme": "浅色主题",
+ "Dark theme": "深色主题",
+ "Material You (light)": "Material You (浅色)",
+ "Material You (dark)": "Material You (深色)"
 }

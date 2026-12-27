@@ -153,7 +153,6 @@
  "Appearance": "Darstellung",
  "Color Palette": "Farbpalette",
  "Customize": "Anpassen",
- "Custom Palette": "Eigene Palette",
  "Selected": "Ausgewählt",
  "Font Style": "Schriftart",
  "Card Size": "Kartengröße",
@@ -1586,5 +1585,12 @@
  "Website address": "Adresse der Website",
  "Start with http:// if the site isn't encrypted": "Beginne mit http://, wenn die Seite nicht verschlüsselt ist",
  "Website Logins": "Website-Anmeldungen",
- "Usernames and passwords for servers that ask for them": "Benutzernamen und Passwörter für Server, die danach fragen"
+ "Usernames and passwords for servers that ask for them": "Benutzernamen und Passwörter für Server, die danach fragen",
+ "Automatic": "Automatisch",
+ "Match phone's light & dark mode": "Hell und dunkel wie das Handy",
+ "Getter turns light or dark together with your phone": "Getter wird zusammen mit deinem Handy hell oder dunkel",
+ "Light theme": "Helles Design",
+ "Dark theme": "Dunkles Design",
+ "Material You (light)": "Material You (hell)",
+ "Material You (dark)": "Material You (dunkel)"
 }

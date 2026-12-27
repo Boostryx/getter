@@ -140,7 +140,6 @@ import com.getter.ui.search.SourcesModel
 import com.getter.ui.search.SourcesPage
 import com.getter.ui.search.SourcesSheet
 import com.getter.ui.theme.AppFontFamily
-import com.getter.ui.theme.AppThemeStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -173,10 +172,7 @@ data class NotificationCancelRequest(val taskIds: List<String>)
 
 @Composable
 fun GetterAppShell(
-    themeStyle: AppThemeStyle,
     fontChoice: AppFontFamily,
-    customThemePrimaryHex: String = "#AB47BC",
-    customThemeIsDark: Boolean = true,
     incomingSharedRequest: PreFlightRequest?,
     onConsumeSharedRequest: () -> Unit,
     incomingTorrentRequest: IncomingTorrentRequest? = null,
@@ -893,10 +889,7 @@ fun GetterAppShell(
 
                 if (currentDestination == AppDestination.SETTINGS) {
                     SettingsTab(
-                        themeStyle = themeStyle,
                         fontChoice = fontChoice,
-                        customThemePrimaryHex = customThemePrimaryHex,
-                        customThemeIsDark = customThemeIsDark,
                         isBatteryUnrestricted = isBatteryUnrestricted,
                         isDataUnrestricted = isDataUnrestricted,
                         canScheduleExactAlarms = canScheduleExactAlarms,

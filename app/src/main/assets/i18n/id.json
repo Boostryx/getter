@@ -156,7 +156,6 @@
  "Appearance": "Tampilan",
  "Color Palette": "Palet Warna",
  "Customize": "Sesuaikan",
- "Custom Palette": "Palet Kustom",
  "Selected": "Dipilih",
  "Font Style": "Gaya Font",
  "Card Size": "Ukuran Kartu",
@@ -1587,5 +1586,12 @@
  "Website address": "Alamat situs web",
  "Start with http:// if the site isn't encrypted": "Awali dengan http:// jika situsnya tidak terenkripsi",
  "Website Logins": "Login situs web",
- "Usernames and passwords for servers that ask for them": "Nama pengguna dan kata sandi untuk server yang memintanya"
+ "Usernames and passwords for servers that ask for them": "Nama pengguna dan kata sandi untuk server yang memintanya",
+ "Automatic": "Otomatis",
+ "Match phone's light & dark mode": "Ikuti mode terang & gelap ponsel",
+ "Getter turns light or dark together with your phone": "Getter menjadi terang atau gelap bersama ponselmu",
+ "Light theme": "Tema terang",
+ "Dark theme": "Tema gelap",
+ "Material You (light)": "Material You (terang)",
+ "Material You (dark)": "Material You (gelap)"
 }

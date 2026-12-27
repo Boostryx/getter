@@ -160,7 +160,6 @@
  "Appearance": "外観",
  "Color Palette": "カラーパレット",
  "Customize": "カスタマイズ",
- "Custom Palette": "カスタムパレット",
  "Selected": "選択中",
  "Font Style": "フォントスタイル",
  "Card Size": "カードサイズ",
@@ -1622,5 +1621,12 @@
  "Website address": "ウェブサイトのアドレス",
  "Start with http:// if the site isn't encrypted": "暗号化されていないサイトは http:// から入力してください",
  "Website Logins": "ウェブサイトのログイン",
- "Usernames and passwords for servers that ask for them": "ユーザー名とパスワードを求めるサーバー用"
+ "Usernames and passwords for servers that ask for them": "ユーザー名とパスワードを求めるサーバー用",
+ "Automatic": "自動",
+ "Match phone's light & dark mode": "端末のライト/ダークに合わせる",
+ "Getter turns light or dark together with your phone": "端末に合わせて Getter も明るく、または暗くなります",
+ "Light theme": "ライトテーマ",
+ "Dark theme": "ダークテーマ",
+ "Material You (light)": "Material You (ライト)",
+ "Material You (dark)": "Material You (ダーク)"
 }

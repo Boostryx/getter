@@ -53,7 +53,9 @@ fun CustomColorPaletteDialog(
     initialHex: String,
     initialIsDark: Boolean,
     onDismiss: () -> Unit,
-    onApply: (hex: String, isDark: Boolean) -> Unit
+    onApply: (hex: String, isDark: Boolean) -> Unit,
+    /** Off when the colour is for a theme that has to be light or dark. */
+    canChooseBrightness: Boolean = true
 ) {
     var selectedHex by remember { mutableStateOf(initialHex.uppercase()) }
     var isDark by remember { mutableStateOf(initialIsDark) }
@@ -108,33 +110,35 @@ fun CustomColorPaletteDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    text = tr("Base Theme Mode"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = isDark,
-                        onClick = { isDark = true },
-                        label = { Text(tr("Dark (OLED)")) },
-                        leadingIcon = if (isDark) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        modifier = Modifier.weight(1f)
+                if (canChooseBrightness) {
+                    Text(
+                        text = tr("Base Theme Mode"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FilterChip(
-                        selected = !isDark,
-                        onClick = { isDark = false },
-                        label = { Text(tr("Light")) },
-                        leadingIcon = if (!isDark) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = isDark,
+                            onClick = { isDark = true },
+                            label = { Text(tr("Dark (OLED)")) },
+                            leadingIcon = if (isDark) {
+                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = !isDark,
+                            onClick = { isDark = false },
+                            label = { Text(tr("Light")) },
+                            leadingIcon = if (!isDark) {
+                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 Text(

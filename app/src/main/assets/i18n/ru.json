@@ -159,7 +159,6 @@
  "Appearance": "Оформление",
  "Color Palette": "Цветовая палитра",
  "Customize": "Настроить",
- "Custom Palette": "Своя палитра",
  "Selected": "Выбрано",
  "Font Style": "Шрифт",
  "Card Size": "Размер карточек",
@@ -1620,5 +1619,12 @@
  "Website address": "Адрес сайта",
  "Start with http:// if the site isn't encrypted": "Начните с http://, если сайт не зашифрован",
  "Website Logins": "Входы на сайты",
- "Usernames and passwords for servers that ask for them": "Имена и пароли для серверов, которые их спрашивают"
+ "Usernames and passwords for servers that ask for them": "Имена и пароли для серверов, которые их спрашивают",
+ "Automatic": "Автоматически",
+ "Match phone's light & dark mode": "Светлая и тёмная, как в телефоне",
+ "Getter turns light or dark together with your phone": "Getter становится светлым или тёмным вместе с телефоном",
+ "Light theme": "Светлая тема",
+ "Dark theme": "Тёмная тема",
+ "Material You (light)": "Material You (светлая)",
+ "Material You (dark)": "Material You (тёмная)"
 }

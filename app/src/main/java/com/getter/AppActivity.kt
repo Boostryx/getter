@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -68,29 +69,24 @@ class AppActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val themeStyle by UserPreferencesManager.themeStyle.collectAsStateWithLifecycle()
+            val themeChoice by UserPreferencesManager.themeChoice.collectAsStateWithLifecycle()
             val fontChoice by UserPreferencesManager.fontFamily.collectAsStateWithLifecycle()
             val transferCardSize by UserPreferencesManager.transferCardSize.collectAsStateWithLifecycle()
             val customThemePrimaryHex by UserPreferencesManager.customThemePrimaryHex.collectAsStateWithLifecycle()
-            val customThemeIsDark by UserPreferencesManager.customThemeIsDark.collectAsStateWithLifecycle()
             val customPrimaryColor = remember(customThemePrimaryHex) { parseHexColor(customThemePrimaryHex) }
             val pendingShared by _pendingSharedPreFlight.asStateFlow().collectAsStateWithLifecycle()
             val pendingTorrent by _pendingTorrentRequest.asStateFlow().collectAsStateWithLifecycle()
             val pendingCancel by _pendingCancelRequest.asStateFlow().collectAsStateWithLifecycle()
 
             GetterTheme(
-                themeStyle = themeStyle,
+                theme = themeChoice.active(isSystemInDarkTheme()),
                 fontChoice = fontChoice,
-                customPrimary = customPrimaryColor,
-                customIsDark = customThemeIsDark
+                customPrimary = customPrimaryColor
             ) {
                 var showUnofficialNotice by rememberSaveable { mutableStateOf(!integrityVerdict.isTrusted) }
                 CompositionLocalProvider(LocalTransferCardSize provides transferCardSize) {
                     GetterAppShell(
-                        themeStyle = themeStyle,
                         fontChoice = fontChoice,
-                        customThemePrimaryHex = customThemePrimaryHex,
-                        customThemeIsDark = customThemeIsDark,
                         incomingSharedRequest = pendingShared,
                         onConsumeSharedRequest = { _pendingSharedPreFlight.value = null },
                         incomingTorrentRequest = pendingTorrent,

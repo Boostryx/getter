@@ -59,6 +59,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1164,6 +1165,19 @@ fun BrowserScreen(
             val shouldRestrictPopups = shieldEnabled && blockScriptPopups && !hostWhitelisted
             wv.settings.javaScriptCanOpenWindowsAutomatically = !shouldRestrictPopups
             wv.evaluateJavascript(PROTECTION_SYNC_JS, null)
+        }
+    }
+
+    val themeChoice by UserPreferencesManager.themeChoice.collectAsStateWithLifecycle()
+    val isDarkTheme = themeChoice.active(isSystemInDarkTheme()).isDark
+    LaunchedEffect(isDarkTheme) {
+        // An open page only hears about the new theme when one of its settings changes. This one does nothing else.
+        webViewPool.values.forEach { wv ->
+            runCatching {
+                val before = wv.settings.cursiveFontFamily
+                wv.settings.cursiveFontFamily = "serif"
+                wv.settings.cursiveFontFamily = before
+            }
         }
     }
 
