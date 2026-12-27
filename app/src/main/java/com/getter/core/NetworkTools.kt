@@ -969,6 +969,8 @@ object NetworkConnectionFactory {
         var currentUrl = startUrl
         var redirects = 0
         val recovery = ConnectRecovery()
+        val logins = RequestLogins()
+        val hasOwnLogin = extraHeaders.keys.any { it.equals("Authorization", ignoreCase = true) }
         val parsedOrigin = runCatching { URL(originUrl) }.getOrNull()
         val initialHost = parsedOrigin?.host.orEmpty()
         val originIsHttps = parsedOrigin?.protocol.equals("https", ignoreCase = true)
@@ -978,6 +980,7 @@ object NetworkConnectionFactory {
             val downgradedToHttp = originIsHttps && parsedCurrent?.protocol.equals("http", ignoreCase = true)
             val keepCookies = !downgradedToHttp &&
                 (initialHost.isEmpty() || currentHost.isEmpty() || isSameRegistrableDomain(initialHost, currentHost))
+            val loginHeader = if (hasOwnLogin) null else logins.headerFor(currentUrl, method)
             val conn = openConnection(currentUrl).apply {
                 requestMethod = method
                 connectTimeout = 15_000
@@ -1011,6 +1014,7 @@ object NetworkConnectionFactory {
                         setRequestProperty(k, v)
                     }
                 }
+                loginHeader?.let { setRequestProperty("Authorization", it) }
             }
             val code = try {
                 conn.connect()
@@ -1019,6 +1023,10 @@ object NetworkConnectionFactory {
                 runCatching { conn.disconnect() }
                 if (recovery.canRetry(conn, currentUrl, t)) continue
                 throw t
+            }
+            if (!hasOwnLogin && logins.shouldRetry(currentUrl, conn, loginHeader)) {
+                runCatching { conn.disconnect() }
+                continue
             }
             val isRedirect = code == HttpURLConnection.HTTP_MOVED_PERM ||
                 code == HttpURLConnection.HTTP_MOVED_TEMP ||

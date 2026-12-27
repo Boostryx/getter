@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Schedule
@@ -1136,6 +1137,18 @@ internal fun SettingsScreen(
 
             item(key = "sec_search_sources") {
                 SearchSourcesCard(expanded = "search_sources" in expandedSet, onToggle = { toggleSection("search_sources") })
+            }
+
+            item(key = "sec_logins") {
+                SettingsAccordionCard(
+                    title = tr("Website Logins"),
+                    subtitle = tr("Usernames and passwords for servers that ask for them"),
+                    icon = Icons.Default.Key,
+                    expanded = "logins" in expandedSet,
+                    onToggle = { toggleSection("logins") }
+                ) {
+                    com.getter.ui.components.SiteLoginsPanel()
+                }
             }
 
             item(key = "sec_advanced") {

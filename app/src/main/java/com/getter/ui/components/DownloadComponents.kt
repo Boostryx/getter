@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.window.DialogProperties
@@ -130,6 +131,7 @@ import com.getter.core.MdmFileUtils
 import com.getter.core.SegmentSnapshot
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
+import com.getter.core.loginSite
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -404,7 +406,9 @@ fun DownloadTaskCard(
                 DownloadStatus.COMPLETED -> {
                     "${MdmFileUtils.formatByteCount(item.totalBytes.coerceAtLeast(item.downloadedBytes))} · ${item.category.displayName}"
                 }
-                DownloadStatus.NEEDS_REFRESH -> if (nerdModeEnabled) {
+                DownloadStatus.NEEDS_REFRESH -> if (item.loginSite != null) {
+                    tr("Login needed")
+                } else if (nerdModeEnabled) {
                     tr("Link expired (HTTP {0})", item.errorCode ?: 403)
                 } else {
                     tr("Download link expired")
@@ -899,13 +903,13 @@ fun DownloadTaskCard(
                                 modifier = Modifier.height(if (compact) 30.dp else 34.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Refresh,
+                                    imageVector = if (item.loginSite != null) Icons.Filled.Lock else Icons.Filled.Refresh,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = tr("Refresh Address"),
+                                    text = if (item.loginSite != null) tr("Sign in") else tr("Refresh Address"),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -1392,9 +1396,17 @@ fun DownloadDetailsBottomSheet(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            if (task.loginSite != null) Icons.Filled.Lock else Icons.Filled.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(tr("Refresh Download Address"), maxLines = 1, softWrap = false)
+                        Text(
+                            if (task.loginSite != null) tr("Sign in") else tr("Refresh Download Address"),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             } else if (task.status == DownloadStatus.FAILED) {

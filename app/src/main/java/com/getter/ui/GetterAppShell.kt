@@ -84,6 +84,7 @@ import com.getter.core.SafetyVerdict
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
 import com.getter.core.cancelTaskSchedule
+import com.getter.core.loginSite
 import com.getter.core.refreshPageUrlFor
 import com.getter.core.resumePendingBackgroundWork
 import com.getter.core.scheduleTasks
@@ -115,6 +116,7 @@ import com.getter.ui.components.AppUpdateDialog
 import com.getter.ui.components.BandwidthPriorityPermissionDialog
 import com.getter.ui.components.BatchImportDialog
 import com.getter.ui.components.DownloadDetailsBottomSheet
+import com.getter.ui.components.DownloadSignInDialog
 import com.getter.ui.components.DualOptionDeleteDialog
 import com.getter.ui.components.DuplicateDownloadConfirmDialog
 import com.getter.ui.components.FileSafetyReportDialog
@@ -550,7 +552,13 @@ fun GetterAppShell(
         currentDestination = AppDestination.BROWSER
     }
 
+    var signInTask by remember { mutableStateOf<DownloadTask?>(null) }
+
     fun triggerRefreshFlow(task: DownloadTask) {
+        if (task.loginSite != null) {
+            signInTask = task
+            return
+        }
         val targetReferer = DownloadManagerCore.refreshPageUrlFor(task) ?: "https://www.google.com"
         DownloadManagerCore.setPendingRefreshTask(task.id)
         openUrlInBrowser(url = targetReferer)
@@ -1176,6 +1184,8 @@ fun GetterAppShell(
             onDismiss = { notificationCancelRequest = null }
         )
     }
+
+    signInTask?.let { task -> DownloadSignInDialog(task, onDismiss = { signInTask = null }) }
 
     if (showDeleteAllConfirmDialog) {
         DeleteAllDownloadsDialog(onDismiss = { showDeleteAllConfirmDialog = false })

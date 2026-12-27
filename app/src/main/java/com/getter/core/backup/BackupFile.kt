@@ -2,6 +2,8 @@ package com.getter.core.backup
 
 import com.getter.browser.BrowserBookmark
 import com.getter.core.DownloadStatus
+import com.getter.core.SiteLogin
+import com.getter.core.SiteLogins
 import com.getter.core.decodeCustomHeadersMap
 import com.getter.data.DownloadTaskEntity
 import com.getter.data.TorrentTaskEntity
@@ -25,6 +27,7 @@ internal class Backup(
     val bookmarks: List<BrowserBookmark>,
     val downloads: List<DownloadTaskEntity>,
     val torrents: List<BackupTorrent>,
+    val logins: List<SiteLogin> = emptyList(),
     /** There were passwords or keys, and the person chose to leave them out. */
     val secretsLeftOut: Boolean = false
 )
@@ -48,6 +51,7 @@ internal object BackupFile {
         .put("mediaSettings", settingsToJson(backup.mediaSettings))
         .put("sources", JSONArray(AddedSources.toJson(backup.sources.map { it.source })))
         .put("siteFiles", JSONObject().apply { backup.sources.forEach { put(it.source.key, it.siteFile ?: return@forEach) } })
+        .put("logins", SiteLogins.toJson(backup.logins))
         .put("bookmarks", JSONArray(backup.bookmarks.map {
             JSONObject().put("id", it.id).put("title", it.title).put("url", it.url).put("createdAt", it.createdAt)
         }))
@@ -75,6 +79,7 @@ internal object BackupFile {
             },
             downloads = json.objects("downloads", ::downloadFromJson),
             torrents = json.objects("torrents", ::torrentFromJson),
+            logins = json.optJSONArray("logins")?.let { SiteLogins.fromJson(it.toString()) }.orEmpty(),
             secretsLeftOut = json.optBoolean("secretsLeftOut")
         )
     }
@@ -82,7 +87,7 @@ internal object BackupFile {
     /** Takes out passwords, keys and sign-ins. */
     fun withoutSecrets(backup: Backup): Backup {
         val hadSecrets = BackupSettings.secrets.any { !(backup.settings[it] as? String).isNullOrEmpty() } ||
-            backup.sources.any { it.source.apiKey.isNotEmpty() }
+            backup.sources.any { it.source.apiKey.isNotEmpty() } || backup.logins.isNotEmpty()
         return Backup(
             createdAt = backup.createdAt,
             settings = backup.settings - BackupSettings.secrets,

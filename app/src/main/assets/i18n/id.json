@@ -1573,5 +1573,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Ini bukan checksum yang lengkap. Getter mengenali MD5, SHA-1, SHA-256, dan SHA-512.",
  "Match! The file is complete and unchanged ({0})": "Cocok! File lengkap dan tidak berubah ({0})",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Tidak cocok! File rusak, telah diubah, atau checksum ini untuk file atau versi lain.",
- "Show this file's checksums": "Tampilkan checksum file ini"
+ "Show this file's checksums": "Tampilkan checksum file ini",
+ "Login needed": "Perlu login",
+ "Login needed for {0}": "Perlu login untuk {0}",
+ "Save this login": "Simpan login ini",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "Situs ini tidak terenkripsi (http). Orang lain di jaringan yang sama bisa membaca kata sandinya.",
+ "This phone couldn't save the login. It works until you close Getter.": "Ponsel ini tidak bisa menyimpan login. Login berlaku sampai Getter ditutup.",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "Untuk server yang meminta nama pengguna dan kata sandi, seperti server rumah. Jika situs punya halaman login sendiri, masuklah di sana lewat browser Getter.",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "Kata sandi dienkripsi di ponsel ini, dan masing-masing hanya dikirim ke situsnya sendiri.",
+ "Add login": "Tambah login",
+ "Change login": "Ubah login",
+ "Remove this login?": "Hapus login ini?",
+ "Website address": "Alamat situs web",
+ "Start with http:// if the site isn't encrypted": "Awali dengan http:// jika situsnya tidak terenkripsi",
+ "Website Logins": "Login situs web",
+ "Usernames and passwords for servers that ask for them": "Nama pengguna dan kata sandi untuk server yang memintanya"
 }

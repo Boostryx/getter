@@ -1606,5 +1606,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Это не полная контрольная сумма. Getter понимает MD5, SHA-1, SHA-256 и SHA-512.",
  "Match! The file is complete and unchanged ({0})": "Совпадает! Файл скачан полностью и без изменений ({0})",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Не совпадает! Файл повреждён или изменён, либо эта сумма от другого файла или версии.",
- "Show this file's checksums": "Показать контрольные суммы файла"
+ "Show this file's checksums": "Показать контрольные суммы файла",
+ "Login needed": "Нужен вход",
+ "Login needed for {0}": "Нужен вход на {0}",
+ "Save this login": "Сохранить данные для входа",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "Этот сайт не зашифрован (http). Другие люди в той же сети могут прочитать пароль.",
+ "This phone couldn't save the login. It works until you close Getter.": "Телефон не смог сохранить данные для входа. Они действуют, пока Getter не закрыт.",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "Для серверов, которые спрашивают имя пользователя и пароль, например домашнего сервера. Если у сайта своя страница входа, войдите там в браузере Getter.",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "Пароли шифруются на этом телефоне, и каждый отправляется только своему сайту.",
+ "Add login": "Добавить вход",
+ "Change login": "Изменить вход",
+ "Remove this login?": "Удалить эти данные для входа?",
+ "Website address": "Адрес сайта",
+ "Start with http:// if the site isn't encrypted": "Начните с http://, если сайт не зашифрован",
+ "Website Logins": "Входы на сайты",
+ "Usernames and passwords for servers that ask for them": "Имена и пароли для серверов, которые их спрашивают"
 }

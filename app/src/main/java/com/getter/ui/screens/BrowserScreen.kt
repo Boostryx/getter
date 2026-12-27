@@ -237,7 +237,6 @@ import com.getter.ui.browser.ExternalAppDialog
 import com.getter.ui.browser.ExternalAppPrompt
 import com.getter.ui.browser.GetterWebView
 import com.getter.ui.browser.GuardVerdict
-import com.getter.ui.browser.HttpAuthDialog
 import com.getter.ui.browser.HttpAuthPrompt
 import com.getter.ui.browser.IncognitoCookieFallback
 import com.getter.ui.browser.LongPressTarget
@@ -301,6 +300,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.getter.core.SiteLogin
+import com.getter.core.SiteLogins
+import com.getter.ui.components.SignInDialog
+import com.getter.ui.components.keepLogin
 
 private const val MAX_LIVE_WEBVIEWS = 5
 
@@ -2263,6 +2266,18 @@ fun BrowserScreen(
                     if (handler == null) return
                     if (BrowserDnsProxy.answerAuthRequest(handler, host, realm)) return
                     val authHost = host.orEmpty()
+                    // Android only names the host. The rest of the address comes from the page, when that has the same host.
+                    val site = sequenceOf(pendingMainFrameUrls[tab.id], view?.url)
+                        .firstOrNull { it != null && Uri.parse(it).host.equals(authHost, ignoreCase = true) }
+                        ?.let(SiteLogins::siteOf)
+                    val wasRefused = httpAuthAttempts[tab.id] == authHost
+                    // A private tab doesn't tell a site who you are by itself.
+                    val known = if (site == null || wasRefused || tab.isIncognito) null else SiteLogins.find(site)
+                    if (known != null) {
+                        httpAuthAttempts[tab.id] = authHost
+                        handler.proceed(known.user, known.password)
+                        return
+                    }
                     if (httpAuthPrompt != null || tabManager.activeTab.value.id != tab.id) {
                         handler.cancel()
                         return
@@ -2270,8 +2285,10 @@ fun BrowserScreen(
                     httpAuthPrompt = HttpAuthPrompt(
                         tabId = tab.id,
                         host = authHost,
+                        site = site,
                         realm = realm.orEmpty(),
-                        isRetry = httpAuthAttempts[tab.id] == authHost,
+                        isIncognito = tab.isIncognito,
+                        isRetry = wasRefused,
                         handler = handler
                     )
                 }
@@ -4539,15 +4556,22 @@ fun BrowserScreen(
     }
 
     httpAuthPrompt?.let { prompt ->
-        HttpAuthDialog(
-            prompt = prompt,
+        SignInDialog(
+            site = prompt.site,
+            name = prompt.host,
+            realm = prompt.realm,
+            isRetry = prompt.isRetry,
+            canSave = prompt.site != null && !prompt.isIncognito,
             onCancel = {
                 httpAuthPrompt = null
                 httpAuthAttempts.remove(prompt.tabId)
                 prompt.handler.cancel()
             },
-            onSubmit = { user, password ->
+            onSubmit = { user, password, save ->
                 httpAuthPrompt = null
+                if (prompt.site != null && !prompt.isIncognito) {
+                    keepLogin(context, SiteLogin(prompt.site, user, password), save)
+                }
                 httpAuthAttempts[prompt.tabId] = prompt.host
                 prompt.handler.proceed(user, password)
             }

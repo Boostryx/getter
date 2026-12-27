@@ -1583,5 +1583,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Ce n'est pas une somme de contrôle complète. Getter connaît MD5, SHA-1, SHA-256 et SHA-512.",
  "Match! The file is complete and unchanged ({0})": "Correspondance ! Le fichier est complet et inchangé ({0})",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Aucune correspondance ! Le fichier est endommagé, a été modifié, ou cette somme concerne un autre fichier ou une autre version.",
- "Show this file's checksums": "Afficher les sommes de ce fichier"
+ "Show this file's checksums": "Afficher les sommes de ce fichier",
+ "Login needed": "Connexion requise",
+ "Login needed for {0}": "Connexion requise pour {0}",
+ "Save this login": "Enregistrer ces identifiants",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "Ce site n'est pas chiffré (http). D'autres personnes sur le même réseau pourraient lire le mot de passe.",
+ "This phone couldn't save the login. It works until you close Getter.": "Ce téléphone n'a pas pu enregistrer les identifiants. Ils fonctionnent jusqu'à la fermeture de Getter.",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "Pour les serveurs qui demandent un nom d'utilisateur et un mot de passe, comme un serveur domestique. Si un site a sa propre page de connexion, connectez-vous-y plutôt dans le navigateur de Getter.",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "Les mots de passe sont chiffrés sur ce téléphone et chacun n'est envoyé qu'à son propre site.",
+ "Add login": "Ajouter une connexion",
+ "Change login": "Modifier la connexion",
+ "Remove this login?": "Supprimer cette connexion ?",
+ "Website address": "Adresse du site",
+ "Start with http:// if the site isn't encrypted": "Commencez par http:// si le site n'est pas chiffré",
+ "Website Logins": "Connexions aux sites",
+ "Usernames and passwords for servers that ask for them": "Noms d'utilisateur et mots de passe pour les serveurs qui les demandent"
 }

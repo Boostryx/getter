@@ -1608,5 +1608,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "完全なチェックサムではありません。Getter は MD5、SHA-1、SHA-256、SHA-512 に対応しています。",
  "Match! The file is complete and unchanged ({0})": "一致しました。ファイルは完全で、変更されていません（{0}）",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "一致しません。ファイルが壊れているか変更されたか、別のファイルやバージョンのチェックサムです。",
- "Show this file's checksums": "このファイルのチェックサムを表示"
+ "Show this file's checksums": "このファイルのチェックサムを表示",
+ "Login needed": "ログインが必要です",
+ "Login needed for {0}": "{0} へのログインが必要です",
+ "Save this login": "このログイン情報を保存",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "このサイトは暗号化されていません (http)。同じネットワークの他の人にパスワードを読み取られる可能性があります。",
+ "This phone couldn't save the login. It works until you close Getter.": "この端末ではログイン情報を保存できませんでした。Getter を閉じるまでは使えます。",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "自宅サーバーなど、ユーザー名とパスワードを求めるサーバー用です。独自のログインページがあるサイトでは、Getter のブラウザでログインしてください。",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "パスワードはこの端末で暗号化され、それぞれのサイトにのみ送信されます。",
+ "Add login": "ログイン情報を追加",
+ "Change login": "ログイン情報を変更",
+ "Remove this login?": "このログイン情報を削除しますか？",
+ "Website address": "ウェブサイトのアドレス",
+ "Start with http:// if the site isn't encrypted": "暗号化されていないサイトは http:// から入力してください",
+ "Website Logins": "ウェブサイトのログイン",
+ "Usernames and passwords for servers that ask for them": "ユーザー名とパスワードを求めるサーバー用"
 }

@@ -1,6 +1,7 @@
 package com.getter.core.backup
 
 import com.getter.browser.BrowserBookmark
+import com.getter.core.SiteLogin
 import com.getter.core.UserPreferencesManager
 import com.getter.data.DownloadTaskEntity
 import com.getter.data.TorrentTaskEntity
@@ -37,12 +38,14 @@ class BackupFileTest {
         downloads: List<DownloadTaskEntity> = emptyList(),
         torrents: List<BackupTorrent> = emptyList(),
         sources: List<BackupSource> = emptyList(),
-        bookmarks: List<BrowserBookmark> = emptyList()
-    ) = Backup(1_000, settings, mapOf("container" to "mkv", "preferred_quality" to 720), sources, bookmarks, downloads, torrents)
+        bookmarks: List<BrowserBookmark> = emptyList(),
+        logins: List<SiteLogin> = emptyList()
+    ) = Backup(1_000, settings, mapOf("container" to "mkv", "preferred_quality" to 720), sources, bookmarks, downloads, torrents, logins)
 
     private fun again(backup: Backup) = BackupFile.read(BackupFile.write(backup))
 
     private val server = AddedSource("server:x", "My Jackett", isServer = true, link = "http://192.168.1.5:9117/api", apiKey = "secret-key")
+    private val login = SiteLogin("https://nas.example", "secret-name", "secret-password")
     private val site = AddedSource("site:x", "Site", isServer = false, link = "https://example.com/x.yml", isOn = false)
 
     @Test
@@ -57,7 +60,7 @@ class BackupFileTest {
         val result = again(
             backup(
                 settings, listOf(download()), listOf(BackupTorrent(torrent(), byteArrayOf(1, -2, 3))),
-                listOf(BackupSource(server, null), BackupSource(site, "id: x")), listOf(bookmark)
+                listOf(BackupSource(server, null), BackupSource(site, "id: x")), listOf(bookmark), listOf(login)
             )
         )
         assertEquals(settings, result.settings)
@@ -65,6 +68,7 @@ class BackupFileTest {
         assertEquals(listOf(server, site), result.sources.map { it.source })
         assertEquals("id: x", result.sources[1].siteFile)
         assertEquals(listOf(bookmark), result.bookmarks)
+        assertEquals(listOf(login), result.logins)
         // The server's answer, errors and start times belong to the past.
         assertEquals(
             download().copy(errorCode = null, errorMessage = null, rawResponseHeaders = null, scheduledStartTime = null),
@@ -82,12 +86,13 @@ class BackupFileTest {
                 UserPreferencesManager.KEY_REAL_DEBRID_KEY to "secret-debrid",
                 UserPreferencesManager.KEY_ALL_DEBRID_KEY to "secret-debrid"
             ),
-            listOf(download()), sources = listOf(BackupSource(server, null))
+            listOf(download()), sources = listOf(BackupSource(server, null)), logins = listOf(login)
         )
         val text = BackupFile.write(BackupFile.withoutSecrets(full))
         assertFalse(text, text.contains("secret-"))
         val result = BackupFile.read(text)
-        assertTrue(result.secretsLeftOut)
+        assertTrue(result.secretsLeftOut && result.logins.isEmpty())
+        assertTrue(BackupFile.withoutSecrets(backup(logins = listOf(login))).secretsLeftOut)
         assertEquals("""{"Origin":"https://example.com"}""", result.downloads.single().customHeadersJson)
         assertFalse(BackupFile.withoutSecrets(backup(downloads = listOf(download()))).secretsLeftOut)
     }

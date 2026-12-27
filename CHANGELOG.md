@@ -6,6 +6,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ### Added
 - Backup & Restore in Settings: save your settings, search sources, bookmarks and the lists of your downloads and torrents to a file, and bring them back on a new phone or after reinstalling. Passwords and keys are only included if you switch that on.
+- Website logins: when a server asks for a username and password, such as a home server, sign in once and Getter downloads from it and remembers the login if you want. Saved logins are encrypted on your phone, only sent to their own site, and listed in Settings.
 - Subtitles for videos: when a site has them, pick one or more languages in the Download video window. They are saved inside the video, and Getter remembers your languages.
 
 ### Changed

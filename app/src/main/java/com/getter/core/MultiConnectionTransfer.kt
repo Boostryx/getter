@@ -631,7 +631,7 @@ private suspend fun DownloadManagerCore.downloadSegmentOnce(
                     ) {
                         throw ExpiredDownloadUrlException(
                             httpCode = responseCode,
-                            message = "HTTP $responseCode: Link expired"
+                            message = LoginNeeded.siteOf(connection)?.let(LoginNeeded::messageFor) ?: "HTTP $responseCode: Link expired"
                         )
                     }
                     if (responseCode in listOf(400, 404, 410, 416, 451)) {

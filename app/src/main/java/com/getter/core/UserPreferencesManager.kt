@@ -516,6 +516,7 @@ object UserPreferencesManager {
         if (prefs != null) return
         synchronized(this) {
             if (prefs != null) return
+            SiteLogins.init(context)
             val shared = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val isNewInstall = shared.all.isEmpty()
             _deleteActionPreference.value = DeleteActionPreference.fromName(

@@ -54,7 +54,9 @@ data class PreFlightProbeResult(
     val rawResponseHeaders: String,
     val eTag: String?,
     val isHtmlWarning: Boolean,
-    val debridProvider: String? = null
+    val debridProvider: String? = null,
+    /** The site that wants a user name and password first. What else is known then describes its refusal, not the file. */
+    val loginSite: String? = null
 )
 
 enum class DuplicateMatchType {

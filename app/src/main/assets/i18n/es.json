@@ -1593,5 +1593,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "No es una suma de verificación completa. Getter reconoce MD5, SHA-1, SHA-256 y SHA-512.",
  "Match! The file is complete and unchanged ({0})": "¡Coincide! El archivo está completo y sin cambios ({0})",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "¡No coincide! El archivo está dañado, fue modificado, o la suma es de otro archivo o versión.",
- "Show this file's checksums": "Mostrar las sumas de este archivo"
+ "Show this file's checksums": "Mostrar las sumas de este archivo",
+ "Login needed": "Hace falta iniciar sesión",
+ "Login needed for {0}": "Hace falta iniciar sesión en {0}",
+ "Save this login": "Guardar estos datos de acceso",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "Este sitio no está cifrado (http). Otras personas en la misma red podrían leer la contraseña.",
+ "This phone couldn't save the login. It works until you close Getter.": "Este teléfono no pudo guardar los datos de acceso. Funcionan hasta que cierres Getter.",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "Para servidores que piden usuario y contraseña, como un servidor doméstico. Si un sitio tiene su propia página de inicio de sesión, entra allí con el navegador de Getter.",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "Las contraseñas se cifran en este teléfono y cada una solo se envía a su propio sitio.",
+ "Add login": "Añadir acceso",
+ "Change login": "Cambiar acceso",
+ "Remove this login?": "¿Quitar este acceso?",
+ "Website address": "Dirección del sitio web",
+ "Start with http:// if the site isn't encrypted": "Empieza con http:// si el sitio no está cifrado",
+ "Website Logins": "Accesos a sitios web",
+ "Usernames and passwords for servers that ask for them": "Usuarios y contraseñas para los servidores que los piden"
 }

@@ -60,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -749,6 +750,7 @@ fun PreFlightDownloadDialog(
             val probedSize = probeResult?.contentLength ?: -1L
             val sizeText = when {
                 isProbing -> tr("Checking file size...")
+                probeResult?.loginSite != null -> tr("Login needed")
                 probedSize > 0L -> MdmFileUtils.formatByteCount(probedSize)
                 else -> tr("Size unknown")
             }
@@ -853,15 +855,20 @@ fun PreFlightDownloadDialog(
                             }
                         }
 
-                        ServerTelemetryStrip(
-                            latencyMs = res.latencyMs,
-                            detectedCdn = res.detectedCdn,
-                            supportsRanges = res.supportsRanges,
-                            activeThreads = if (res.supportsRanges) threads else 1,
-                            requestedThreads = threads,
-                            hasRawHeaders = res.rawResponseHeaders.isNotBlank() || !res.httpStatusLine.isNullOrBlank(),
-                            onViewHeaders = { showRawHeadersDialog = true }
-                        )
+                        // The refusal says nothing about how the file itself will be served.
+                        if (res.loginSite == null) {
+                            ServerTelemetryStrip(
+                                latencyMs = res.latencyMs,
+                                detectedCdn = res.detectedCdn,
+                                supportsRanges = res.supportsRanges,
+                                activeThreads = if (res.supportsRanges) threads else 1,
+                                requestedThreads = threads,
+                                hasRawHeaders = res.rawResponseHeaders.isNotBlank() || !res.httpStatusLine.isNullOrBlank(),
+                                onViewHeaders = { showRawHeadersDialog = true }
+                            )
+                        }
+
+                        res.loginSite?.let { site -> key(res) { LoginNeededCard(site, onSignedIn = { probeAttempt++ }) } }
 
                         if (res.isHtmlWarning) {
                             Surface(
@@ -991,7 +998,7 @@ fun PreFlightDownloadDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = if (probeResult?.supportsRanges == false) {
+                                text = if (probeResult?.supportsRanges == false && probeResult?.loginSite == null) {
                                     tr("{0} (server uses 1 stream)", threads)
                                 } else {
                                     "$threads connections"

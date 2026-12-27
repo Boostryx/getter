@@ -1,8 +1,10 @@
 package com.getter.core
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.getter.core.backup.BackupManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -92,6 +94,71 @@ class DownloadEngineTest {
         val id = download(server.add("no-size.bin", file))
         assertComplete(id, file)
         assertEquals(file.size, task(id).totalBytes)
+    }
+
+    @Test
+    fun aSiteWithALoginIsAskedOnceAndThenLoggedInTo() {
+        val file = TestFile(size = 6 * MB + 5, login = "me:pass wörd")
+        val url = server.add("login.bin", file)
+        val site = SiteLogins.siteOf(url)!!
+        val id = download(url, threads = 4)
+        waitFor(id, "login needed") { it.loginSite == site }
+        try {
+            SiteLogins.put(SiteLogin(site, "me", "pass wörd"), save = false)
+            DownloadManagerCore.resumeDownload(id)
+            assertComplete(id, file)
+            assertEquals(2, file.requests.count { "authorization" !in it.headers })
+        } finally {
+            SiteLogins.remove(site)
+        }
+    }
+
+    @Test
+    fun aLoginDoesNotFollowARedirectToAnotherSite() {
+        val file = TestFile(size = 500_000)
+        val target = server.add("elsewhere.bin", file).replace("127.0.0.1", "localhost")
+        val url = server.add("redirect", TestFile(size = 0, status = 302, headers = mapOf("Location" to target)))
+        val other = TestFile(size = 1_000, login = "me:secret")
+        val known = server.add("known.bin", other)
+        val site = SiteLogins.siteOf(url)!!
+        try {
+            SiteLogins.put(SiteLogin(site, "me", "secret"), save = false)
+            assertComplete(download(known), other)
+            assertComplete(download(url), file)
+            assertTrue(file.requests.isNotEmpty() && file.requests.none { "authorization" in it.headers })
+        } finally {
+            SiteLogins.remove(site)
+        }
+    }
+
+    @Test
+    fun aSavedLoginIsStoredEncrypted() {
+        val login = SiteLogin("https://getter-test.example", "test-user", "test-password")
+        try {
+            assertTrue(SiteLogins.put(login, save = true))
+            assertEquals(login, SiteLogins.find("https://getter-test.example/file.zip"))
+            val stored = context.getSharedPreferences("site_logins", 0).all.values.joinToString()
+            assertTrue(stored.isNotEmpty())
+            assertFalse(stored.contains("test-") || stored.contains("getter-test"))
+            // A backup only has it when passwords are wanted, and doesn't replace the one on the phone.
+            val file = Uri.fromFile(File(folder, "backup.json"))
+            val (with, without) = runBlocking {
+                listOf(true, false).map { secrets ->
+                    BackupManager.save(context, file, withSecrets = secrets)
+                    BackupManager.open(context, file).logins.filter { it.site == login.site }
+                }
+            }
+            assertEquals(listOf(login), with)
+            assertTrue(without.isEmpty())
+            assertEquals(0, SiteLogins.addMissing(listOf(login.copy(password = "test-other"))))
+            assertEquals(login, SiteLogins.find(login.site))
+            SiteLogins.remove(login.site)
+            assertEquals(1, SiteLogins.addMissing(with))
+            assertEquals(login, SiteLogins.find(login.site))
+        } finally {
+            assertTrue(SiteLogins.remove(login.site))
+        }
+        assertEquals(null, SiteLogins.find("https://getter-test.example/"))
     }
 
     @Test

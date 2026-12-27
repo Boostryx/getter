@@ -1608,5 +1608,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "यह पूरा चेकसम नहीं है। Getter MD5, SHA-1, SHA-256 और SHA-512 पहचानता है।",
  "Match! The file is complete and unchanged ({0})": "मेल खाता है! फ़ाइल पूरी है और बदली नहीं गई ({0})",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "मेल नहीं खाता! फ़ाइल खराब है, बदली गई है, या यह चेकसम किसी दूसरी फ़ाइल या संस्करण का है।",
- "Show this file's checksums": "इस फ़ाइल के चेकसम दिखाएँ"
+ "Show this file's checksums": "इस फ़ाइल के चेकसम दिखाएँ",
+ "Login needed": "लॉगिन ज़रूरी है",
+ "Login needed for {0}": "{0} के लिए लॉगिन ज़रूरी है",
+ "Save this login": "यह लॉगिन सेव करें",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "यह साइट एन्क्रिप्टेड नहीं है (http)। उसी नेटवर्क पर मौजूद दूसरे लोग पासवर्ड पढ़ सकते हैं।",
+ "This phone couldn't save the login. It works until you close Getter.": "यह फ़ोन लॉगिन सेव नहीं कर सका। यह Getter बंद करने तक काम करेगा।",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "उन सर्वरों के लिए जो यूज़रनेम और पासवर्ड माँगते हैं, जैसे घर का सर्वर। अगर साइट का अपना लॉगिन पेज है, तो Getter के ब्राउज़र में वहीं साइन इन करें।",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "पासवर्ड इस फ़ोन पर एन्क्रिप्ट रहते हैं, और हर पासवर्ड सिर्फ़ अपनी साइट को भेजा जाता है।",
+ "Add login": "लॉगिन जोड़ें",
+ "Change login": "लॉगिन बदलें",
+ "Remove this login?": "यह लॉगिन हटाएँ?",
+ "Website address": "वेबसाइट का पता",
+ "Start with http:// if the site isn't encrypted": "अगर साइट एन्क्रिप्टेड नहीं है तो http:// से शुरू करें",
+ "Website Logins": "वेबसाइट लॉगिन",
+ "Usernames and passwords for servers that ask for them": "उन सर्वरों के यूज़रनेम और पासवर्ड जो इन्हें माँगते हैं"
 }

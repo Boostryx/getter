@@ -1609,5 +1609,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "这不是完整的校验和。Getter 支持 MD5、SHA-1、SHA-256 和 SHA-512。",
  "Match! The file is complete and unchanged ({0})": "匹配！文件完整且未被更改（{0}）",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "不匹配！文件已损坏或被更改，或者该校验和属于其他文件或版本。",
- "Show this file's checksums": "显示此文件的校验和"
+ "Show this file's checksums": "显示此文件的校验和",
+ "Login needed": "需要登录",
+ "Login needed for {0}": "{0} 需要登录",
+ "Save this login": "保存此登录信息",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "此网站未加密 (http)。同一网络中的其他人可能会看到密码。",
+ "This phone couldn't save the login. It works until you close Getter.": "此手机无法保存登录信息。在关闭 Getter 之前有效。",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "用于要求输入用户名和密码的服务器，例如家用服务器。如果网站有自己的登录页面，请在 Getter 的浏览器中登录。",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "密码在此手机上加密保存，且只会发送给各自的网站。",
+ "Add login": "添加登录信息",
+ "Change login": "修改登录信息",
+ "Remove this login?": "移除此登录信息？",
+ "Website address": "网站地址",
+ "Start with http:// if the site isn't encrypted": "如果网站未加密，请以 http:// 开头",
+ "Website Logins": "网站登录信息",
+ "Usernames and passwords for servers that ask for them": "供要求登录的服务器使用的用户名和密码"
 }

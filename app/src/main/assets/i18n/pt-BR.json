@@ -1587,5 +1587,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Esta não é uma soma de verificação completa. O Getter reconhece MD5, SHA-1, SHA-256 e SHA-512.",
  "Match! The file is complete and unchanged ({0})": "Confere! O arquivo está completo e sem alterações ({0})",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Não confere! O arquivo está danificado, foi alterado, ou a soma é de outro arquivo ou versão.",
- "Show this file's checksums": "Mostrar as somas deste arquivo"
+ "Show this file's checksums": "Mostrar as somas deste arquivo",
+ "Login needed": "É preciso entrar",
+ "Login needed for {0}": "É preciso entrar em {0}",
+ "Save this login": "Salvar este login",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "Este site não é criptografado (http). Outras pessoas na mesma rede podem ler a senha.",
+ "This phone couldn't save the login. It works until you close Getter.": "Este celular não conseguiu salvar o login. Ele funciona até você fechar o Getter.",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "Para servidores que pedem usuário e senha, como um servidor doméstico. Se o site tem a própria página de login, entre por lá no navegador do Getter.",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "As senhas são criptografadas neste celular, e cada uma só é enviada ao próprio site.",
+ "Add login": "Adicionar login",
+ "Change login": "Alterar login",
+ "Remove this login?": "Remover este login?",
+ "Website address": "Endereço do site",
+ "Start with http:// if the site isn't encrypted": "Comece com http:// se o site não for criptografado",
+ "Website Logins": "Logins de sites",
+ "Usernames and passwords for servers that ask for them": "Usuários e senhas para servidores que os pedem"
 }

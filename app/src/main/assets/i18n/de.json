@@ -1572,5 +1572,19 @@
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Das ist keine vollständige Prüfsumme. Getter kennt MD5, SHA-1, SHA-256 und SHA-512.",
  "Match! The file is complete and unchanged ({0})": "Stimmt überein! Die Datei ist vollständig und unverändert ({0})",
  "No match! The file is damaged, was changed, or this checksum is for another file or version.": "Keine Übereinstimmung! Die Datei ist beschädigt, wurde verändert, oder die Prüfsumme gehört zu einer anderen Datei oder Version.",
- "Show this file's checksums": "Prüfsummen dieser Datei anzeigen"
+ "Show this file's checksums": "Prüfsummen dieser Datei anzeigen",
+ "Login needed": "Anmeldung nötig",
+ "Login needed for {0}": "Anmeldung nötig für {0}",
+ "Save this login": "Diese Anmeldung speichern",
+ "This site isn't encrypted (http). Others on the same network could read the password.": "Diese Seite ist nicht verschlüsselt (http). Andere im selben Netzwerk könnten das Passwort mitlesen.",
+ "This phone couldn't save the login. It works until you close Getter.": "Dieses Handy konnte die Anmeldung nicht speichern. Sie gilt, bis du Getter schließt.",
+ "For servers that ask for a username and password, like a home server. If a site has its own login page, sign in there in Getter's browser instead.": "Für Server, die nach Benutzername und Passwort fragen, zum Beispiel einen Heimserver. Hat eine Seite eine eigene Anmeldeseite, melde dich stattdessen dort in Getters Browser an.",
+ "Passwords are encrypted on this phone, and each one is only sent to its own site.": "Passwörter werden auf diesem Handy verschlüsselt und nur an ihre eigene Seite gesendet.",
+ "Add login": "Anmeldung hinzufügen",
+ "Change login": "Anmeldung ändern",
+ "Remove this login?": "Diese Anmeldung entfernen?",
+ "Website address": "Adresse der Website",
+ "Start with http:// if the site isn't encrypted": "Beginne mit http://, wenn die Seite nicht verschlüsselt ist",
+ "Website Logins": "Website-Anmeldungen",
+ "Usernames and passwords for servers that ask for them": "Benutzernamen und Passwörter für Server, die danach fragen"
 }
