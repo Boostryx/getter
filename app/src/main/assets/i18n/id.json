@@ -424,7 +424,7 @@
  "Update": "Perbarui",
  "Which updates to get": "Pembaruan yang diambil",
  "Keep video tools up to date": "Jaga alat video tetap terbaru",
- "Checks every few days. Sites change often, and updates keep downloads working": "Memeriksa setiap beberapa hari. Situs sering berubah, dan pembaruan menjaga unduhan tetap berfungsi",
+ "Checks once a day. Sites change often, and updates keep downloads working": "Memeriksa sekali sehari. Situs sering berubah, dan pembaruan menjaga unduhan tetap berfungsi",
  "Detect videos in the browser": "Deteksi video di browser",
  "Shows a Download video button when a page plays a video, even on sites Getter doesn't directly support": "Menampilkan tombol Unduh video saat halaman memutar video, bahkan di situs yang tidak didukung langsung oleh Getter",
  "Smart lookup for popular sites (yt-dlp)": "Pencarian pintar untuk situs populer (yt-dlp)",
@@ -1608,5 +1608,11 @@
  "Not downloaded yet": "Belum diunduh",
  "Paste the link to a filter list, for example one from HaGeZi. Domain lists, hosts files and AdGuard lists work. Getter blocks whole domains and skips rules that only hide parts of a page.": "Tempelkan tautan ke daftar filter, misalnya dari HaGeZi. Daftar domain, file hosts, dan daftar AdGuard bisa dipakai. Getter memblokir seluruh domain dan melewati aturan yang hanya menyembunyikan bagian halaman.",
  "Link to the list": "Tautan ke daftar",
- "This isn't a web address": "Ini bukan alamat web"
+ "This isn't a web address": "Ini bukan alamat web",
+ "{0} selected": "{0} dipilih",
+ "{0} connections": "{0} koneksi",
+ "{0} copied": "{0} disalin",
+ "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} tidak bisa ditulisi. Disimpan di penyimpanan aplikasi; file yang selesai disalin ke Downloads/Getter.",
+ "Couldn't load this torrent · Tap Resume to try again": "Torrent ini tidak bisa dimuat · Ketuk Lanjutkan untuk mencoba lagi",
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "Agar Getter bisa mengunduh dengan kecepatan penuh saat Anda memakai aplikasi lain, Android memerlukan izin untuk menjaga data latar belakang dan daya tetap aktif."
 }

@@ -15,10 +15,32 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 ### Changed
 - The app icon that matches your theme is now a tile in the theme's color, so it can be seen on a dark wallpaper.
 - Checking a finished download against a website's checksum is easier: paste it in the download's details and Getter compares it right away. SHA-1 and SHA-512 work too.
+- The video tools are checked for updates every day instead of every few days, also when you only open Getter.
+- Several finished downloads are shared together instead of one after the other.
 
 ### Fixed
 - A pasted checksum with a file name or "sha256:" next to it is no longer reported as a mismatch.
 - The Download button in the Download video window can be reached with the phone on its side.
+- Very small files, and the end of some larger ones, no longer fail while a speed limit is on.
+- Downloads from servers that say they can resume but can't no longer fail.
+- A new download no longer takes over a paused one because their names are alike, such as a movie and its subtitles.
+- "Redownload" works for files saved in a folder you picked, and for scheduled downloads.
+- A name you typed is kept when Getter is closed before the download starts.
+- Web pages ending in .htm can be downloaded, and a missing file is reported at once.
+- Finished downloads can no longer be scheduled, which showed them as paused.
+- Changing only the upper or lower case of a file name works.
+- Seeding that stopped on mobile data goes on when Wi-Fi is back.
+- A torrent that can't be loaded shows an error instead of "Downloading" forever.
+- Subtitles and other files Android doesn't know keep their file ending when you download them in the browser.
+- Results from FOSS Torrents in Search can be downloaded again. The site had moved its files.
+- A new download shows up at the top of the list right away.
+- Links collected from a page are sorted by the file behind them, so videos are listed under Media.
+- When a torrent finishes on mobile data, the notification comes and the full size is shown.
+- The safety scan of a torrent with many programs no longer leaves out the most dangerous file.
+- A crash when a torrent was removed while Getter was still reading its files.
+- Rare crashes in the list of peers, the video qualities and restored bookmarks.
+- A link shared to Getter no longer opens again when you come back to the app later.
+- Some messages were always in English.
 
 ## [1.1.0-beta.1] - 2026-12-26
 

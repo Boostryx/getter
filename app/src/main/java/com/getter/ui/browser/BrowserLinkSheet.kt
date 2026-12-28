@@ -1,6 +1,5 @@
 package com.getter.ui.browser
 
-import android.webkit.URLUtil
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -45,6 +44,7 @@ import com.getter.browser.BrowserTab
 import com.getter.browser.TabManager
 import com.getter.core.DownloadManagerCore
 import com.getter.core.SystemFileIntegration
+import com.getter.core.browserFileName
 import com.getter.core.tr
 import com.getter.ui.components.AdaptiveButtonRow
 
@@ -86,7 +86,7 @@ internal fun BrowserLinkSheet(
         val cookieStr = cookieManagerForTab(activeTab.isIncognito, currentWebView())
             .getCookie(url).orEmpty()
         val mime = guessMimeFromUrl(url)
-        val guessedName = URLUtil.guessFileName(url, null, mime)
+        val guessedName = browserFileName(url, null, mime)
         val ua = currentWebView()?.settings?.userAgentString ?: defaultMobileUa
         onStartDownload(guessedName, url, mime, cookieStr, ua, activeTab.url)
     }

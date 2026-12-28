@@ -83,7 +83,8 @@ suspend fun TorrentEngineManager.parseTorrentSource(
             return@runCatching decodeTorrentBytesToPreview(
                 rawBytes = bytes,
                 magnetUri = null,
-                sourceLabel = raw.substringAfterLast('/').substringBefore('?').ifBlank { "Remote .torrent" }
+                sourceLabel = raw.takeIf { TorrentFileHelper.isTorrentUrl(it) }
+                    ?.substringBefore('?')?.substringAfterLast('/')?.ifBlank { null } ?: "Remote .torrent"
             )
         }
 
@@ -160,7 +161,7 @@ private suspend fun TorrentEngineManager.fetchMagnetMetadata(
 
     val existingHandle = findHandle(sm, hash)
     if (existingHandle != null && existingHandle.isValid) {
-        val existingTi = runCatching { existingHandle.torrentFile() }.getOrNull()
+        val existingTi = TorrentInfoCopies.of(hash)
         if (existingTi != null && existingTi.isValid) {
             return buildPreviewFromTorrentInfo(
                 ti = existingTi,
@@ -171,7 +172,7 @@ private suspend fun TorrentEngineManager.fetchMagnetMetadata(
         }
         val deadline = System.currentTimeMillis() + timeoutSeconds * 1000L
         while (coroutineContext.isActive && System.currentTimeMillis() < deadline) {
-            val ti = runCatching { existingHandle.torrentFile() }.getOrNull()
+            val ti = TorrentInfoCopies.of(hash)
             if (ti != null && ti.isValid) {
                 return buildPreviewFromTorrentInfo(
                     ti = ti,
@@ -223,7 +224,7 @@ private suspend fun TorrentEngineManager.fetchMagnetMetadata(
         var lastReannounceMs = startMs
 
         while (coroutineContext.isActive && System.currentTimeMillis() < deadlineMs) {
-            val ti = runCatching { handle.torrentFile() }.getOrNull()
+            val ti = TorrentInfoCopies.of(hash)
             if (ti != null && ti.isValid && ti.numFiles() > 0) {
                 onStageUpdate("Metadata received! Building file list…")
                 val deferred = CompletableDeferred<ByteArray?>()
@@ -279,7 +280,7 @@ private suspend fun TorrentEngineManager.fetchMagnetMetadata(
                 withContext(NonCancellable) {
                     runCatching {
                         if (toRemove.isValid) {
-                            sm.swig().remove_torrent(toRemove.swig())
+                            TorrentInfoCopies.whileRemoving(hash) { sm.swig().remove_torrent(toRemove.swig()) }
                         }
                     }
                     val waitDeadline = System.currentTimeMillis() + 600L

@@ -7,6 +7,7 @@ import com.getter.torrent.checkAndStartScheduledTorrents
 import com.getter.torrent.pauseDownloadingForSchedule
 import com.getter.torrent.resumeAfterSchedule
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 fun DownloadManagerCore.refreshSchedulerState() {
     _scheduleBannerText.value = DownloadScheduler.describeScheduleStatus()
@@ -107,8 +108,10 @@ fun DownloadManagerCore.scheduleTasks(taskIds: Collection<String>, triggerEpochM
     val formattedTime = DownloadScheduler.formatScheduledEpoch(triggerEpochMs)
     val statusMessage = "Scheduled for $formattedTime"
 
-    taskIds.forEach { id ->
+    val finishedIds = _activeDownloads.value.filter { it.status == DownloadStatus.COMPLETED }.mapTo(HashSet()) { it.id }
+    taskIds.filterNot { it in finishedIds }.forEach { id ->
         stopRunningJob(id)
+        val scheduleEpoch = currentTaskEpoch(id)
         runtimeOverlays[id] = RuntimeTaskOverlay(
             statusOverride = DownloadStatus.PAUSED,
             speedBytesPerSec = 0L,
@@ -125,9 +128,12 @@ fun DownloadManagerCore.scheduleTasks(taskIds: Collection<String>, triggerEpochM
         }
         scope.launch {
             awaitFirstSave(id)
-            downloadDao?.updateTaskScheduledStartTime(id, triggerEpochMs)
-            downloadDao?.updateTaskStatus(id, DownloadStatus.PAUSED.name, null, statusMessage)
-            runtimeOverlays.remove(id)
+            queueMutex.withLock {
+                if (currentTaskEpoch(id) != scheduleEpoch) return@withLock
+                downloadDao?.updateTaskScheduledStartTime(id, triggerEpochMs)
+                downloadDao?.updateTaskStatus(id, DownloadStatus.PAUSED.name, null, statusMessage)
+                runtimeOverlays.remove(id)
+            }
         }
         if (ctx != null) {
             DownloadScheduler.scheduleTaskAlarm(ctx, id, triggerEpochMs)
@@ -146,11 +152,7 @@ fun DownloadManagerCore.cancelTaskSchedule(taskId: String, context: Context? = n
     }
     scope.launch {
         awaitFirstSave(taskId)
-        downloadDao?.updateTaskScheduledStartTime(taskId, null)
-        val current = _activeDownloads.value.find { it.id == taskId }
-        if (current?.errorMessage?.startsWith("Scheduled for") == true) {
-            downloadDao?.updateTaskStatus(taskId, current.status.name, null, null)
-        }
+        downloadDao?.clearTaskSchedule(taskId)
     }
     if (ctx != null) {
         DownloadScheduler.cancelTaskAlarm(ctx, taskId)

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import com.getter.core.SystemFileIntegration
+import com.getter.core.tr
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -92,7 +93,7 @@ fun TorrentEngineManager.prioritizeStreamWindow(
     if (!handle.isValid) return
 
     runCatching {
-        val ti = runCatching { handle.torrentFile() }.getOrNull()?.takeIf { it.isValid } ?: return@runCatching
+        val ti = TorrentInfoCopies.of(hash) ?: return@runCatching
         val numPieces = ti.numPieces()
         if (numPieces <= 0) return@runCatching
         val pieceLen = ti.pieceLength().coerceAtLeast(16 * 1024)
@@ -199,7 +200,7 @@ fun TorrentEngineManager.streamOrOpenTorrentFile(
         val sm = ensureSessionStarted() ?: sessionManager
         val handle = if (sm != null && sm.isRunning) findHandle(sm, hash) else null
         val entity = latestDbEntities.firstOrNull { it.infoHash == hash } ?: torrentDao?.getTorrentByHash(hash)
-        val ti = runCatching { handle?.torrentFile() }.getOrNull()?.takeIf { it.isValid }
+        val ti = TorrentInfoCopies.of(hash)
             ?: entity?.torrentFilePath?.let { File(it) }?.takeIf { it.exists() && it.length() in 1L..MAX_TORRENT_FILE_BYTES }?.let {
                 runCatching { TorrentInfo(it) }.getOrNull()?.takeIf { info -> info.isValid }
             }
@@ -208,7 +209,7 @@ fun TorrentEngineManager.streamOrOpenTorrentFile(
             withContext(Dispatchers.Main) {
                 android.widget.Toast.makeText(
                     appCtx,
-                    "Metadata is still loading… try playing again in a moment",
+                    tr("Metadata is still loading… try playing again in a moment"),
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -290,14 +291,14 @@ fun TorrentEngineManager.streamOrOpenTorrentFile(
                     false
                 }
                 if (!launchedTargeted) {
-                    val chooser = Intent.createChooser(viewIntent, "Stream ${fileItem.name}").apply {
+                    val chooser = Intent.createChooser(viewIntent, tr("Stream {0}", fileItem.name)).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     val opened = runCatching { context.startActivity(chooser) }.isSuccess
                     if (!opened) {
                         android.widget.Toast.makeText(
                             appCtx,
-                            "Install VLC Media Player to stream live torrents",
+                            tr("Install VLC Media Player to stream live torrents"),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }

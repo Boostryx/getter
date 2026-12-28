@@ -29,9 +29,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -114,6 +116,7 @@ import com.getter.core.FileScanReport
 import com.getter.core.MdmFileUtils
 import com.getter.core.NetworkSnapshot
 import com.getter.core.SegmentSnapshot
+import com.getter.core.SystemFileIntegration
 import com.getter.core.scheduleTasks
 import com.getter.core.tr
 import com.getter.ui.components.BatteryOptimizationTipBanner
@@ -126,6 +129,7 @@ import com.getter.ui.components.RedownloadConfirmDialog
 import com.getter.ui.components.RenameDownloadDialog
 import com.getter.ui.components.ScheduleDownloadDialog
 import com.getter.ui.components.ScheduleStatusBanner
+import com.getter.ui.components.ShowNewItemAtTop
 import com.getter.ui.components.menuMaxHeight
 import com.getter.ui.theme.LocalTransferCardSize
 
@@ -318,7 +322,7 @@ internal fun DownloadsScreen(
                             )
                         }
                         Text(
-                            text = "${selectedIds.size} selected",
+                            text = tr("{0} selected", selectedIds.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -400,9 +404,8 @@ internal fun DownloadsScreen(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val completedList = selectedTasks.filter { it.status == DownloadStatus.COMPLETED }
-                                    completedList.forEach { item ->
-                                        onShareFile(item)
-                                    }
+                                    completedList.singleOrNull()?.let(onShareFile)
+                                        ?: SystemFileIntegration.shareDownloadedFiles(context, completedList)
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
@@ -482,16 +485,16 @@ internal fun DownloadsScreen(
                                     }
                                 )
 
-                                DropdownMenuItem(
-                                    text = { Text(tr("Schedule download")) },
-                                    leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null) },
-                                    onClick = {
-                                        multiSelectMenuExpanded = false
-                                        showScheduleConfirm = true
-                                    }
-                                )
-
                                 if (selectedTasks.any { it.status != DownloadStatus.COMPLETED }) {
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Schedule download")) },
+                                        leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null) },
+                                        onClick = {
+                                            multiSelectMenuExpanded = false
+                                            showScheduleConfirm = true
+                                        }
+                                    )
+
                                     DropdownMenuItem(
                                         text = { Text(tr("Set priority")) },
                                         leadingIcon = { Icon(Icons.Filled.Speed, contentDescription = null) },
@@ -1156,7 +1159,10 @@ internal fun DownloadsScreen(
                 }
             }
         } else if (useTwoColumns) {
+            val gridState = rememberLazyStaggeredGridState()
+            ShowNewItemAtTop(downloads.map { it.id }, filteredDownloads.firstOrNull()?.id) { gridState.animateScrollToItem(0) }
             LazyVerticalStaggeredGrid(
+                state = gridState,
                 columns = StaggeredGridCells.Fixed(cardColumns),
                 verticalItemSpacing = cardSize.listSpacing,
                 horizontalArrangement = Arrangement.spacedBy(cardSize.listSpacing),
@@ -1197,7 +1203,10 @@ internal fun DownloadsScreen(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
+            ShowNewItemAtTop(downloads.map { it.id }, filteredDownloads.firstOrNull()?.id) { listState.animateScrollToItem(0) }
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(cardSize.listSpacing),
                 contentPadding = PaddingValues(bottom = 96.dp),
                 modifier = Modifier.fillMaxSize()
@@ -1297,15 +1306,16 @@ internal fun DownloadsScreen(
         }
 
         if (showScheduleConfirm) {
-            val count = selectedTasks.size
-            val singleTitle = if (count == 1) selectedTasks.firstOrNull()?.title else null
+            val toSchedule = selectedTasks.filter { it.status != DownloadStatus.COMPLETED }
+            val count = toSchedule.size
+            val singleTitle = if (count == 1) toSchedule.firstOrNull()?.title else null
             ScheduleDownloadDialog(
                 taskCount = count,
                 singleTaskTitle = singleTitle,
                 onDismiss = { showScheduleConfirm = false },
                 onSchedule = { epochMs ->
                     showScheduleConfirm = false
-                    DownloadManagerCore.scheduleTasks(selectedTasks.map { it.id }, epochMs, context)
+                    DownloadManagerCore.scheduleTasks(toSchedule.map { it.id }, epochMs, context)
                     selectedIds = emptySet()
                     val friendlyTime = DownloadScheduler.formatScheduledEpoch(epochMs)
                     Toast.makeText(context, tr("Scheduled {0} download(s) for {1}", count, friendlyTime), Toast.LENGTH_SHORT).show()

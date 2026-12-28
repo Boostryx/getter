@@ -435,7 +435,7 @@
  "Update": "更新",
  "Which updates to get": "取得するアップデート",
  "Keep video tools up to date": "動画ツールを最新に保つ",
- "Checks every few days. Sites change often, and updates keep downloads working": "数日おきに確認します。サイトは頻繁に変わるため、更新でダウンロードが動作し続けます",
+ "Checks once a day. Sites change often, and updates keep downloads working": "1日1回確認します。サイトは頻繁に変わるため、更新でダウンロードが動作し続けます",
  "Detect videos in the browser": "ブラウザで動画を検出",
  "Shows a Download video button when a page plays a video, even on sites Getter doesn't directly support": "ページで動画が再生されると「動画をダウンロード」ボタンを表示します。Getter が直接対応していないサイトでも有効です",
  "Smart lookup for popular sites (yt-dlp)": "人気サイトのスマート検索（yt-dlp）",
@@ -1643,5 +1643,11 @@
  "Not downloaded yet": "まだダウンロードしていません",
  "Paste the link to a filter list, for example one from HaGeZi. Domain lists, hosts files and AdGuard lists work. Getter blocks whole domains and skips rules that only hide parts of a page.": "フィルターリスト(例: HaGeZi)のリンクを貼り付けてください。ドメインリスト、hosts ファイル、AdGuard のリストが使えます。Getter はドメイン全体をブロックし、ページの一部だけを隠すルールは使いません。",
  "Link to the list": "リストのリンク",
- "This isn't a web address": "これはウェブアドレスではありません"
+ "This isn't a web address": "これはウェブアドレスではありません",
+ "{0} selected": "{0} 件を選択",
+ "{0} connections": "{0} 接続",
+ "{0} copied": "{0} をコピーしました",
+ "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} に書き込めません。アプリのストレージに保存し、完了したファイルは Downloads/Getter にコピーされます。",
+ "Couldn't load this torrent · Tap Resume to try again": "このトレントを読み込めませんでした · 「再開」をタップして再試行",
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "他のアプリの使用中も Getter が最高速度でダウンロードできるように、バックグラウンドデータと電源を有効に保つ許可が Android で必要です。"
 }

@@ -745,7 +745,7 @@ fun BatchImportDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "$threads connections",
+                                text = tr("{0} connections", threads),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -2786,7 +2786,7 @@ fun BandwidthPriorityPermissionDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.",
+                    text = tr("To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

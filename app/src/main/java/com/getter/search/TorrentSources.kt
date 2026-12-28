@@ -1,6 +1,7 @@
 package com.getter.search
 
 import android.content.Context
+import com.getter.search.added.torrentFile
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -74,9 +75,12 @@ internal object FossTorrentsSource {
         }
     }
 
+    /** Some names end in "(x86_64) (x86_64)". */
+    private val SAID_TWICE = Regex("""(\([^()]+\))(\s+\1)+""")
+
     internal fun parse(xml: String): List<SearchResult> = xmlElements(xml, "item").mapNotNull { item ->
         val link = item.childText("link")?.takeIf { it.startsWith("https://") && it.endsWith(".torrent") } ?: return@mapNotNull null
-        val title = item.childText("title") ?: return@mapNotNull null
+        val title = item.childText("title")?.replace(SAID_TWICE, "$1") ?: return@mapNotNull null
         SearchResult(
             source = SearchSourceId.FOSS_TORRENTS,
             sourceKey = link,
@@ -85,7 +89,13 @@ internal object FossTorrentsSource {
             // "Wed, 11 Mar 2026 18:44:05 -0300"
             year = item.childText("pubDate")?.split(' ')?.getOrNull(3)?.toIntOrNull(),
             freeMark = FreeMark.OPEN_SOURCE,
-            files = listOf(SearchFile(url = link, fileName = "$title.torrent", label = "Torrent"))
+            files = listOf(torrentFile(fileAddress(link), title))
         )
+    }
+
+    /** The list still names the site's old address for the files, which is gone. This is where its own buttons lead. */
+    private fun fileAddress(link: String): String {
+        val name = link.substringAfter("/direct-files/", "").ifEmpty { return link }
+        return "https://fosstorrents.com/files/download.php?file=" + name.replace("+", "%2B").replace("&", "%26")
     }
 }

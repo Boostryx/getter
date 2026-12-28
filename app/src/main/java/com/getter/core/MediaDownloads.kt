@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, counter: AtomicLong, speedReporterJob: Job) {
+internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, counter: AtomicLong, speedReporterJob: Job, epoch: Long) {
     val ctx = appContext ?: throw IllegalStateException("Download engine not ready")
     val dao = downloadDao
     val source = MediaSourceRef.decode(task.extractorSourceUrl)
@@ -52,11 +52,15 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         connections = task.requestedThreads.coerceIn(1, 16),
         source = source
     )
-    runtimeOverlays[task.id] = RuntimeTaskOverlay(
-        statusOverride = DownloadStatus.DOWNLOADING,
-        speedBytesPerSec = 0L,
-        activeThreads = job.connections,
-        liveDownloadedBytes = counter.get()
+    setOverlayFromJob(
+        task.id,
+        epoch,
+        RuntimeTaskOverlay(
+            statusOverride = DownloadStatus.DOWNLOADING,
+            speedBytesPerSec = 0L,
+            activeThreads = job.connections,
+            liveDownloadedBytes = counter.get()
+        )
     )
     updateInMemoryTask(task.id) { it.copy(status = DownloadStatus.DOWNLOADING, errorCode = null, errorMessage = null) }
     dao?.updateTaskStatus(taskId = task.id, status = DownloadStatus.DOWNLOADING.name, errorCode = null, errorMessage = null)
@@ -100,18 +104,22 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         override fun onSubtitlesMissing() = toastOnMain(tr("Some subtitles couldn't be added to {0}", task.title))
 
         override fun setConnections(count: Int) {
-            runtimeOverlays[task.id]?.let { runtimeOverlays[task.id] = it.copy(activeThreads = count) }
+            updateDownloadingOverlay(task.id) { it.copy(activeThreads = count) }
             updateInMemoryTask(task.id) { it.copy(activeThreads = count) }
         }
 
         override fun onFinalizing(message: String) {
             speedReporterJob.cancel()
             transientStageMessages.remove(task.id)
-            runtimeOverlays[task.id] = RuntimeTaskOverlay(
-                statusOverride = DownloadStatus.MERGING,
-                speedBytesPerSec = 0L,
-                activeThreads = 0,
-                liveDownloadedBytes = counter.get()
+            setOverlayFromJob(
+                task.id,
+                epoch,
+                RuntimeTaskOverlay(
+                    statusOverride = DownloadStatus.MERGING,
+                    speedBytesPerSec = 0L,
+                    activeThreads = 0,
+                    liveDownloadedBytes = counter.get()
+                )
             )
             updateInMemoryTask(task.id) {
                 it.copy(

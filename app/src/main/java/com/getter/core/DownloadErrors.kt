@@ -11,6 +11,9 @@ internal class SlowSegmentSocketException(message: String) : IOException(message
 
 internal class RemoteFileChangedException(message: String) : IllegalStateException(message)
 
+/** The server says it can resume, but answers a request for one part with the whole file. */
+internal class RangesIgnoredException(message: String) : IOException(message)
+
 internal class PermanentHttpException(val httpCode: Int, message: String) : IllegalStateException(message)
 
 internal class RetryableHttpException(

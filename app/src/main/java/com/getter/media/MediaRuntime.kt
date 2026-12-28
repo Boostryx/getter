@@ -28,12 +28,15 @@ import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import com.getter.core.tr
 
 object MediaRuntime {
     private const val TAG = "GetterMedia"
-    private const val AUTO_UPDATE_INTERVAL_MS = 3L * 24 * 60 * 60 * 1000
+    private const val AUTO_UPDATE_INTERVAL_MS = 24L * 60 * 60 * 1000
+    private const val AUTO_UPDATE_RETRY_MS = 60L * 60 * 1000
+    private const val CHECK_AFTER_OPENING_MS = 15_000L
     private const val AUTO_UPDATE_IDLE_POLL_MS = 15_000L
     private const val PRECOMPILE_IDLE_POLL_MS = 3_000L
 
@@ -62,6 +65,8 @@ object MediaRuntime {
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val precompileMutex = Mutex()
+    private val autoUpdateMutex = Mutex()
+    private val openingCheckPlanned = AtomicBoolean(false)
 
     @Volatile
     private var ffmpegPathCache: String? = null
@@ -156,19 +161,49 @@ object MediaRuntime {
         }
     }
 
+    /** Once a day. A time in the future comes from a clock that was wrong then. */
+    internal fun isAutoUpdateDue(lastMs: Long, nowMs: Long): Boolean = nowMs - lastMs !in 0 until AUTO_UPDATE_INTERVAL_MS
+
+    /** Runs after each use of yt-dlp as well as at the start, because Getter can stay open for days. */
     private suspend fun maybeAutoUpdate(app: Context) {
-        if (!MediaPreferences.autoUpdateYtdlp.value) return
-        val last = MediaPreferences.lastAutoUpdateCheckMs
-        val now = System.currentTimeMillis()
-        if (last > 0L && now - last < AUTO_UPDATE_INTERVAL_MS) return
-        // Let the extraction that triggered this go first, then update while yt-dlp is idle.
-        repeat(240) {
-            delay(AUTO_UPDATE_IDLE_POLL_MS)
-            if (activeRuns.get() > 0) return@repeat
-            // Not earlier: closing Getter while this waits must not skip the update for days.
-            MediaPreferences.lastAutoUpdateCheckMs = now
-            val result = runCatching { updateYtdlp(app, quietWhenBusy = true) }.getOrNull()
-            if (result?.exceptionOrNull() !is YtdlpBusyException) return
+        fun isDue() = MediaPreferences.autoUpdateYtdlp.value &&
+            isAutoUpdateDue(MediaPreferences.lastAutoUpdateCheckMs, System.currentTimeMillis())
+        if (!isDue() || !autoUpdateMutex.tryLock()) return
+        try {
+            // Let the extraction that triggered this go first, then update while yt-dlp is idle.
+            repeat(240) {
+                delay(AUTO_UPDATE_IDLE_POLL_MS)
+                if (activeRuns.get() > 0) return@repeat
+                if (!isDue()) return
+                val result = updateYtdlp(app, quietWhenBusy = true)
+                val failure = result.exceptionOrNull() ?: return
+                if (failure is YtdlpBusyException) return@repeat
+                // No internet, for example. Trying again soon is better than waiting for the next day.
+                MediaPreferences.lastAutoUpdateCheckMs = System.currentTimeMillis() - AUTO_UPDATE_INTERVAL_MS + AUTO_UPDATE_RETRY_MS
+                return
+            }
+        } finally {
+            autoUpdateMutex.unlock()
+        }
+    }
+
+    /**
+     * Runs the daily check when Getter is opened, so the update is there before the next video. Only for
+     * people who used the video tools before: nobody else needs them started.
+     */
+    fun checkForUpdateAfterOpening(context: Context) {
+        val app = context.applicationContext
+        if (!openingCheckPlanned.compareAndSet(false, true)) return
+        bgScope.launch {
+            try {
+                delay(CHECK_AFTER_OPENING_MS)
+                MediaPreferences.init(app)
+                val last = MediaPreferences.lastAutoUpdateCheckMs
+                val isDue = last > 0L && MediaPreferences.autoUpdateYtdlp.value && isAutoUpdateDue(last, System.currentTimeMillis())
+                if (isDue && ensureReady(app)) maybeAutoUpdate(app)
+            } finally {
+                openingCheckPlanned.set(false)
+            }
         }
     }
 
@@ -260,6 +295,7 @@ object MediaRuntime {
             }
         } finally {
             activeRuns.decrementAndGet()
+            bgScope.launch { maybeAutoUpdate(context.applicationContext) }
         }
     }
 

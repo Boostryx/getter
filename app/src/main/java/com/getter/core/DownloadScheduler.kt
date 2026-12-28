@@ -117,9 +117,9 @@ object DownloadScheduler {
             isToday -> tr("Today at {0}", timeStr)
             isTomorrow -> tr("Tomorrow at {0}", timeStr)
             else -> {
-                val monthName = target.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.US) ?: tr("Date")
-                val day = target.get(Calendar.DAY_OF_MONTH)
-                "$monthName $day at $timeStr"
+                val locale = Locale.forLanguageTag(I18n.activeLanguage.tag)
+                val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMd")
+                "${java.text.SimpleDateFormat(pattern, locale).format(target.time)}, $timeStr"
             }
         }
     }

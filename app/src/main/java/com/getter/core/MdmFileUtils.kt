@@ -146,7 +146,7 @@ object MdmFileUtils {
 
         val utf8Regex = Regex("""\bfilename\*\s*=\s*(?:UTF-8'[^']*'|utf-8'[^']*')?([^;]+)""", RegexOption.IGNORE_CASE)
         utf8Regex.find(header)?.groupValues?.getOrNull(1)?.let { encoded ->
-            val decoded = runCatching { URLDecoder.decode(encoded.trim().trim('"', '\''), "UTF-8") }
+            val decoded = runCatching { URLDecoder.decode(encoded.trim().trim('"', '\'').replace("+", "%2B"), "UTF-8") }
                 .getOrNull()
                 ?.substringAfterLast('/')
                 ?.substringAfterLast('\\')

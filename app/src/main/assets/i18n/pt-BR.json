@@ -428,7 +428,7 @@
  "Update": "Atualizar",
  "Which updates to get": "Quais atualizações receber",
  "Keep video tools up to date": "Manter as ferramentas de vídeo atualizadas",
- "Checks every few days. Sites change often, and updates keep downloads working": "Verifica a cada poucos dias. Os sites mudam muito, e as atualizações mantêm os downloads funcionando",
+ "Checks once a day. Sites change often, and updates keep downloads working": "Verifica uma vez por dia. Os sites mudam muito, e as atualizações mantêm os downloads funcionando",
  "Detect videos in the browser": "Detectar vídeos no navegador",
  "Shows a Download video button when a page plays a video, even on sites Getter doesn't directly support": "Mostra um botão Baixar vídeo quando uma página reproduz um vídeo, mesmo em sites que o Getter não suporta diretamente",
  "Smart lookup for popular sites (yt-dlp)": "Busca inteligente em sites populares (yt-dlp)",
@@ -1622,5 +1622,11 @@
  "Not downloaded yet": "Ainda não baixada",
  "Paste the link to a filter list, for example one from HaGeZi. Domain lists, hosts files and AdGuard lists work. Getter blocks whole domains and skips rules that only hide parts of a page.": "Cole o link de uma lista de filtros, por exemplo uma do HaGeZi. Funcionam listas de domínios, arquivos hosts e listas do AdGuard. O Getter bloqueia domínios inteiros e ignora regras que só escondem partes de uma página.",
  "Link to the list": "Link da lista",
- "This isn't a web address": "Isto não é um endereço web"
+ "This isn't a web address": "Isto não é um endereço web",
+ "{0} selected": "{0} selecionados",
+ "{0} connections": "{0} conexões",
+ "{0} copied": "{0}: copiado",
+ "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "Não é possível gravar em {0}. Salvando no armazenamento do app; os arquivos concluídos são copiados para Downloads/Getter.",
+ "Couldn't load this torrent · Tap Resume to try again": "Não foi possível carregar este torrent · Toque em Retomar para tentar de novo",
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "Para o Getter baixar em velocidade máxima enquanto você usa outros apps, o Android precisa de permissão para manter os dados em segundo plano e a energia ativos."
 }

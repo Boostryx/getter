@@ -83,7 +83,7 @@ fun TorrentEngineManager.openTorrentFile(context: Context, fileItem: TorrentFile
             withContext(Dispatchers.Main) {
                 android.widget.Toast.makeText(
                     appCtx,
-                    "Buffering first pieces… wait a moment to play",
+                    tr("Buffering first pieces… wait a moment to play"),
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             }
@@ -102,7 +102,7 @@ fun TorrentEngineManager.openTorrentFile(context: Context, fileItem: TorrentFile
                     .onFailure {
                         android.widget.Toast.makeText(
                             appCtx,
-                            "No app found to play ${file.extension.uppercase(Locale.ROOT)}",
+                            tr("No app found to play {0}", file.extension.uppercase(Locale.ROOT)),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -125,7 +125,7 @@ fun TorrentEngineManager.exportTorrentToPublicDownloads(
         }
         val sm = sessionManager
         val handle = if (sm != null && sm.isRunning) findHandle(sm, hash) else null
-        val ti = runCatching { handle?.torrentFile() }.getOrNull()
+        val ti = TorrentInfoCopies.of(hash)
             ?: entity.torrentFilePath?.let { File(it) }?.takeIf { it.exists() }?.let {
                 runCatching { TorrentInfo(it) }.getOrNull()
             }
@@ -354,9 +354,7 @@ internal fun TorrentEngineManager.deleteExportedCopies(entity: TorrentTaskEntity
     // Saved straight into Downloads: those are the torrent's own files, which the engine deletes.
     if (customTreeUri == null && entity.savePath.startsWith(publicDownloadPath, ignoreCase = true)) return
 
-    val handleTi = sessionManager?.takeIf { it.isRunning }?.let { findHandle(it, entity.infoHash) }
-        ?.let { h -> runCatching { h.torrentFile() }.getOrNull() }
-    val ti = handleTi?.takeIf { it.isValid }
+    val ti = TorrentInfoCopies.of(entity.infoHash)
         ?: entity.torrentFilePath?.let { File(it) }?.takeIf { it.exists() && it.length() in 1L..MAX_TORRENT_FILE_BYTES }
             ?.let { runCatching { TorrentInfo(it) }.getOrNull() }?.takeIf { it.isValid }
         ?: return

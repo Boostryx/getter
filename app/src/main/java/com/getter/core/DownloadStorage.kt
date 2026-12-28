@@ -127,21 +127,34 @@ internal fun DownloadManagerCore.renameFileOnStorage(task: DownloadTask, newName
     val oldFile = File(path)
     val parent = oldFile.parentFile ?: return null
     val target = File(parent, newName)
+    // Android's shared storage ignores upper and lower case, so "Movie.mp4" already "exists" as "movie.mp4".
+    val onlyCaseChanges = oldFile.name.equals(newName, ignoreCase = true)
     if (target.canonicalFile.parentFile?.canonicalPath != parent.canonicalPath) return null
     if (oldFile.isFile) {
-        if (target.exists() || !oldFile.renameTo(target)) return null
+        val renamed = if (onlyCaseChanges) changeCase(oldFile, target) else !target.exists() && oldFile.renameTo(target)
+        if (!renamed) return null
         return target.absolutePath
     }
     // Not finished yet: move the partial file along, so the download completes under the new name.
     val oldPart = File("${oldFile.absolutePath}.part")
     val newPart = File("${target.absolutePath}.part")
-    if (target.exists() || newPart.exists()) return null
+    if (!onlyCaseChanges && (target.exists() || newPart.exists())) return null
     if (oldPart.exists()) {
-        if (!oldPart.renameTo(newPart)) return null
+        val renamed = if (onlyCaseChanges) changeCase(oldPart, newPart) else oldPart.renameTo(newPart)
+        if (!renamed) return null
         File("${oldPart.absolutePath}.prealloc").takeIf { it.exists() }
             ?.renameTo(File("${newPart.absolutePath}.prealloc"))
     }
     return target.absolutePath
+}
+
+/** Goes through another name, because Android 10 and older keep the old one when only the case changes. */
+private fun changeCase(from: File, to: File): Boolean {
+    val between = File(from.parentFile, "${from.name}.renaming")
+    if (between.exists() || !from.renameTo(between)) return false
+    if (between.renameTo(to)) return true
+    between.renameTo(from)
+    return false
 }
 
 internal fun DownloadManagerCore.deleteDownloadArtifacts(path: String): Boolean {
@@ -234,6 +247,6 @@ private fun DownloadManagerCore.warnStorageFallback(configuredRoot: File) {
     if (now - lastStorageFallbackWarningMs < 10 * 60 * 1000L) return
     lastStorageFallbackWarningMs = now
     toastOnMain(
-        "${configuredRoot.name} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter."
+        tr("{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.", configuredRoot.name)
     )
 }

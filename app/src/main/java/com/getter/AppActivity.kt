@@ -26,6 +26,7 @@ import com.getter.core.I18n
 import com.getter.core.MdmFileUtils
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
+import com.getter.media.MediaRuntime
 import com.getter.service.DownloadForegroundService
 import com.getter.torrent.TorrentEngineManager
 import com.getter.torrent.TorrentFileHelper
@@ -65,7 +66,10 @@ class AppActivity : ComponentActivity() {
             }
         }
 
-        handleIncomingSharedIntent(intent)
+        // Android gives the old intent again when it brings the app back after closing it, and when the
+        // app is opened from the recent apps. That link was dealt with the first time.
+        val fromRecents = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) handleIncomingSharedIntent(intent)
 
         enableEdgeToEdge()
         setContent {
@@ -113,6 +117,11 @@ class AppActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        MediaRuntime.checkForUpdateAfterOpening(applicationContext)
     }
 
     override fun onStop() {

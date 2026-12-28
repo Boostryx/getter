@@ -46,7 +46,8 @@ class TestSeeder(private val root: File) : Closeable {
         settings.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), false)
         settings.setBoolean(settings_pack.bool_types.allow_multiple_connections_per_ip.swigValue(), true)
-        session.start(SessionParams(settings))
+        // The library's threads take the name of the one that starts them, so a crash log shows whose they are.
+        thread(name = "TestSeeder") { session.start(SessionParams(settings)) }.join()
         thread(isDaemon = true) { runTracker() }
     }
 
@@ -58,14 +59,19 @@ class TestSeeder(private val root: File) : Closeable {
             file.parentFile?.mkdirs()
             file.writeBytes(ByteArray(size.toInt()) { testByte(index + 1, it.toLong()) })
         }
-        val bytes = TorrentBuilder()
-            .path(folder)
-            .pieceSize(pieceSize)
-            .addTracker(trackerUrl)
-            .setPrivate(isPrivate)
-            .generate()
-            .entry()
-            .bencode()
+        var bytes = ByteArray(0)
+        // The library sometimes crashes here, while it hashes the files on threads of its own. A crash log that names
+        // "TestBuilder" is that, and not the app, which never makes torrents: run the test again.
+        thread(name = "TestBuilder") {
+            bytes = TorrentBuilder()
+                .path(folder)
+                .pieceSize(pieceSize)
+                .addTracker(trackerUrl)
+                .setPrivate(isPrivate)
+                .generate()
+                .entry()
+                .bencode()
+        }.join()
         val info = TorrentInfo(bytes)
         session.download(info, root)
         val torrent = TestTorrent(info, bytes, folder)

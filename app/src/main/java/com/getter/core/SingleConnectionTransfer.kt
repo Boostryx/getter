@@ -47,6 +47,8 @@ internal suspend fun DownloadManagerCore.executeSingleStreamDownload(
             throw dataLimitPaused
         } catch (changed: RemoteFileChangedException) {
             throw changed
+        } catch (permanent: PermanentHttpException) {
+            throw permanent
         } catch (rateLimited: RetryableHttpException) {
             val nowBytes = byteCounter.get()
             if (nowBytes - progressMark >= RETRY_BUDGET_REFUND_BYTES || nowBytes < progressMark) {
@@ -212,7 +214,7 @@ private suspend fun DownloadManagerCore.executeSingleStreamOnce(
                     }
 
                     val contentType = connection.contentType?.lowercase(Locale.ROOT).orEmpty()
-                    if (contentType.startsWith("text/html") && !stagingFile.name.removeSuffix(".part").endsWith(".html", ignoreCase = true)) {
+                    if (contentType.startsWith("text/html") && !isWebPageName(stagingFile.name.removeSuffix(".part"))) {
                         throw IllegalStateException("Server returned HTML webpage instead of file")
                     }
 
@@ -258,8 +260,10 @@ private suspend fun DownloadManagerCore.executeSingleStreamOnce(
                                 singleBuffer.size.toLong()
                             }
                             val toRead = if (effectiveCap > 0) {
+                                // Never more than what is left: the last piece can be smaller than 2 KB.
                                 ((effectiveCap.toLong() * 1024L) / 16L)
-                                    .coerceIn(2048L, maxAllowed)
+                                    .coerceAtLeast(2048L)
+                                    .coerceAtMost(maxAllowed)
                                     .toInt()
                             } else {
                                 maxAllowed.toInt()

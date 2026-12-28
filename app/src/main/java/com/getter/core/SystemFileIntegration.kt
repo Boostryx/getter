@@ -112,7 +112,7 @@ object SystemFileIntegration {
                     val afterStorage = trimmed.removePrefix("/storage/")
                     val segments = afterStorage.split("/").filter { it.isNotBlank() }
                     if (segments.size > 1) {
-                        "SD Card / " + segments.drop(1).joinToString(" / ")
+                        tr("SD Card") + " / " + segments.drop(1).joinToString(" / ")
                     } else {
                         tr("SD Card")
                     }
@@ -496,6 +496,28 @@ object SystemFileIntegration {
         }
     }
 
+    /** Several files in one share sheet. */
+    fun shareDownloadedFiles(context: Context, tasks: List<DownloadTask>) {
+        val uris = ArrayList(tasks.mapNotNull { task ->
+            if (task.destinationPath.startsWith("content://", ignoreCase = true)) return@mapNotNull Uri.parse(task.destinationPath)
+            File(task.destinationPath).takeIf { it.exists() }?.let { file ->
+                runCatching { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) }.getOrNull()
+            }
+        })
+        val chooser = uris.firstOrNull()?.let { first ->
+            val kinds = tasks.map { it.mimeType.substringBefore('/') }.distinct()
+            val shareIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = kinds.singleOrNull()?.takeIf { it in setOf("image", "video", "audio") }?.let { "$it/*" } ?: "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = ClipData.newRawUri(null, first).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            Intent.createChooser(shareIntent, null).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        }
+        val shown = chooser != null && runCatching { context.startActivity(chooser) }.isSuccess
+        if (!shown) Toast.makeText(context, tr("Unable to share file"), Toast.LENGTH_SHORT).show()
+    }
+
     // "Download/Getter/" for an item in Android's media library; null when it can't be read.
     private fun mediaStoreRelativePath(context: Context, contentUri: String): String? {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return null
@@ -625,7 +647,7 @@ object SystemFileIntegration {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 ?: return
             clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-            Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("{0} copied", label), Toast.LENGTH_SHORT).show()
         }
     }
 
