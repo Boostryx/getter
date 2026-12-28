@@ -1,12 +1,15 @@
 package com.getter.browser
 
 import android.annotation.SuppressLint
+import android.os.ParcelFileDescriptor
+import android.system.Os
 import android.util.Log
 import android.webkit.HttpAuthHandler
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import android.util.Base64
+import com.getter.core.AddressRace
 import com.getter.core.DnsOverHttpsResolver
 import com.getter.core.DnsProvider
 import com.getter.core.NetworkConnectionFactory
@@ -22,6 +25,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -193,7 +197,7 @@ object BrowserDnsProxy {
             val method = requestLine[0].uppercase(Locale.ROOT)
             val authorization = lines.firstOrNull { it.startsWith("Proxy-Authorization:", ignoreCase = true) }
                 ?.substringAfter(':')?.trim()
-            if (authorization != expectedAuthorization) {
+            if (authorization != expectedAuthorization && !comesFromGetter(client)) {
                 return reply(client, "407 Proxy Authentication Required", "Proxy-Authenticate: Basic realm=\"$realm\"\r\n")
             }
 
@@ -328,19 +332,29 @@ object BrowserDnsProxy {
     }
 
     private fun connectDirect(host: String, port: Int): Socket? {
-        val addresses = runCatching { DnsOverHttpsResolver.resolveHost(host).toList() }.getOrNull().orEmpty()
-        for (address in addresses.take(4)) {
-            if (address.isAnyLocalAddress) continue
-            val socket = Socket()
-            try {
-                socket.tcpNoDelay = true
-                socket.connect(InetSocketAddress(address, port), CONNECT_TIMEOUT_MS)
-                return socket
-            } catch (_: IOException) {
-                closeQuietly(socket)
-            }
+        val addresses = runCatching { DnsOverHttpsResolver.resolveBothKinds(host) }.getOrNull().orEmpty()
+        return AddressRace.connect(addresses, port, CONNECT_TIMEOUT_MS)
+    }
+
+    /**
+     * Whether the other end of [client] is a socket of Getter's own process, like those of the WebView. The WebView
+     * can't answer the gateway's question for a password when the request comes from a site's service worker, and
+     * the site then didn't open.
+     */
+    private fun comesFromGetter(client: Socket): Boolean {
+        val files = File("/proc/self/fd").list().orEmpty().mapNotNull { it.toIntOrNull() }.sortedDescending()
+        return files.any { number ->
+            val isSocket = runCatching { Os.readlink("/proc/self/fd/$number").startsWith("socket:") }.getOrDefault(false)
+            isSocket && runCatching {
+                // Works on a copy, so the WebView's own socket stays as it is.
+                ParcelFileDescriptor.fromFd(number).use { copy ->
+                    val own = Os.getsockname(copy.fileDescriptor) as? InetSocketAddress
+                    val other = Os.getpeername(copy.fileDescriptor) as? InetSocketAddress
+                    own != null && other != null && own.address.isLoopbackAddress && other.address.isLoopbackAddress &&
+                        own.port == client.port && other.port == client.localPort
+                }
+            }.getOrDefault(false)
         }
-        return null
     }
 
     private fun readHead(input: InputStream): String? {

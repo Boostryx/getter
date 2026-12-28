@@ -75,6 +75,7 @@ internal fun BrowserShieldSheet(
     val blockScriptPopups by UserPreferencesManager.browserBlockScriptPopups.collectAsStateWithLifecycle()
     val popupBlockMode by UserPreferencesManager.browserPopupBlockMode.collectAsStateWithLifecycle()
     val whitelistedHosts by UserPreferencesManager.browserWhitelistedHosts.collectAsStateWithLifecycle()
+    val liteHosts by UserPreferencesManager.browserLiteHosts.collectAsStateWithLifecycle()
     val trustedPopupHosts by UserPreferencesManager.browserTrustedPopupHosts.collectAsStateWithLifecycle()
     val blockedCount by adBlockEngine.blockedCount.collectAsStateWithLifecycle()
     val blockedPopups by adBlockEngine.blockedPopups.collectAsStateWithLifecycle()
@@ -294,6 +295,36 @@ internal fun BrowserShieldSheet(
                                 wv.settings.javaScriptCanOpenWindowsAutomatically = !restrict
                                 wv.reload()
                             }
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("Lite mode on {0}", currentHost),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = tr("For pages that lag or crash: turns off 3D graphics, blur and endless animations"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = isHostWhitelisted(currentHost, liteHosts),
+                        onCheckedChange = { lite ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            UserPreferencesManager.setHostLite(currentHost, lite, save = !activeTab.isIncognito)
+                            currentWebView()?.reload()
                         }
                     )
                 }

@@ -47,7 +47,10 @@ internal object BackupSettings {
             Prefs.KEY_ADBLOCK_LISTS, Prefs.KEY_BROWSER_POPUP_BLOCK_MODE, Prefs.KEY_BROWSER_SEARCH_ENGINE, Prefs.KEY_TORRENT_ENCRYPTION_MODE,
             Prefs.KEY_TORRENT_PUBLIC_TRACKERS_LIST, Prefs.KEY_TORRENT_SORT_OPTION
         )
-        add(SettingType.TEXTS, Prefs.KEY_BROWSER_WHITELISTED_HOSTS, Prefs.KEY_BROWSER_TRUSTED_POPUP_HOSTS)
+        add(
+            SettingType.TEXTS, Prefs.KEY_BROWSER_WHITELISTED_HOSTS, Prefs.KEY_BROWSER_TRUSTED_POPUP_HOSTS,
+            Prefs.KEY_BROWSER_LITE_HOSTS
+        )
     }
 
     /** Counters, dates and answers that only make sense on the phone they come from. */

@@ -189,6 +189,8 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.getter.browser.GraphicsDriver
+import com.getter.browser.PageCrashGuard
 import com.getter.browser.AdBlockEngine
 import com.getter.browser.BookmarkToggleResult
 import com.getter.browser.BridgeToken
@@ -225,6 +227,8 @@ import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
 import com.getter.media.StreamKind
 import com.getter.search.added.SourceChecker
+import com.getter.ui.browser.HeldPageCard
+import com.getter.ui.browser.NotePageOnScreen
 import com.getter.ui.browser.AddToSearchHelp
 import com.getter.ui.browser.BlockedOpenKind
 import com.getter.ui.browser.BlockedOpenNotice
@@ -431,6 +435,7 @@ fun BrowserScreen(
     val mdmPageJs = remember { loadAssetScript(context, "mdm_page.js") }
     val mediaSnifferJs = remember { BridgeToken.inject(loadAssetScript(context, "media_sniffer.js"), bridgeToken) }
     val blobBridgeJs = remember { loadAssetScript(context, "blob_bridge.js") }
+    val pageGraphicsJs = remember { loadAssetScript(context, "page_graphics.js") }
     val cosmeticFilterJs = remember {
         buildCosmeticFilterScript(CosmeticRules.toCss(loadAssetText(context, "filters/cosmetic_rules.txt")))
     }
@@ -530,6 +535,7 @@ fun BrowserScreen(
     val tabLastUsedAt = remember { mutableMapOf<String, Long>() }
     val savedWebViewBundles = remember { mutableMapOf<String, Bundle>() }
     val tabErrors = remember { mutableStateMapOf<String, String?>() }
+    val heldTabs by remember { PageCrashGuard.start(context) }.collectAsStateWithLifecycle()
     var grabbedLinks by remember { mutableStateOf<List<GrabbedLinkItem>?>(null) }
     var isGrabbing by remember { mutableStateOf(false) }
 
@@ -1287,6 +1293,13 @@ fun BrowserScreen(
         }
     }
 
+    val liteHosts by UserPreferencesManager.browserLiteHosts.collectAsStateWithLifecycle()
+    val isLiteHost = isHostWhitelisted(parseHostName(activeTab.url), liteHosts)
+    val isPageHeld = activeTab.id in heldTabs && !BrowserTab.isNewTabUrl(activeTab.url)
+    NotePageOnScreen(
+        activeTab.id.takeIf { isVisible && !activeTab.isIncognito && !isPageHeld && !BrowserTab.isNewTabUrl(activeTab.url) }
+    )
+
     // Sliding bars
     val chromeCollapseAllowed = isVisible &&
         !BrowserTab.isNewTabUrl(activeTab.url) &&
@@ -1296,7 +1309,8 @@ fun BrowserScreen(
         refreshTargetTask == null &&
         customFullscreenView == null &&
         !bars.isTypingInPage &&
-        tabErrors[activeTab.id] == null
+        tabErrors[activeTab.id] == null &&
+        !isPageHeld
     val chromeCollapseAllowedState = rememberUpdatedState(chromeCollapseAllowed)
     // Another tab, or a reason the bars must stay (typing, find bar, ...), brings them back.
     LaunchedEffect(activeTab.id, chromeCollapseAllowed) { bars.show() }
@@ -1402,6 +1416,7 @@ fun BrowserScreen(
         val keep = tabs.mapTo(HashSet()) { it.id }
         closedTabUndo?.let { keep.add(it.tab.id) }
         tabThumbnails.keys.retainAll(keep)
+        PageCrashGuard.keepOnly(keep)
     }
 
     fun captureThumbnail(tabId: String, view: View?) {
@@ -1637,6 +1652,13 @@ fun BrowserScreen(
                         return !isHostWhitelisted(host, UserPreferencesManager.browserWhitelistedHosts.value)
                     }
 
+                    @JavascriptInterface
+                    fun graphicsMode(pageUrl: String?): String = when {
+                        isHostWhitelisted(resolveTabHost(pageUrl), UserPreferencesManager.browserLiteHosts.value) -> "lite"
+                        GraphicsDriver.crashesOnBigPaintings -> "careful"
+                        else -> ""
+                    }
+
                     // Iframes pass a blank address: the tab's own page decides.
                     @JavascriptInterface
                     fun isCosmeticFilterActive(pageUrl: String?): Boolean {
@@ -1816,6 +1838,9 @@ fun BrowserScreen(
 
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 try {
+                    if (pageGraphicsJs.isNotBlank()) {
+                        WebViewCompat.addDocumentStartJavaScript(this, pageGraphicsJs, setOf("*"))
+                    }
                     if (ublockDefuserJs.isNotBlank()) {
                         WebViewCompat.addDocumentStartJavaScript(this, ublockDefuserJs, setOf("*"))
                     }
@@ -2325,8 +2350,13 @@ fun BrowserScreen(
                     if (tabManager.activeTab.value.id == tab.id) {
                         pageLoading = false
                     }
+                    if (tabManager.activeTab.value.id == tab.id) {
+                        PageCrashGuard.pageCrashed(tab.id, SystemClock.elapsedRealtime())
+                    }
                     webViewRecreateNonce++
-                    Toast.makeText(context, tr("Tab recovered after renderer reset"), Toast.LENGTH_SHORT).show()
+                    if (!PageCrashGuard.isHeld(tab.id)) {
+                        Toast.makeText(context, tr("Tab recovered after renderer reset"), Toast.LENGTH_SHORT).show()
+                    }
                     return true
                 }
             }
@@ -2847,8 +2877,11 @@ fun BrowserScreen(
                 }
             )
 
-            val savedBundle = savedWebViewBundles.remove(tab.id)
-            if (savedBundle != null && !savedBundle.isEmpty && !BrowserTab.isNewTabUrl(tab.url)) {
+            val isHeld = PageCrashGuard.isHeld(tab.id)
+            val savedBundle = if (isHeld) null else savedWebViewBundles.remove(tab.id)
+            if (isHeld) {
+                // Waits for openHeldPage().
+            } else if (savedBundle != null && !savedBundle.isEmpty && !BrowserTab.isNewTabUrl(tab.url)) {
                 restoreState(savedBundle)
             } else if (tab.url.isNotBlank() && tab.url != "about:blank" && !BrowserTab.isNewTabUrl(tab.url)) {
                 loadUrl(tab.url)
@@ -2859,9 +2892,17 @@ fun BrowserScreen(
         return newWebView
     }
 
+    fun openHeldPage(lite: Boolean) {
+        val tab = activeTab
+        UserPreferencesManager.setHostLite(parseHostName(tab.url), lite, save = !tab.isIncognito)
+        PageCrashGuard.release(tab.id)
+        createOrGetWebViewForTab(tab).loadUrl(tab.url)
+    }
+
     fun navigateActiveTab(rawInput: String) {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return
+        PageCrashGuard.release(activeTab.id)
         if (BrowserTab.isNewTabUrl(trimmed)) {
             addressFieldValue = TextFieldValue("")
             omniboxFocused = false
@@ -3579,6 +3620,8 @@ fun BrowserScreen(
                                                 val wv = webViewPool[activeTab.id]
                                                 if (pageLoading) {
                                                     wv?.stopLoading()
+                                                } else if (isPageHeld) {
+                                                    openHeldPage(lite = isLiteHost)
                                                 } else {
                                                     tabErrors.remove(activeTab.id)
                                                     wv?.reload()
@@ -4129,6 +4172,10 @@ fun BrowserScreen(
                 )
             }
 
+            if (isPageHeld && !showTabSwitcher) {
+                HeldPageCard(parseHostName(activeTab.url), isLite = isLiteHost, onOpen = { openHeldPage(it) })
+            }
+
             if (!activeTabError.isNullOrBlank() && !showTabSwitcher) {
                 Surface(
                     color = MaterialTheme.colorScheme.background,
@@ -4215,7 +4262,7 @@ fun BrowserScreen(
 
             AddToSearchHelp(
                 url = activeTab.url,
-                visible = isVisible && !showTabSwitcher && customFullscreenView == null && activeTabError.isNullOrBlank(),
+                visible = isVisible && !showTabSwitcher && customFullscreenView == null && activeTabError.isNullOrBlank() && !isPageHeld,
                 onAdd = { onAddToSearch(activeTab.url) },
                 onShowList = { onAddToSearch(null) },
                 modifier = Modifier

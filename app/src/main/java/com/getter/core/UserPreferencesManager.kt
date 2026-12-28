@@ -149,6 +149,7 @@ object UserPreferencesManager {
     internal const val KEY_BROWSER_ALLOW_ONCE_PROMPT = "pref_browser_allow_once_prompt_v1"
     internal const val KEY_BROWSER_WHITELISTED_HOSTS = "pref_browser_whitelisted_hosts_v5"
     internal const val KEY_BROWSER_TRUSTED_POPUP_HOSTS = "pref_browser_trusted_popup_hosts_v7"
+    internal const val KEY_BROWSER_LITE_HOSTS = "pref_browser_lite_hosts_v1"
     internal const val KEY_BROWSER_SEARCH_ENGINE = "pref_browser_search_engine_v6"
     internal const val KEY_BROWSER_FORCE_DARK = "pref_browser_force_dark_v6"
     internal const val KEY_BROWSER_SEARCH_SUGGESTIONS = "pref_browser_search_suggestions_v1"
@@ -348,6 +349,9 @@ object UserPreferencesManager {
 
     private val _browserWhitelistedHosts = MutableStateFlow<Set<String>>(emptySet())
     val browserWhitelistedHosts: StateFlow<Set<String>> = _browserWhitelistedHosts.asStateFlow()
+
+    private val _browserLiteHosts = MutableStateFlow<Set<String>>(emptySet())
+    val browserLiteHosts: StateFlow<Set<String>> = _browserLiteHosts.asStateFlow()
 
     private val _browserTrustedPopupHosts = MutableStateFlow<Set<String>>(emptySet())
     val browserTrustedPopupHosts: StateFlow<Set<String>> = _browserTrustedPopupHosts.asStateFlow()
@@ -580,6 +584,7 @@ object UserPreferencesManager {
                 ?.filter { it.isNotBlank() }
                 ?.toSet()
                 ?: emptySet()
+            _browserLiteHosts.value = shared.getStringSet(KEY_BROWSER_LITE_HOSTS, emptySet())?.toSet() ?: emptySet()
             _browserSearchEngine.value = BrowserSearchEngine.fromName(
                 shared.getString(KEY_BROWSER_SEARCH_ENGINE, BrowserSearchEngine.GOOGLE.name)
             )
@@ -870,6 +875,19 @@ object UserPreferencesManager {
                 }.toSet().also { updatedSnapshot = it }
             }
             prefs?.edit()?.putStringSet(KEY_BROWSER_WHITELISTED_HOSTS, updatedSnapshot)?.apply()
+        }
+    }
+
+    /** Lite mode for a site. With [save] off, as in an Incognito tab, it lasts until Getter is closed. */
+    fun setHostLite(host: String, lite: Boolean, save: Boolean) {
+        val cleanHost = host.trim().lowercase().removePrefix("www.")
+        if (cleanHost.isEmpty()) return
+        synchronized(hostSetsLock) {
+            _browserLiteHosts.update { if (lite) it + cleanHost else it - cleanHost }
+            val saved = prefs?.getStringSet(KEY_BROWSER_LITE_HOSTS, emptySet()).orEmpty()
+            // Turning it off counts everywhere, or it would be back after a restart.
+            val updated = if (!lite) saved - cleanHost else if (save) saved + cleanHost else saved
+            if (updated != saved) prefs?.edit()?.putStringSet(KEY_BROWSER_LITE_HOSTS, updated)?.apply()
         }
     }
 
