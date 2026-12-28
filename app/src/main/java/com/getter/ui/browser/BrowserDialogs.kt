@@ -224,14 +224,26 @@ internal fun ExternalAppDialog(
             )
         },
         text = {
-            Text(
-                text = if (prompt.sourceHost.isNotBlank()) {
-                    tr("{0} wants to open a link outside Getter.", prompt.sourceHost)
-                } else {
-                    tr("This page wants to open a link outside Getter.")
-                },
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (prompt.sourceHost.isNotBlank()) {
+                        tr("{0} wants to open a link outside Getter.", prompt.sourceHost)
+                    } else {
+                        tr("This page wants to open a link outside Getter.")
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                // Where it leads, to tell a real app link from an ad.
+                (prompt.intent.dataString ?: prompt.intent.`package`)?.let { target ->
+                    Text(
+                        text = target,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         },
         confirmButton = {
             Button(

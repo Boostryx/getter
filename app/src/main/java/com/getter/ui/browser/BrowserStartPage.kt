@@ -344,7 +344,11 @@ internal fun BrowserStartPage(
                 }
             }
 
-            if (recentHistory.isNotEmpty()) {
+            // Pages that change their address while you watch leave several entries that look the same.
+            val recentPages = remember(recentHistory) {
+                recentHistory.distinctBy { parseHostName(it.url) to it.title }.take(6)
+            }
+            if (recentPages.isNotEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -372,7 +376,7 @@ internal fun BrowserStartPage(
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    recentHistory.forEach { entry ->
+                    recentPages.forEach { entry ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -1,5 +1,7 @@
 package com.getter.ui.components
 
+import com.getter.core.isWebPageName
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -648,6 +650,7 @@ fun PreFlightDownloadDialog(
     defaultThreads: Int,
     showFilePreviews: Boolean = true,
     onDismiss: () -> Unit,
+    onOpenPage: (url: String) -> Unit,
     onConfirm: (
         url: String,
         fileName: String,
@@ -695,6 +698,10 @@ fun PreFlightDownloadDialog(
     var customTreeUri by rememberSaveable(url) { mutableStateOf<String?>(null) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var showRawHeadersDialog by remember { mutableStateOf(false) }
+
+    // With another referer, the server may send the file after all.
+    val isPageInstead = probeResult?.isHtmlWarning == true && !isWebPageName(fileName.trim()) &&
+        refererDraft.trim() == refererUrl.orEmpty().trim()
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -1081,7 +1088,17 @@ fun PreFlightDownloadDialog(
             }
         },
         confirmButton = {
-            Button(
+            // Downloading it would only fail: the server sends a page, and the name says it's something else.
+            if (isPageInstead) {
+                Button(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    onClick = { onOpenPage(probeResult?.url ?: url) }
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = tr("Open page"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            } else Button(
                 enabled = fileName.isNotBlank(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 onClick = {
@@ -1111,7 +1128,11 @@ fun PreFlightDownloadDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(
+            if (isPageInstead) {
+                OutlinedButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(text = tr("Cancel"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            } else OutlinedButton(
                 enabled = fileName.isNotBlank(),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 onClick = {

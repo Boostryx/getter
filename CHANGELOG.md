@@ -18,6 +18,9 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Checking a finished download against a website's checksum is easier: paste it in the download's details and Getter compares it right away. SHA-1 and SHA-512 work too.
 - The video tools are checked for updates every day instead of every few days, also when you only open Getter.
 - Several finished downloads are shared together instead of one after the other.
+- "Grab Page Links" only ticks links to files. The other pages of the site are still in the list, below the files.
+- The "Download video" button in the browser can be dragged out of the way, or hidden on a page with its X.
+- The question before a website opens another app shows where the link leads.
 
 ### Fixed
 - A pasted checksum with a file name or "sha256:" next to it is no longer reported as a mismatch.
@@ -45,6 +48,13 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Some websites, such as ones with a Christmas look, no longer freeze and crash Getter on phones with an older graphics driver.
 - Websites open quickly on mobile networks where one kind of internet address doesn't answer, instead of timing out.
 - With encrypted DNS on, some websites showed "Webpage not available" when they were the first page after starting Getter.
+- Duplicate File Alerts also work for videos from "Find Video" and the browser.
+- When no video is found, the message fits the reason and no longer gives advice that can't help, such as for copy-protected videos.
+- When a link leads to a web page instead of a file, Getter offers to open the page instead of starting a download that fails.
+- "Add Anyway" is no longer offered for magnet links that are incomplete, where it did nothing.
+- MP4 is chosen over OGV when a site has a video in both.
+- Several videos with the same title on one page can be told apart.
+- Settings switches are read out with their name by screen readers, and a tap on the text works too.
 - A website that crashes Getter is no longer opened again by itself at the next start, which crashed it over and over. You choose how to open it.
 
 ## [1.1.0-beta.1] - 2026-12-26

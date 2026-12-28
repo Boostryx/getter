@@ -37,4 +37,11 @@ class MagnetInfoHashTest {
     fun garbageGivesNull() {
         assertNull(TorrentFileHelper.extractInfoHashFromMagnet("magnet:?dn=nothing"))
     }
+
+    @Test
+    fun onlyMagnetsThatNameATorrentAreComplete() {
+        assertEquals(true, TorrentFileHelper.isCompleteMagnet("magnet:?xt=urn:btih:" + "ab".repeat(20)))
+        assertEquals(false, TorrentFileHelper.isCompleteMagnet("magnet:?xt=invalid"))
+        assertEquals(false, TorrentFileHelper.isCompleteMagnet("https://a.example/a.torrent"))
+    }
 }

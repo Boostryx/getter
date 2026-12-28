@@ -1631,5 +1631,9 @@
  "{0} copied": "{0} : copié",
  "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} n'est pas accessible en écriture. Enregistrement dans le stockage de l'application ; les fichiers terminés sont copiés dans Downloads/Getter.",
  "Couldn't load this torrent · Tap Resume to try again": "Impossible de charger ce torrent · Touchez Reprendre pour réessayer",
- "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "Pour que Getter télécharge à pleine vitesse pendant que vous utilisez d'autres applis, Android a besoin de l'autorisation de garder les données en arrière-plan et l'alimentation actives."
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "Pour que Getter télécharge à pleine vitesse pendant que vous utilisez d'autres applis, Android a besoin de l'autorisation de garder les données en arrière-plan et l'alimentation actives.",
+ "Open page": "Ouvrir la page",
+ "Hidden on this page. You still find “Download Video” in the menu.": "Masqué sur cette page. « Télécharger la vidéo » reste dans le menu.",
+ "The site has nothing at this address (error 404)": "Le site n'a rien à cette adresse (erreur 404)",
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "Le site a refusé la demande (erreur 403). Ouvrez la page dans le navigateur de Getter et réessayez depuis là"
 }

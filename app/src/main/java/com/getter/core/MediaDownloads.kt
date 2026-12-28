@@ -353,6 +353,26 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
     return added
 }
 
+/**
+ * An earlier download of the video in [request], or a file with its name. The links of videos change with every
+ * visit, so mostly the name shows it. Another quality of the same page isn't a duplicate by its link alone.
+ */
+fun DownloadManagerCore.findExistingMediaDuplicate(request: MediaDownloadRequest): DuplicateMatch? {
+    val fileName = mediaFileNameFor(request)
+    val source = mediaSourceFor(request)
+    val tasks = activeDownloads.value
+    tasks.firstOrNull { task ->
+        val earlier = MediaSourceRef.decode(task.extractorSourceUrl)
+        task.url == request.format.url && earlier != null && earlier.height == source.height &&
+            earlier.audioOnly == source.audioOnly && earlier.selector == source.selector
+    }?.let { return DuplicateMatch(DuplicateMatchType.SAME_URL, matchedTask = it, matchedFileName = it.title) }
+    tasks.firstOrNull { it.title.equals(fileName, ignoreCase = true) }
+        ?.let { return DuplicateMatch(DuplicateMatchType.SAME_FILE_NAME, matchedTask = it, matchedFileName = it.title) }
+    val category = MdmFileUtils.classifyCategory(fileName, request.format.url, inferMimeType(fileName, request.format.url))
+    return findExistingFileOnStorage(fileName, category)
+        ?.let { DuplicateMatch(DuplicateMatchType.FILE_ON_DISK, matchedFilePath = it.absolutePath, matchedFileName = fileName) }
+}
+
 private fun DownloadManagerCore.mediaContainerFor(request: MediaDownloadRequest): String =
     request.container.lowercase(Locale.ROOT).ifBlank { request.format.ext }
 

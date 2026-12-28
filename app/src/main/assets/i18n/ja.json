@@ -1656,5 +1656,9 @@
  "{0} copied": "{0} をコピーしました",
  "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} に書き込めません。アプリのストレージに保存し、完了したファイルは Downloads/Getter にコピーされます。",
  "Couldn't load this torrent · Tap Resume to try again": "このトレントを読み込めませんでした · 「再開」をタップして再試行",
- "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "他のアプリの使用中も Getter が最高速度でダウンロードできるように、バックグラウンドデータと電源を有効に保つ許可が Android で必要です。"
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "他のアプリの使用中も Getter が最高速度でダウンロードできるように、バックグラウンドデータと電源を有効に保つ許可が Android で必要です。",
+ "Open page": "ページを開く",
+ "Hidden on this page. You still find “Download Video” in the menu.": "このページでは非表示にしました。「動画をダウンロード」はメニューから使えます。",
+ "The site has nothing at this address (error 404)": "このアドレスには何もありません（エラー 404）",
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "サイトがリクエストを拒否しました（エラー 403）。Getter のブラウザでページを開き、そこでもう一度お試しください"
 }
