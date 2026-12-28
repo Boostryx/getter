@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" width="112" alt="Getter logo" />
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/banner-small.svg" />
+  <img src="docs/assets/banner.svg" width="100%" alt="Getter. Downloads, torrents and videos in one free app." />
+</picture>
 
-# Getter
+<br />
 
 **A fast, free download manager for Android, with a built-in torrent client, ad-blocking browser, video downloader and search.**
 
@@ -34,10 +37,10 @@ No ads. No tracking. No paywalls.
 
 <img src="docs/screenshots/1-downloads.png" width="32%" alt="Downloads list with live speed. Up to 32 connections per file, with pause and resume." />
 <img src="docs/screenshots/2-video.png" width="32%" alt="Video found on a web page, with a choice of quality before downloading." />
-<img src="docs/screenshots/3-torrents.png" width="32%" alt="Three torrents downloading, each with a Stream Now button." />
+<img src="docs/screenshots/3-torrents.png" width="32%" alt="Three torrents downloading, each playable while it downloads." />
 <img src="docs/screenshots/4-browser.png" width="32%" alt="Ad and Popup Shield in the built-in browser, showing blocked trackers." />
-<img src="docs/screenshots/5-control.png" width="32%" alt="Priority, speed limit and connection map for a single download." />
-<img src="docs/screenshots/6-themes.png" width="32%" alt="Getter in green, sand and indigo themes, with colour, font and card size settings." />
+<img src="docs/screenshots/5-search.png" width="32%" alt="Search tab for apps, books, videos, music, pictures and torrents, with picture results for the film Sintel." />
+<img src="docs/screenshots/6-themes.png" width="32%" alt="Getter in green, sand and indigo themes, with the option to match the phone's light and dark mode." />
 
 <sub>Tap an image to see it full size. The films shown, Sintel, Big Buck Bunny and Tears of Steel, are © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 
@@ -53,6 +56,11 @@ No ads. No tracking. No paywalls.
 - Stream videos in VLC while they download
 - Queue, batch import, scheduler and per-download speed limits
 - Checks finished files against a website's checksum
+
+**Debrid support**
+- Works with your own Real-Debrid or AllDebrid account
+- Links from Rapidgator, 1Fichier, Mega, Turbobit, Nitroflare and 15 other file hosts download through it automatically
+- Add your key in **Settings > Network, Schedule & Advanced**. Magnet links use the built-in torrent client
 
 **Search**
 - Finds apps, books, papers, videos, music, pictures and torrents in one search, and downloads them

@@ -60,6 +60,7 @@ Everything from 1.1.0-beta.1 below, and:
 - MP4 is chosen over OGV when a site has a video in both.
 - Several videos with the same title on one page can be told apart.
 - Settings switches are read out with their name by screen readers, and a tap on the text works too.
+- The keyboard closes when a search starts, so it no longer covers the results.
 - A website that crashes Getter is no longer opened again by itself at the next start, which crashed it over and over. You choose how to open it.
 
 ## [1.1.0-beta.1] - 2026-12-26
