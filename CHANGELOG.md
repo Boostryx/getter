@@ -11,6 +11,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Filter lists for the browser's ad blocker: tap the shield and pick from HaGeZi, OISD, AdGuard and StevenBlack, or add the link to any other list. They stay up to date on Wi-Fi.
 - Website logins: when a server asks for a username and password, such as a home server, sign in once and Getter downloads from it and remembers the login if you want. Saved logins are encrypted on your phone, only sent to their own site, and listed in Settings.
 - Subtitles for videos: when a site has them, pick one or more languages in the Download video window. They are saved inside the video, and Getter remembers your languages.
+- Lite mode for websites that lag or crash: tap the shield in the browser and turn it on for that site. It switches off 3D graphics, blur and endless animations.
 
 ### Changed
 - The app icon that matches your theme is now a tile in the theme's color, so it can be seen on a dark wallpaper.
@@ -41,6 +42,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Rare crashes in the list of peers, the video qualities and restored bookmarks.
 - A link shared to Getter no longer opens again when you come back to the app later.
 - Some messages were always in English.
+- A website that crashes Getter is no longer opened again by itself at the next start, which crashed it over and over. You choose how to open it.
 
 ## [1.1.0-beta.1] - 2026-12-26
 
