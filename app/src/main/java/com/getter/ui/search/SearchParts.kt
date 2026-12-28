@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,6 +106,7 @@ internal fun ResultImage(result: SearchResult, modifier: Modifier = Modifier, co
 @Composable
 internal fun SearchField(text: String, onTextChange: (String) -> Unit, onSearch: () -> Unit, onClear: () -> Unit, modifier: Modifier = Modifier) {
     val hint = tr("Search for any file")
+    val focus = LocalFocusManager.current
     BasicTextField(
         value = text,
         onValueChange = onTextChange,
@@ -112,7 +114,13 @@ internal fun SearchField(text: String, onTextChange: (String) -> Unit, onSearch:
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                // Closes the keyboard, which would cover half of the results.
+                focus.clearFocus()
+                onSearch()
+            }
+        ),
         modifier = modifier.semantics { contentDescription = hint },
         decorationBox = { field ->
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(26.dp)) {

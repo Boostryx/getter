@@ -1,24 +1,27 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" width="112" alt="Getter logo" />
-
-# Getter
-
-**A fast, free download manager for Android, with a built-in torrent client, ad-blocking browser and video downloader.**
-
-No ads. No tracking. No paywalls.
-
-[![Latest release](https://img.shields.io/github/v/release/Boostryx/getter?style=flat-square&label=latest&color=7C83FD)](https://github.com/Boostryx/getter/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Boostryx/getter/total?style=flat-square&label=downloads&color=2D87FF)](https://github.com/Boostryx/getter/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/Boostryx/getter/build.yml?branch=main&style=flat-square&label=build)](https://github.com/Boostryx/getter/actions/workflows/build.yml)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](#install)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/banner-small.svg" />
+  <img src="docs/assets/banner.svg" width="100%" alt="Getter. Downloads, torrents and videos in one free app." />
+</picture>
 
 <br />
 
-<a href="https://github.com/Boostryx/getter/releases/latest"><img src="https://img.shields.io/badge/Download_APK-7C83FD?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" height="40" /></a>&nbsp;
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.getter%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FBoostryx%2Fgetter%22%2C%22author%22%3A%22Boostryx%22%2C%22name%22%3A%22Getter%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D"><img src="https://img.shields.io/badge/Get_it_on_Obtainium-6438B5?style=for-the-badge&logo=obtainium&logoColor=white" alt="Get it on Obtainium" height="40" /></a>&nbsp;
-<a href="https://boostryx.gumroad.com/l/getter"><img src="https://img.shields.io/badge/Support_Getter-FF90E8?style=for-the-badge&logo=gumroad&logoColor=black" alt="Support Getter" height="40" /></a>
+**A fast, free download manager for Android, with a built-in torrent client, ad-blocking browser, video downloader and search.**
+
+No ads. No tracking. No paywalls.
+
+[![Latest release](https://img.shields.io/github/v/release/Boostryx/getter?style=flat-square&labelColor=101a2d&label=latest&color=7C83FD)](https://github.com/Boostryx/getter/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Boostryx/getter/total?style=flat-square&labelColor=101a2d&label=downloads&color=2D87FF)](https://github.com/Boostryx/getter/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/Boostryx/getter/build.yml?branch=main&style=flat-square&labelColor=101a2d&label=build)](https://github.com/Boostryx/getter/actions/workflows/build.yml)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&labelColor=101a2d&logo=android&logoColor=white)](#install)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square&labelColor=101a2d)](LICENSE)
+
+<br />
+
+<a href="https://github.com/Boostryx/getter/releases/latest"><img src="docs/assets/button-download.svg" alt="Download APK" height="64" /></a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.getter%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FBoostryx%2Fgetter%22%2C%22author%22%3A%22Boostryx%22%2C%22name%22%3A%22Getter%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D"><img src="docs/assets/button-obtainium.svg" alt="Get it on Obtainium" height="64" /></a>
+<a href="https://boostryx.gumroad.com/l/getter"><img src="docs/assets/button-support.svg" alt="Support Getter" height="64" /></a>
 
 <br />
 
@@ -34,10 +37,10 @@ No ads. No tracking. No paywalls.
 
 <img src="docs/screenshots/1-downloads.png" width="32%" alt="Downloads list with live speed. Up to 32 connections per file, with pause and resume." />
 <img src="docs/screenshots/2-video.png" width="32%" alt="Video found on a web page, with a choice of quality before downloading." />
-<img src="docs/screenshots/3-torrents.png" width="32%" alt="Three torrents downloading, each with a Stream Now button." />
+<img src="docs/screenshots/3-torrents.png" width="32%" alt="Three torrents downloading, each playable while it downloads." />
 <img src="docs/screenshots/4-browser.png" width="32%" alt="Ad and Popup Shield in the built-in browser, showing blocked trackers." />
-<img src="docs/screenshots/5-control.png" width="32%" alt="Priority, speed limit and connection map for a single download." />
-<img src="docs/screenshots/6-themes.png" width="32%" alt="Getter in green, sand and indigo themes, with colour, font and card size settings." />
+<img src="docs/screenshots/5-search.png" width="32%" alt="Search tab for apps, books, videos, music, pictures and torrents, with picture results for the film Sintel." />
+<img src="docs/screenshots/6-themes.png" width="32%" alt="Getter in green, sand and indigo themes, with the option to match the phone's light and dark mode." />
 
 <sub>Tap an image to see it full size. The films shown, Sintel, Big Buck Bunny and Tears of Steel, are © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 
@@ -52,6 +55,17 @@ No ads. No tracking. No paywalls.
 - Pause and resume anytime, even after closing the app
 - Stream videos in VLC while they download
 - Queue, batch import, scheduler and per-download speed limits
+- Checks finished files against a website's checksum
+
+**Debrid support**
+- Works with your own Real-Debrid or AllDebrid account
+- Links from Rapidgator, 1Fichier, Mega, Turbobit, Nitroflare and 15 other file hosts download through it automatically
+- Add your key in **Settings > Network, Schedule & Advanced**. Magnet links use the built-in torrent client
+
+**Search**
+- Finds apps, books, papers, videos, music, pictures and torrents in one search, and downloads them
+- Asks F-Droid, GitHub, Open Library, arXiv, the Internet Archive, YouTube, SoundCloud, Wikimedia Commons, Openverse and FOSS Torrents directly
+- Add your own torrent sites from a list, with a link, or through your own Jackett or Prowlarr
 
 **Torrents and magnet links**
 - Built-in BitTorrent client with DHT, PEX and encryption
@@ -59,18 +73,22 @@ No ads. No tracking. No paywalls.
 - Stop seeding automatically at a set ratio or on mobile data
 
 **Browser and video downloader**
-- Blocks ads, popups and invisible click traps
+- Blocks ads, popups and invisible click traps, with filter lists such as HaGeZi, OISD and AdGuard
 - Finds videos and playlists on a page and downloads them in the quality you pick, using yt-dlp and FFmpeg
-- Incognito tabs and bookmarks
+- Saves subtitles inside the video, in the languages you choose
+- Incognito tabs, bookmarks, and a Lite mode for heavy websites
 
 **Private and safe**
 - No ads, no analytics, no tracking
 - Scans downloaded files and warns about risky ones
 - Encrypted DNS (Cloudflare, Google, AdGuard, Quad9), HTTP and SOCKS5 proxies
 - Wi-Fi-only mode and daily mobile data caps
+- Website logins, encrypted on your phone
 
 **Customisable**
-- Material 3 design with 13 dark, light and AMOLED themes, or your own colour
+- Material 3 design with 13 dark, light and AMOLED themes, your own colour, or Material You colours from your wallpaper
+- Light and dark theme that change together with your phone
+- Backup and restore of settings, bookmarks and lists
 - Choice of fonts, phone and tablet layouts, 10 languages
 - Nerd Mode for live connection stats, latency, CDN and raw HTTP headers
 

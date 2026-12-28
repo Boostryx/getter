@@ -1,5 +1,9 @@
 package com.getter.ui.components
 
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import android.net.Uri
+import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -178,6 +182,10 @@ internal fun AboutUpdatesSettingsCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+            SourceAndLicense()
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = tr("Open-Source Credits"),
@@ -222,6 +230,42 @@ internal fun AboutUpdatesSettingsCard(
         }
     }
 }
+
+/** Where to get the source code, and what Getter's license allows. */
+@Composable
+private fun SourceAndLicense() {
+    val context = LocalContext.current
+    fun open(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Toast.makeText(context, tr("Unable to open browser"), Toast.LENGTH_SHORT).show()
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = tr("Free and Open Source"),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = tr("Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        AdaptiveButtonRow(modifier = Modifier.fillMaxWidth(), spacing = 10.dp) {
+            FilledTonalButton(onClick = { open(SOURCE_CODE_URL) }) {
+                Text(text = tr("Source Code"), maxLines = 1, softWrap = false)
+            }
+            FilledTonalButton(onClick = { open("$SOURCE_CODE_URL/blob/main/LICENSE") }) {
+                Text(text = tr("License"), maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+private const val SOURCE_CODE_URL = "https://github.com/Boostryx/getter"
 
 @Composable
 internal fun AppUpdateDialog(

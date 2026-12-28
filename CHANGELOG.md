@@ -4,6 +4,10 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+Everything from 1.1.0-beta.1 below, and:
+
 ### Added
 - Backup & Restore in Settings: save your settings, search sources, bookmarks and the lists of your downloads and torrents to a file, and bring them back on a new phone or after reinstalling. Passwords and keys are only included if you switch that on.
 - Automatic light and dark: Getter can change together with your phone, and you pick the light and the dark theme yourself.
@@ -11,6 +15,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Filter lists for the browser's ad blocker: tap the shield and pick from HaGeZi, OISD, AdGuard and StevenBlack, or add the link to any other list. They stay up to date on Wi-Fi.
 - Website logins: when a server asks for a username and password, such as a home server, sign in once and Getter downloads from it and remembers the login if you want. Saved logins are encrypted on your phone, only sent to their own site, and listed in Settings.
 - Subtitles for videos: when a site has them, pick one or more languages in the Download video window. They are saved inside the video, and Getter remembers your languages.
+- Links to Getter's source code and license in Settings > About & App Updates.
 - Lite mode for websites that lag or crash: tap the shield in the browser and turn it on for that site. It switches off 3D graphics, blur and endless animations.
 
 ### Changed
@@ -55,6 +60,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - MP4 is chosen over OGV when a site has a video in both.
 - Several videos with the same title on one page can be told apart.
 - Settings switches are read out with their name by screen readers, and a tap on the text works too.
+- The keyboard closes when a search starts, so it no longer covers the results.
 - A website that crashes Getter is no longer opened again by itself at the next start, which crashed it over and over. You choose how to open it.
 
 ## [1.1.0-beta.1] - 2026-12-26

@@ -1635,5 +1635,9 @@
  "Open page": "Ouvrir la page",
  "Hidden on this page. You still find “Download Video” in the menu.": "Masqué sur cette page. « Télécharger la vidéo » reste dans le menu.",
  "The site has nothing at this address (error 404)": "Le site n'a rien à cette adresse (erreur 404)",
- "The site refused the request (error 403). Open the page in Getter's browser and try again there": "Le site a refusé la demande (erreur 403). Ouvrez la page dans le navigateur de Getter et réessayez depuis là"
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "Le site a refusé la demande (erreur 403). Ouvrez la page dans le navigateur de Getter et réessayez depuis là",
+ "Free and Open Source": "Libre et open source",
+ "Source Code": "Code source",
+ "License": "Licence",
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter est un logiciel libre sous licence GNU General Public License v3.0. Vous pouvez l'utiliser, l'étudier, le modifier et le partager. Il est fourni sans aucune garantie."
 }
