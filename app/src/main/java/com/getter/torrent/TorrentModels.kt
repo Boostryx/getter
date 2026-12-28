@@ -345,6 +345,9 @@ object TorrentFileHelper {
         return raw.trim().startsWith("magnet:?", ignoreCase = true)
     }
 
+    /** A magnet link that names a torrent, so it can be added before its details are known. */
+    fun isCompleteMagnet(raw: String?): Boolean = isMagnetUri(raw) && extractInfoHashFromMagnet(raw.orEmpty()) != null
+
     fun isTorrentUrl(raw: String?): Boolean {
         if (raw.isNullOrBlank()) return false
         val clean = raw.trim().lowercase(Locale.ROOT).substringBefore('?').substringBefore('#')

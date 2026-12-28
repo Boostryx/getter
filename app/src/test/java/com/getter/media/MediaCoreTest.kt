@@ -286,6 +286,39 @@ class MediaCoreTest {
     }
 
     @Test
+    fun refusedAndMissingPagesAreExplained() {
+        for (code in listOf(403, 404)) {
+            val text = MediaExtractor.friendlyYtdlpError(
+                "ERROR: [generic] sample: Unable to download webpage: HTTP Error $code: No (caused by <HTTPError $code: No>)"
+            )
+            assertTrue(text, "(error $code)" in text && "HTTPError" !in text)
+            assertEquals(text, MediaExtractor.friendlyYtdlpError(text))
+        }
+        assertFalse(MediaExtractor.canStillWork(listOf(MediaExtractor.friendlyYtdlpError("ERROR: This video is DRM protected"))))
+        assertTrue(MediaExtractor.canStillWork(listOf(MediaExtractor.friendlyYtdlpError("ERROR: Unsupported URL: https://x.example/"))))
+    }
+
+    private fun video(title: String, vararg endings: String) = MediaItem(
+        title, "https://x.example/", null, 0.0,
+        endings.map { MediaFormat(id = it, url = "https://x.example/v.$it", mode = null, ext = it) }, "generic"
+    )
+
+    @Test
+    fun oggVideosAreTheLastChoice() {
+        assertEquals("mp4", MediaExtractor.recommended(video("a", "ogv", "mp4")).first().ext)
+        assertEquals("ogv", MediaExtractor.recommended(video("a", "ogv")).first().ext)
+    }
+
+    @Test
+    fun videosWithTheSameTitleGetNumbers() {
+        val items = listOf("Elephants Dream", "Trailer", "Elephants Dream", "").map { video(it, "mp4") }
+        assertEquals(
+            listOf("Elephants Dream · 1", "Trailer", "Elephants Dream · 2", "Video 4"),
+            MediaExtractor.labelsFor(items) { "Video $it" }
+        )
+    }
+
+    @Test
     fun sniffedStreamsFollowTheCurrentPage() {
         val tab = "audit-tab"
         MediaSniffer.clearTab(tab)

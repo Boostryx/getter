@@ -1621,5 +1621,9 @@
  "{0} copied": "{0} disalin",
  "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} tidak bisa ditulisi. Disimpan di penyimpanan aplikasi; file yang selesai disalin ke Downloads/Getter.",
  "Couldn't load this torrent · Tap Resume to try again": "Torrent ini tidak bisa dimuat · Ketuk Lanjutkan untuk mencoba lagi",
- "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "Agar Getter bisa mengunduh dengan kecepatan penuh saat Anda memakai aplikasi lain, Android memerlukan izin untuk menjaga data latar belakang dan daya tetap aktif."
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "Agar Getter bisa mengunduh dengan kecepatan penuh saat Anda memakai aplikasi lain, Android memerlukan izin untuk menjaga data latar belakang dan daya tetap aktif.",
+ "Open page": "Buka halaman",
+ "Hidden on this page. You still find “Download Video” in the menu.": "Disembunyikan di halaman ini. “Unduh Video” tetap ada di menu.",
+ "The site has nothing at this address (error 404)": "Situs tidak punya apa pun di alamat ini (galat 404)",
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "Situs menolak permintaan (galat 403). Buka halamannya di browser Getter dan coba lagi dari sana"
 }

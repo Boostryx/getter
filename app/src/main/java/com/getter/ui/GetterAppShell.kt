@@ -321,7 +321,7 @@ fun GetterAppShell(
         }
         torrentParseState = TorrentParseState.Parsing(
             sourceLabel = label,
-            rawMagnetUri = magnetOrUrl
+            rawMagnetUri = magnetOrUrl?.takeIf { TorrentFileHelper.isCompleteMagnet(it) }
         )
         torrentParseJob = scope.launch {
             val result = TorrentEngineManager.parseTorrentSource(
@@ -353,7 +353,7 @@ fun GetterAppShell(
                     TorrentParseState.Error(
                         message = err.message?.ifBlank { tr("Unable to parse torrent metadata") }
                             ?: tr("Unable to parse torrent metadata"),
-                        rawMagnetUri = magnetOrUrl?.takeIf { TorrentFileHelper.isMagnetUri(it) }
+                        rawMagnetUri = magnetOrUrl?.takeIf { TorrentFileHelper.isCompleteMagnet(it) }
                     )
                 }
             )
@@ -543,8 +543,8 @@ fun GetterAppShell(
         }
     }
 
-    fun openUrlInBrowser(url: String, inNewTab: Boolean = false) {
-        pendingBrowserNavigation = BrowserNavigationRequest(url = url, inNewTab = inNewTab)
+    fun openUrlInBrowser(url: String, inNewTab: Boolean = false, fromOpenTab: Boolean = false) {
+        pendingBrowserNavigation = BrowserNavigationRequest(url = url, inNewTab = inNewTab, fromOpenTab = fromOpenTab)
         browserInitialized = true
         currentDestination = AppDestination.BROWSER
     }
@@ -973,6 +973,7 @@ fun GetterAppShell(
             pageUrl = findUrl,
             pageTitle = "",
             sniffed = { emptyList() },
+            inBrowser = false,
             cookies = findCookies,
             userAgent = findUa,
             onDismiss = { mediaFinderUrl = null },
@@ -1196,6 +1197,10 @@ fun GetterAppShell(
             defaultThreads = maxConnections,
             showFilePreviews = showFilePreviews,
             onDismiss = { pendingPreFlight = null },
+            onOpenPage = { page ->
+                pendingPreFlight = null
+                openUrlInBrowser(page, inNewTab = true, fromOpenTab = req.fromBrowser)
+            },
             onConfirm = { url, fileName, category, threads, referer, startImmediately, probeResult, customDir, customTreeUri, nameChosenByUser ->
                 val startAction = {
                     DownloadManagerCore.enqueueDownload(

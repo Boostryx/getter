@@ -1,5 +1,20 @@
 package com.getter.ui.components
 
+import android.content.Context
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.round
+import com.getter.core.DuplicateMatch
+import com.getter.core.UserPreferencesManager
+import com.getter.core.cleanMediaTitle
+import com.getter.core.findExistingMediaDuplicate
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -113,13 +128,28 @@ fun MediaDetectedButton(
     visible: Boolean,
     count: Int,
     onClick: () -> Unit,
+    onHide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // It can cover a page's own buttons, so it can be dragged away. It stays where it was put.
+    var dragged by rememberSaveable(stateSaver = OffsetSaver) { mutableStateOf(Offset.Zero) }
+    // The place it has by itself, and how far it can go from there to the left and up.
+    var room by remember { mutableStateOf(Offset.Zero) }
+    fun inside(offset: Offset) = Offset(offset.x.coerceIn(-room.x, 0f), offset.y.coerceIn(-room.y, 0f))
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + scaleIn(initialScale = 0.8f),
         exit = fadeOut() + scaleOut(targetScale = 0.8f),
         modifier = modifier
+            .onPlaced { room = it.positionInParent().let { at -> Offset(at.x.coerceAtLeast(0f), at.y.coerceAtLeast(0f)) } }
+            // After turning the phone there may be less room.
+            .offset { inside(dragged).round() }
+            .pointerInput(Unit) {
+                detectDragGestures { change, amount ->
+                    change.consume()
+                    dragged = inside(inside(dragged) + amount)
+                }
+            }
     ) {
         Surface(
             onClick = onClick,
@@ -132,7 +162,7 @@ fun MediaDetectedButton(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
+                modifier = Modifier.padding(start = 16.dp)
             ) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                 Text(
@@ -142,10 +172,15 @@ fun MediaDetectedButton(
                     maxLines = 1,
                     softWrap = false
                 )
+                IconButton(onClick = onHide, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = tr("Hide"), modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
 }
+
+private val OffsetSaver = listSaver<Offset, Float>(save = { listOf(it.x, it.y) }, restore = { Offset(it[0], it[1]) })
 
 private fun formatDuration(sec: Double): String {
     if (sec <= 0) return ""
@@ -172,9 +207,12 @@ fun MediaFinderSheet(
     onDismiss: () -> Unit,
     onQueued: (title: String) -> Unit,
     // From an Incognito tab: lookups and downloads use only [cookies], never the normal browser's.
-    isIncognito: Boolean = false
+    isIncognito: Boolean = false,
+    // Opened from a page in Getter's browser, not with a pasted link.
+    inBrowser: Boolean = true
 ) {
     val context = LocalContext.current
+    var duplicate by remember { mutableStateOf<Pair<DuplicateMatch, MediaDownloadRequest>?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var runNonce by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
@@ -222,7 +260,8 @@ fun MediaFinderSheet(
                     cookies = cookies,
                     userAgent = userAgent,
                     referer = null,
-                    incognito = isIncognito
+                    incognito = isIncognito,
+                    inBrowser = inBrowser && isPage
                 ),
                 onStage = { msg -> stage = msg },
                 onPartial = { early ->
@@ -319,6 +358,17 @@ fun MediaFinderSheet(
         openingPlaylistUrl = null
     }
 
+    duplicate?.let { (match, request) ->
+        DuplicateDownloadConfirmDialog(
+            duplicateMatch = match,
+            onDismiss = { duplicate = null },
+            onDownloadAnyway = {
+                duplicate = null
+                queueVideo(context, request, onQueued)
+            }
+        )
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
@@ -371,11 +421,13 @@ fun MediaFinderSheet(
                     Spacer(Modifier.width(16.dp))
                     Column {
                         Text(trDynamic(stage), style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            tr("The first time takes a little longer while the video tools are set up."),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (!MediaRuntime.state.collectAsStateWithLifecycle().value.ytdlpReady) {
+                            Text(
+                                tr("The first time takes a little longer while the video tools are set up."),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
@@ -446,6 +498,7 @@ fun MediaFinderSheet(
                     }
                     NothingFound(
                         notes = notes,
+                        inBrowser = inBrowser,
                         updating = updatingTools,
                         canUpdate = MediaPreferences.useYtdlp.collectAsStateWithLifecycle().value,
                         onUpdateAndRetry = {
@@ -493,7 +546,8 @@ fun MediaFinderSheet(
                         )
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items.forEachIndexed { i, it ->
+                            val labels = remember(items) { MediaExtractor.labelsFor(items) { tr("Video {0}", it) } }
+                            labels.forEachIndexed { i, label ->
                                 val sel = i == selectedItem
                                 Surface(
                                     onClick = { selectedItem = i },
@@ -502,7 +556,7 @@ fun MediaFinderSheet(
                                     border = if (sel) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                 ) {
                                     Text(
-                                        it.title.ifBlank { tr("Video {0}", i + 1) }.take(28),
+                                        label,
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -542,16 +596,10 @@ fun MediaFinderSheet(
                                     onDismiss()
                                     return@MediaItemChooser
                                 }
-                                runCatching { DownloadManagerCore.enqueueMediaDownload(context, req) }
-                                    .onSuccess { onQueued(title) }
-                                    .onFailure { e ->
-                                        val message = if (e.message == DownloadManagerCore.LIVE_BROADCAST_MESSAGE) {
-                                            tr(DownloadManagerCore.LIVE_BROADCAST_MESSAGE)
-                                        } else {
-                                            tr("Couldn't start the download. Please try again.")
-                                        }
-                                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                                    }
+                                val existing = if (UserPreferencesManager.smartDuplicateDetection.value) {
+                                    DownloadManagerCore.findExistingMediaDuplicate(req)
+                                } else null
+                                if (existing != null) duplicate = existing to req else queueVideo(context, req, onQueued)
                             }
                         )
                     }
@@ -561,9 +609,23 @@ fun MediaFinderSheet(
     }
 }
 
+private fun queueVideo(context: Context, request: MediaDownloadRequest, onQueued: (title: String) -> Unit) {
+    runCatching { DownloadManagerCore.enqueueMediaDownload(context, request) }
+        .onSuccess { onQueued(request.title) }
+        .onFailure { e ->
+            val message = if (e.message == DownloadManagerCore.LIVE_BROADCAST_MESSAGE) {
+                tr(DownloadManagerCore.LIVE_BROADCAST_MESSAGE)
+            } else {
+                tr("Couldn't start the download. Please try again.")
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+}
+
 @Composable
 private fun NothingFound(
     notes: List<String>,
+    inBrowser: Boolean,
     updating: Boolean,
     canUpdate: Boolean,
     onUpdateAndRetry: () -> Unit
@@ -577,11 +639,15 @@ private fun NothingFound(
             notes.forEach {
                 Text(trDynamic(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(
-                tr("Tip: open the page in Getter's browser and press play. Getter picks up the video as the page loads it, even on sites it doesn't officially support."),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // Copy-protected: nothing below would help.
+            if (!MediaExtractor.canStillWork(notes)) return@Column
+            if (!inBrowser && notes.none { "Getter's browser" in it }) {
+                Text(
+                    tr("Tip: open the page in Getter's browser and press play. Getter picks up the video as the page loads it, even on sites it doesn't officially support."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (canUpdate) {
                 Text(
                     tr("Websites change often. If this keeps failing, updating the video tools may fix it."),
@@ -636,9 +702,9 @@ private fun MediaItemChooser(
     val selected = remember(item, pickedId) {
         item.formats.firstOrNull { it.id == pickedId } ?: MediaExtractor.defaultChoice(recommended)
     }
-    var title by remember(stateKey) { mutableStateOf(item.title.trim().take(150)) }
+    var title by remember(stateKey) { mutableStateOf(cleanMediaTitle(item.title)) }
     var titleEdited by remember(stateKey) { mutableStateOf(false) }
-    LaunchedEffect(item.title) { if (!titleEdited) title = item.title.trim().take(150) }
+    LaunchedEffect(item.title) { if (!titleEdited) title = cleanMediaTitle(item.title) }
     var videoContainer by remember(stateKey) { mutableStateOf(prefContainer) }
     var audioMp3 by remember(stateKey) { mutableStateOf(prefAudio == AudioOutputFormat.MP3) }
     // The site's answer, and with it the subtitles, can come after the first qualities.

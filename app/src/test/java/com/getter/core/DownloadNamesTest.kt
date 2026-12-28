@@ -110,6 +110,7 @@ class DownloadNamesTest {
     @Test
     fun `video titles stay readable and are never cut inside an emoji`() {
         assertEquals("Part 1 2 The end", cleanMediaTitle(" Part 1/2: The end. "))
+        assertEquals("Two lines", cleanMediaTitle("Two\nlines?"))
         val cut = cleanMediaTitle("😀".repeat(100))
         assertTrue(cut.toByteArray().size <= 180)
         assertEquals("", cut.replace("😀", ""))

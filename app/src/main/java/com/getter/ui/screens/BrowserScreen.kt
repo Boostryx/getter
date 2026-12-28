@@ -218,6 +218,7 @@ import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
 import com.getter.core.browserFileName
 import com.getter.core.grabbedFileName
+import com.getter.core.leadsToFile
 import com.getter.core.refreshPageUrlFor
 import com.getter.core.tr
 import com.getter.core.trDynamic
@@ -324,6 +325,8 @@ data class BrowserNavigationRequest(
     val url: String,
     /** Keeps the page the user has open; an empty tab is used as it is. */
     val inNewTab: Boolean = false,
+    // The link comes from the open tab: from an Incognito tab it opens in another one of those.
+    val fromOpenTab: Boolean = false,
     val nonce: Long = System.nanoTime()
 )
 
@@ -1051,8 +1054,9 @@ fun BrowserScreen(
                             var href = a.href;
                             if (!href) continue;
                             var dl = a.getAttribute('download') || '';
+                            var kind = a.hasAttribute('download') ? 'file' : 'link';
                             var title = dl || a.innerText || a.getAttribute('title') || a.getAttribute('aria-label') || '';
-                            add(href, title, 'link');
+                            add(href, title, kind);
                         } catch(e) {}
                     }
                     var mediaTags = document.querySelectorAll('video, audio, source, track');
@@ -1124,7 +1128,8 @@ fun BrowserScreen(
                                     title = if (itemTitle.isNotBlank()) itemTitle else fileName,
                                     category = finalCat,
                                     isMediaStream = itemUrl.contains(".m3u8", ignoreCase = true) || itemUrl.contains(".mpd", ignoreCase = true),
-                                    extension = ext
+                                    extension = ext,
+                                    isFile = itemKind == "file" || itemKind == "media" || leadsToFile(itemUrl)
                                 )
                             )
                         }
@@ -1139,7 +1144,8 @@ fun BrowserScreen(
                                         url = extractedUrl,
                                         title = name,
                                         category = cat,
-                                        extension = name.substringAfterLast('.', "")
+                                        extension = name.substringAfterLast('.', ""),
+                                        isFile = leadsToFile(extractedUrl)
                                     )
                                 )
                             }
@@ -2979,7 +2985,10 @@ fun BrowserScreen(
         val urlToLoad = req.url.trim()
         if (urlToLoad.isNotBlank()) {
             if (req.inNewTab && (activeTab.isIncognito || !BrowserTab.isNewTabUrl(activeTab.url))) {
-                tabManager.openTab(url = buildTargetUrl(urlToLoad, searchEngine))
+                tabManager.openTab(
+                    url = buildTargetUrl(urlToLoad, searchEngine),
+                    isIncognito = req.fromOpenTab && activeTab.isIncognito
+                )
             } else {
                 navigateActiveTab(urlToLoad)
             }
@@ -4132,7 +4141,7 @@ fun BrowserScreen(
                 BrowserStartPage(
                     isIncognito = activeTab.isIncognito,
                     bookmarks = bookmarkEntries,
-                    recentHistory = if (activeTab.isIncognito) emptyList() else historyEntries.take(6),
+                    recentHistory = if (activeTab.isIncognito) emptyList() else historyEntries.take(60),
                     screenWidthDp = configuration.screenWidthDp,
                     onOpenUrl = { url -> navigateActiveTab(url) },
                     onOpenInNewTab = { url -> tabManager.openTab(url = url, isIncognito = activeTab.isIncognito) },
@@ -4244,15 +4253,23 @@ fun BrowserScreen(
             val mediaCount = activeMedia?.items?.let { list ->
                 list.count { it.kind == StreamKind.PROGRESSIVE } + if (list.any { it.kind != StreamKind.PROGRESSIVE }) 1 else 0
             } ?: 0
+            // The page it was hidden on with its X.
+            var videoButtonHiddenOn by remember { mutableStateOf<String?>(null) }
+            val videoButtonPage = activeTab.id + " " + activeTab.url.substringBefore('?').substringBefore('#')
             val mediaButtonVisible = snifferOn && isVisible && !showTabSwitcher && customFullscreenView == null &&
                 activeTabError.isNullOrBlank() && !BrowserTab.isNewTabUrl(activeTab.url) &&
-                activeMedia != null && (mediaCount > 0 || activeMedia.hasPlayer)
+                activeMedia != null && (mediaCount > 0 || activeMedia.hasPlayer) &&
+                videoButtonHiddenOn != videoButtonPage
             MediaDetectedButton(
                 visible = mediaButtonVisible,
                 count = mediaCount,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     showMediaSheet = true
+                },
+                onHide = {
+                    videoButtonHiddenOn = videoButtonPage
+                    Toast.makeText(context, tr("Hidden on this page. You still find “Download Video” in the menu."), Toast.LENGTH_LONG).show()
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

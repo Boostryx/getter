@@ -1656,5 +1656,9 @@
  "{0} copied": "{0} कॉपी हुआ",
  "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} में लिखा नहीं जा सकता। ऐप स्टोरेज में सेव हो रहा है; पूरी फ़ाइलें Downloads/Getter में कॉपी होती हैं।",
  "Couldn't load this torrent · Tap Resume to try again": "यह टोरेंट लोड नहीं हो सका · फिर कोशिश के लिए फिर शुरू करें पर टैप करें",
- "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "दूसरे ऐप इस्तेमाल करते समय भी Getter पूरी रफ़्तार से डाउनलोड करे, इसके लिए Android को बैकग्राउंड डेटा और पावर चालू रखने की अनुमति चाहिए।"
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "दूसरे ऐप इस्तेमाल करते समय भी Getter पूरी रफ़्तार से डाउनलोड करे, इसके लिए Android को बैकग्राउंड डेटा और पावर चालू रखने की अनुमति चाहिए।",
+ "Open page": "पेज खोलें",
+ "Hidden on this page. You still find “Download Video” in the menu.": "इस पेज पर छिपाया गया। “वीडियो डाउनलोड करें” अब भी मेन्यू में है।",
+ "The site has nothing at this address (error 404)": "साइट पर इस पते पर कुछ नहीं है (त्रुटि 404)",
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "साइट ने अनुरोध ठुकरा दिया (त्रुटि 403)। पेज को Getter के ब्राउज़र में खोलें और वहाँ फिर से कोशिश करें"
 }

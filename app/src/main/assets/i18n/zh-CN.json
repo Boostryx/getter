@@ -1657,5 +1657,9 @@
  "{0} copied": "已复制 {0}",
  "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} 不可写。将保存到应用存储空间；完成的文件会复制到 Downloads/Getter。",
  "Couldn't load this torrent · Tap Resume to try again": "无法加载此种子 · 点按“继续”重试",
- "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "为了让 Getter 在您使用其他应用时全速下载，Android 需要允许其保持后台数据和电源处于活动状态。"
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "为了让 Getter 在您使用其他应用时全速下载，Android 需要允许其保持后台数据和电源处于活动状态。",
+ "Open page": "打开网页",
+ "Hidden on this page. You still find “Download Video” in the menu.": "已在此网页隐藏。仍可在菜单中找到“下载视频”。",
+ "The site has nothing at this address (error 404)": "该网站的这个地址上没有内容（错误 404）",
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "该网站拒绝了请求（错误 403）。请在 Getter 的浏览器中打开该网页，然后重试"
 }

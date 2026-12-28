@@ -1,5 +1,6 @@
 package com.getter.media
 
+import com.getter.core.cleanMediaTitle
 import android.content.Context
 import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -31,7 +32,9 @@ object MediaExtractor {
         val userAgent: String? = null,
         val referer: String? = null,
         // From an Incognito tab: never fall back to the normal browser's cookies.
-        val incognito: Boolean = false
+        val incognito: Boolean = false,
+        // The page is open in Getter's browser, so its video can be played there and picked up.
+        val inBrowser: Boolean = true
     )
 
     data class Outcome(
@@ -110,7 +113,11 @@ object MediaExtractor {
         if (items.isEmpty() && playlist != null) {
             // The playlist is the result; nothing to explain.
         } else if (items.isEmpty() && sniffed.isEmpty()) {
-            notes += "No video stream was seen on this page yet. Start playing the video, then try again."
+            if (!req.inBrowser) {
+                if (notes.isEmpty()) notes += "No video was found on this page"
+            } else if (DRM_NOTE !in notes) {
+                notes += "No video stream was seen on this page yet. Start playing the video, then try again."
+            }
         } else if (items.isEmpty() && sniffed.any { it.kind == StreamKind.HLS || it.kind == StreamKind.DASH }) {
             Log.w(TAG, "None of ${sniffed.size} sniffed streams could be read: " +
                 sniffed.take(5).joinToString { MediaHttp.hostOf(it.url) + " " + it.kind })
@@ -457,17 +464,25 @@ object MediaExtractor {
         return line.substringAfter("ERROR:").trim()
     }
 
+    private const val DRM_NOTE = "This video is copy-protected (DRM) and can't be downloaded"
+
+    /** Whether opening the page in the browser, or newer video tools, could still get the video [notes] are about. */
+    fun canStillWork(notes: List<String>): Boolean = DRM_NOTE !in notes
+
     fun friendlyYtdlpError(raw: String?): String {
         val msg = ytdlpErrorLine(raw)
         return when {
             msg.contains("Unsupported URL", true) -> "Getter can't read videos from this site directly. Play the video in Getter's browser and it can usually be detected there"
-            msg.contains("DRM", true) -> "This video is copy-protected (DRM) and can't be downloaded"
+            msg.contains("DRM", true) -> DRM_NOTE
             msg.contains("Sign in", true) || msg.contains("login", true) || msg.contains("cookies", true) ->
                 "The site wants you signed in. Sign in on the page in Getter's browser, then try again" +
                     if (MediaCookies.enabled()) "" else " (also turn on “Use my browser sign-in” in Settings → Media Downloads)"
             msg.contains("Private video", true) -> "This video is private"
             msg.contains("Requested format", true) -> "The chosen quality isn't offered anymore. Search for the video again and pick another one"
-            msg.contains("not available", true) || msg.contains("HTTP Error 404", true) || msg.contains("removed", true) ->
+            msg.contains("HTTP Error 404", true) -> "The site has nothing at this address (error 404)"
+            msg.contains("HTTP Error 403", true) ->
+                "The site refused the request (error 403). Open the page in Getter's browser and try again there"
+            msg.contains("not available", true) || msg.contains("removed", true) ->
                 "The video isn't available (removed, private or region-locked)"
             msg.contains("HTTP Error 429", true) -> "The site is limiting requests right now, try again in a while"
             msg.contains("timed out", true) -> "The site took too long to answer. Try again"
@@ -688,6 +703,8 @@ object MediaExtractor {
             .map { group ->
                 group.sortedWith(
                     compareBy<MediaFormat> { codecRank(it) }
+                        // Few players and no iPhone or TV can play Ogg videos.
+                        .thenBy { if (it.ext.lowercase(Locale.ROOT) in setOf("ogv", "ogg")) 1 else 0 }
                         .thenBy { if (it.mode == MediaDownloadMode.YTDLP) 1 else 0 }
                         .thenByDescending { it.bitrateKbps }
                 ).first()
@@ -707,6 +724,18 @@ object MediaExtractor {
         if (video.isEmpty()) return formats.firstOrNull()
         if (max <= 0) return video.first()
         return video.firstOrNull { it.height in 1..max } ?: video.last()
+    }
+
+    /** What to call each of several videos of a page. Those with the same title get a number. */
+    fun labelsFor(items: List<MediaItem>, untitled: (Int) -> String): List<String> {
+        val names = items.mapIndexed { i, item -> cleanMediaTitle(item.title).ifBlank { untitled(i + 1) }.take(28).trim() }
+        val used = mutableMapOf<String, Int>()
+        return names.map { name ->
+            if (names.count { it == name } == 1) return@map name
+            val number = (used[name] ?: 0) + 1
+            used[name] = number
+            "$name · $number"
+        }
     }
 
     private fun titleFromUrl(url: String): String {

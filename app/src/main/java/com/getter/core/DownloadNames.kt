@@ -123,6 +123,10 @@ internal fun grabbedFileName(linkText: String, url: String): String =
     nameWithItsEnding(url, null, null)?.takeUnless { isWebPageName(it) }
         ?: linkText.ifBlank { url }
 
+/** Whether a link on a page leads to a file, as far as its address shows, and not to another page. */
+internal fun leadsToFile(url: String): Boolean =
+    nameWithItsEnding(url, null, null)?.let { !isWebPageName(it) } ?: false
+
 /** "srt", "7z" or "001", but not the "2" of "version-1.2" or the "php" of "get.php". */
 private fun fileEnding(name: String): String? {
     val ending = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -178,6 +182,8 @@ internal fun cleanRenameTitle(raw: String): String? {
 
 internal fun cleanMediaTitle(raw: String): String {
     val cleaned = raw
+        // First, so that words on two lines don't become one.
+        .replace(Regex("\\s+"), " ")
         .replace(Regex("[\\u0000-\\u001F\\u007F\\u202A-\\u202E\\u2066-\\u2069]"), "")
         .replace(Regex("[\\\\/:*?\"<>|]"), " ")
         .replace(Regex("\\s+"), " ")

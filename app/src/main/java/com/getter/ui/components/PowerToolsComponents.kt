@@ -829,8 +829,22 @@ data class GrabbedLinkItem(
     val title: String,
     val category: DownloadCategory,
     val isMediaStream: Boolean = false,
-    val extension: String = ""
-)
+    val extension: String = "",
+    /** Leads to a file, not to another page of the site. */
+    val isFile: Boolean = false
+) {
+    val isImage: Boolean get() = extension.lowercase(Locale.ROOT) in IMAGE_ENDINGS
+
+    private companion object {
+        val IMAGE_ENDINGS = setOf("jpg", "jpeg", "png", "webp", "gif", "svg", "bmp", "avif", "ico")
+    }
+}
+
+/** The links ticked at first: files, and pictures only on pages without other files. Never other pages of the site. */
+internal fun linksToTick(items: List<GrabbedLinkItem>): Set<String> {
+    val files = items.filter { it.isFile || it.isMediaStream }
+    return files.filterNot { it.isImage }.ifEmpty { files }.map { it.url }.toSet()
+}
 
 enum class GrabberFilterType(private val labelSource: String) {
     ALL("All"),
@@ -860,12 +874,14 @@ fun WebPageGrabberSheet(
     var searchQuery by remember { mutableStateOf("") }
     val selectionMap = remember(items) {
         mutableStateMapOf<String, Boolean>().apply {
-            items.forEach { this[it.url] = true }
+            val ticked = linksToTick(items)
+            items.forEach { this[it.url] = it.url in ticked }
         }
     }
 
     val filteredItems = remember(items, selectedFilter, searchQuery) {
-        items.filter { item ->
+        // Files first: on most pages the menu's links would fill the list.
+        items.sortedBy { !(it.isFile || it.isMediaStream) }.filter { item ->
             val matchesFilter = when (selectedFilter) {
                 GrabberFilterType.ALL -> true
                 GrabberFilterType.MEDIA -> item.isMediaStream || item.category == DownloadCategory.VIDEO || item.category == DownloadCategory.MUSIC
