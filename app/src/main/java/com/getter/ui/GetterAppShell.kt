@@ -315,7 +315,8 @@ fun GetterAppShell(
             !magnetOrUrl.isNullOrBlank() && TorrentFileHelper.isMagnetUri(magnetOrUrl) ->
                 TorrentFileHelper.extractDisplayNameFromMagnet(magnetOrUrl)
             !magnetOrUrl.isNullOrBlank() ->
-                magnetOrUrl.substringAfterLast('/').substringBefore('?').ifBlank { tr("Remote .torrent") }
+                magnetOrUrl.takeIf { TorrentFileHelper.isTorrentUrl(it) }
+                    ?.substringBefore('?')?.substringAfterLast('/')?.ifBlank { null } ?: tr("Remote .torrent")
             else -> tr("Torrent")
         }
         torrentParseState = TorrentParseState.Parsing(

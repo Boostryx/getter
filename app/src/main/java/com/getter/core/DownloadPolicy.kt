@@ -6,6 +6,7 @@ import com.getter.torrent.onNetworkOrPolicyChangedSuspend
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 fun DownloadManagerCore.onNetworkOrPolicyChanged() {
     refreshDynamicRateLimits()
@@ -327,6 +328,7 @@ private suspend fun DownloadManagerCore.autoPauseTaskForPolicy(
     // Same stop as a manual pause: invalidate the job, cancel it and close its sockets at once,
     // so no more data is used after a Wi-Fi-only or data-cap pause.
     stopRunningJob(id)
+    val pauseEpoch = currentTaskEpoch(id)
     UserPreferencesManager.flushDailyCellularUsage()
 
     updateInMemoryTask(id) { current ->
@@ -347,11 +349,16 @@ private suspend fun DownloadManagerCore.autoPauseTaskForPolicy(
         }
     }
 
+    // Under queueMutex, like a pause by hand, so a queue pass that is starting this download right now
+    // can't write "downloading" over it.
     val dao = downloadDao
     if (dao != null) {
         awaitFirstSave(id)
-        val existing = dao.getTaskById(id)
-        if (existing != null) {
+        queueMutex.withLock {
+            val existing = dao.getTaskById(id)
+            if (existing == null || existing.status == DownloadStatus.COMPLETED.name || currentTaskEpoch(id) != pauseEpoch) {
+                return@withLock
+            }
             val safeBytes = max(existing.downloadedBytes, frozenBytes)
             dao.updateTaskStatusAndBytes(
                 taskId = id,
@@ -362,7 +369,7 @@ private suspend fun DownloadManagerCore.autoPauseTaskForPolicy(
             )
         }
     }
-    runtimeOverlays.remove(id)
+    if (currentTaskEpoch(id) == pauseEpoch) runtimeOverlays.remove(id)
     notifyServiceStateChanged()
 }
 

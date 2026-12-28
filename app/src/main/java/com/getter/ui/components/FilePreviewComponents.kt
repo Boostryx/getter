@@ -124,7 +124,7 @@ data class FileTypeVisualSpec(
 fun extractNormalizedExtension(fileName: String, url: String? = null, mimeType: String? = null): String {
     val namePart = fileName.trim().substringBefore("?").substringBefore("#")
     val fromName = if (namePart.contains('.')) {
-        namePart.substringAfterLast('.').lowercase(Locale.ROOT).takeIf { it.length in 1..6 && it.all(Char::isLetterOrDigit) }
+        namePart.substringAfterLast('.').lowercase(Locale.ROOT).takeIf { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
     } else {
         null
     }
@@ -133,7 +133,7 @@ fun extractNormalizedExtension(fileName: String, url: String? = null, mimeType: 
     val urlPart = url?.trim()?.substringBefore("?")?.substringBefore("#").orEmpty()
     val urlTail = urlPart.substringAfterLast('/')
     val fromUrl = if (urlTail.contains('.')) {
-        urlTail.substringAfterLast('.').lowercase(Locale.ROOT).takeIf { it.length in 1..6 && it.all(Char::isLetterOrDigit) }
+        urlTail.substringAfterLast('.').lowercase(Locale.ROOT).takeIf { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
     } else {
         null
     }

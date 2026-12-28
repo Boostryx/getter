@@ -130,7 +130,7 @@ private suspend fun TorrentEngineManager.pollActiveTorrents(sm: SessionManager, 
             }
         }
 
-        val ti = runCatching { handle.torrentFile() }.getOrNull()
+        val ti = TorrentInfoCopies.of(hash)
         val hasMeta = status.hasMetadata() || (ti != null && ti.isValid)
 
         val selectedSetForPoll = if (hasMeta) parseSelectedCsv(entity.selectedFileIndicesCsv) else null
@@ -286,11 +286,12 @@ private suspend fun TorrentEngineManager.pollActiveTorrents(sm: SessionManager, 
         anyStateChanged = true
 
         var finalStateToPersist = mappedState
+        var stoppedSeeding = false
         if (mappedState != TorrentStatusState.SEEDING) {
             seedingSessionStartMs.remove(hash)
         }
         if (mappedState == TorrentStatusState.SEEDING) {
-            val stoppedSeeding = enforceSeedingRuleForHandle(
+            stoppedSeeding = enforceSeedingRuleForHandle(
                 handle = handle,
                 hash = hash,
                 entity = entity,
@@ -369,8 +370,8 @@ private suspend fun TorrentEngineManager.pollActiveTorrents(sm: SessionManager, 
         }
 
         val lastSave = lastDbPersistMs[hash] ?: 0L
-        if (finalStateToPersist != TorrentStatusState.COMPLETED &&
-            (nowMs - lastSave >= 4_000L || finalStateToPersist.name != entity.status)
+        if (stoppedSeeding || (finalStateToPersist != TorrentStatusState.COMPLETED &&
+                (nowMs - lastSave >= 4_000L || finalStateToPersist.name != entity.status))
         ) {
             lastDbPersistMs[hash] = nowMs
             torrentDao?.updateTorrentProgress(
@@ -383,7 +384,7 @@ private suspend fun TorrentEngineManager.pollActiveTorrents(sm: SessionManager, 
                 pieceCount = totalPieces,
                 pieceLength = pieceLen,
                 status = finalStateToPersist.name,
-                errorMessage = errMsg
+                errorMessage = if (stoppedSeeding) liveRuntimeMap[hash]?.errorMessageOverride else errMsg
             )
         }
         } catch (ce: CancellationException) {

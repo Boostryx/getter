@@ -182,6 +182,14 @@ internal suspend fun TorrentEngineManager.enforceNetworkAndSeedingPolicies() {
                     enforceSeedingRuleForHandle(handle, task.infoHash, null, task.downloadedBytes, task.uploadedBytes)
                 }
             }
+        } else if (task.status == TorrentStatusState.COMPLETED) {
+            // Seeding that stopped on mobile data counts as completed, not as paused.
+            val mayUpload = snap.isConnected && (snap.isWifi || snap.isEthernet ||
+                !UserPreferencesManager.torrentStopSeedingOnMobileData.value ||
+                UserPreferencesManager.isInFreeNightDataWindow())
+            if (mayUpload && dataBlock == null && autoPausedReasons[task.infoHash] == TorrentAutoPauseReason.MOBILE_SEEDING) {
+                resumeTorrent(task.infoHash)
+            }
         } else if (task.status == TorrentStatusState.PAUSED) {
             val autoReason = autoPausedReasons[task.infoHash] ?: continue
             val canResume = when (autoReason) {

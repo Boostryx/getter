@@ -104,6 +104,22 @@ class TorrentEngineTest {
     }
 
     @Test
+    fun magnetOfADeletedTorrentCanBeAddedAgain() = withoutPublicTrackers {
+        val torrent = seeder.share(name, mapOf("a.bin" to 200 * KB, "b.bin" to 40 * KB), isPrivate = false)
+        val magnet = "magnet:?xt=urn:btih:${torrent.hash}&dn=$name&tr=${Uri.encode(seeder.trackerUrl)}"
+        hashes.add(torrent.hash)
+        add(preview(torrent))
+        assertComplete(torrent)
+        delete(torrent.hash)
+        waitUntil("saved file list deleted") { !File(TorrentEngineManager.metaDir(), "${torrent.hash}.torrent").exists() }
+
+        val again = runBlocking { TorrentEngineManager.parseTorrentSource(context, magnetOrUrl = magnet).getOrThrow() }
+        assertEquals(setOf("a.bin", "b.bin"), again.files.map { it.name }.toSet())
+        add(again)
+        assertComplete(torrent)
+    }
+
+    @Test
     fun magnetAddedDirectlyDownloads() = withoutPublicTrackers {
         val torrent = seeder.share(name, mapOf("a.bin" to 300 * KB), isPrivate = false)
         hashes.add(torrent.hash)
@@ -130,6 +146,11 @@ class TorrentEngineTest {
         val task = task(torrent.hash)
         assertEquals(100, task.progressPercent)
         waitFor(torrent.hash, "full piece map") { it.pieceMap?.completionRatio == 1f }
+        val size = 700 * KB + 123_457L + 1L
+        // On mobile data seeding stops at once, which must not leave the last size, or the notification, out.
+        waitFor(torrent.hash, "full size") { it.downloadedBytes == size }
+        waitUntil("full size saved") { saved(torrent.hash)?.downloadedBytes == size }
+        waitUntil("notified") { torrent.hash in TorrentEngineManager.completionNotifiedHashes }
         waitFor(torrent.hash, "files complete") { t -> t.files.size == 3 && t.files.all { it.progressPercent == 100 } }
         assertTrue(TorrentEngineManager.isPieceReady(torrent.hash, 0))
         assertTrue(seeder.announces.any { "event=completed" in it })

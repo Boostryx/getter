@@ -197,14 +197,17 @@ class MediaSourcesTest {
         val list = FossTorrentsSource.parse(
             """<rss version="2.0"><channel><title>FOSS Torrents</title>
               <item><title>Linux Mint 22 - Cinnamon (x86_64)</title><link>https://fosstorrents.com/direct-files/mint.iso.torrent</link><pubDate>Wed, 11 Mar 2026 18:44:05 -0300</pubDate></item>
-              <item><title>Ubuntu 26.04 (x86_64)</title><link>https://fosstorrents.com/direct-files/ubuntu.iso.torrent</link></item>
+              <item><title>Ubuntu 26.04 (x86_64) (x86_64)</title><link>https://fosstorrents.com/direct-files/ubuntu+1.iso.torrent</link></item>
               <item><title>Rescue - Linux Mint edition</title><link>https://fosstorrents.com/direct-files/rescue.iso.torrent</link></item>
               <item><title>Not a torrent</title><link>https://fosstorrents.com/news</link></item>
             </channel></rss>"""
         )
         assertEquals(listOf(2026, null, null), list.map { it.year })
         assertEquals(listOf("Linux Mint 22 - Cinnamon (x86_64)", "Rescue - Linux Mint edition"), FossTorrentsSource.matching(list.reversed(), "linux mint").map { it.title })
-        assertEquals("https://fosstorrents.com/direct-files/ubuntu.iso.torrent", FossTorrentsSource.matching(list, "Ubuntu").single().files.single().url)
+        val ubuntu = FossTorrentsSource.matching(list, "Ubuntu").single()
+        assertEquals("Ubuntu 26.04 (x86_64)", ubuntu.title)
+        assertEquals("https://fosstorrents.com/files/download.php?file=ubuntu%2B1.iso.torrent", ubuntu.files.single().url)
+        assertTrue(ubuntu.files.single().isTorrent)
         assertTrue(FossTorrentsSource.matching(list, "...").isEmpty())
     }
 

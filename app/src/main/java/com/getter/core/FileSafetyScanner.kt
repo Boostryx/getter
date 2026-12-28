@@ -423,7 +423,7 @@ object FileSafetyScanner {
             )
         }
 
-        val cappedFindings = findings.take(MAX_FINDINGS_PER_REPORT)
+        val cappedFindings = findings.sortedByDescending { it.severity.ordinal }.take(MAX_FINDINGS_PER_REPORT)
         val verdict = computeVerdict(cappedFindings)
         val flagged = if (verdict == SafetyVerdict.SAFE) 0 else 1
         val summary = buildSummary(verdict, cappedFindings, scannedFiles = 1, flaggedFiles = flagged)
@@ -494,10 +494,8 @@ object FileSafetyScanner {
                 if (fileVerdict == SafetyVerdict.CAUTION || fileVerdict == SafetyVerdict.DANGEROUS) {
                     flaggedFilesCount++
                 }
-                if (allFindings.size < MAX_FINDINGS_PER_REPORT) {
-                    val remaining = MAX_FINDINGS_PER_REPORT - allFindings.size
-                    allFindings.addAll(fileFindings.take(remaining))
-                }
+                // All of them: the report is shortened below, once the worst ones are at the top.
+                allFindings.addAll(fileFindings)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "Torrent scan error for $torrentName: ${t.message}")

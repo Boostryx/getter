@@ -582,7 +582,7 @@ object TorrentEngineManager {
                 val sm = sessionManager?.takeIf { it.isRunning } ?: return@launch
                 val handle = findHandle(sm, hash) ?: return@launch
                 if (!handle.isValid) return@launch
-                val ti = runCatching { handle.torrentFile() }.getOrNull() ?: return@launch
+                val ti = TorrentInfoCopies.of(hash) ?: return@launch
                 if (!ti.isValid) return@launch
 
                 val selectedSet = parseSelectedCsv(entity.selectedFileIndicesCsv)
@@ -649,7 +649,7 @@ object TorrentEngineManager {
                 val sm = sessionManager?.takeIf { it.isRunning } ?: return@runCatching
                 val handle = findHandle(sm, hash) ?: return@runCatching
                 if (!handle.isValid) return@runCatching
-                val ti = runCatching { handle.torrentFile() }.getOrNull()
+                val ti = TorrentInfoCopies.of(hash)
                 if (entity != null && ti != null && ti.isValid) {
                     val selectedSet = parseSelectedCsv(entity.selectedFileIndicesCsv)
                     val priorityMap = parseFilePrioritiesCsv(entity.filePrioritiesCsv)
@@ -711,9 +711,8 @@ object TorrentEngineManager {
                         explicitFilePaths = downloadedFilePaths
                     )
                 }
-                enforceSeedingRuleForHandle(handle, hash, entity)
-                rebuildTorrentList()
-                syncForegroundService()
+                // Whether it may seed is decided by the next look at the torrents (TorrentMonitor), within a second or
+                // two. Stopping it here would leave out its final size and files, and the "finished" notification.
             }
         }
     }
@@ -736,7 +735,7 @@ object TorrentEngineManager {
         lastAppliedPrioritiesByHash.remove(hash)
         val existing = findHandle(sm, hash)
         if (existing != null && existing.isValid) {
-            runCatching { sm.swig().remove_torrent(existing.swig()) }
+            runCatching { TorrentInfoCopies.whileRemoving(hash) { sm.swig().remove_torrent(existing.swig()) } }
             val waitUntil = System.currentTimeMillis() + 500L
             while (System.currentTimeMillis() < waitUntil) {
                 if (findHandle(sm, hash) == null) break
@@ -854,7 +853,7 @@ object TorrentEngineManager {
         }
         stripWebTorrentTrackers(handle)
 
-        val liveTi = runCatching { handle.torrentFile() }.getOrNull()?.takeIf { it.isValid } ?: ownedTi
+        val liveTi = TorrentInfoCopies.of(hash) ?: ownedTi
         if (liveTi != null) {
             if (selectedFileIndices != null || priorityMap.isNotEmpty()) {
                 applyFilePrioritiesToHandle(handle, liveTi, selectedFileIndices, priorityMap)
@@ -1144,7 +1143,7 @@ object TorrentEngineManager {
                 handle.unsetFlags(TorrentFlags.UPLOAD_MODE.or_(TorrentFlags.STOP_WHEN_READY).or_(TorrentFlags.PAUSED))
                 if (isSequentialOn(entity)) {
                     handle.setFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
-                    val ti = runCatching { handle.torrentFile() }.getOrNull()
+                    val ti = TorrentInfoCopies.of(hash)
                     if (ti != null && ti.isValid) {
                         applySequentialStreamingHints(
                             key = hash,
@@ -1156,7 +1155,7 @@ object TorrentEngineManager {
                     }
                 } else {
                     handle.unsetFlags(TorrentFlags.SEQUENTIAL_DOWNLOAD)
-                    val ti = runCatching { handle.torrentFile() }.getOrNull()
+                    val ti = TorrentInfoCopies.of(hash)
                     if (ti != null && ti.isValid) {
                         applyFilePrioritiesToHandle(
                             handle,
@@ -1180,8 +1179,23 @@ object TorrentEngineManager {
 
         if (deletedHashes.contains(hash)) {
             if (handle != null && handle.isValid) {
-                runCatching { sm.remove(handle) }
+                runCatching { TorrentInfoCopies.whileRemoving(hash) { sm.remove(handle) } }
             }
+            return
+        }
+
+        if (handle == null || !handle.isValid) {
+            liveRuntimeMap.compute(hash) { _, prev ->
+                (prev ?: LiveTorrentRuntime()).copy(
+                    statusOverride = TorrentStatusState.ERROR,
+                    downloadSpeedBps = 0L,
+                    uploadSpeedBps = 0L,
+                    errorMessageOverride = LOAD_FAILED_MESSAGE
+                )
+            }
+            dao.updateTorrentStatus(hash, TorrentStatusState.ERROR.name, LOAD_FAILED_MESSAGE)
+            rebuildTorrentList()
+            syncForegroundService()
             return
         }
 
@@ -1224,7 +1238,7 @@ object TorrentEngineManager {
             val handle = findHandle(sm, hash)
             if (handle != null && handle.isValid) {
                 runCatching {
-                    val ti = runCatching { handle.torrentFile() }.getOrNull()
+                    val ti = TorrentInfoCopies.of(hash)
                     val selectedSet = parseSelectedCsv(entity.selectedFileIndicesCsv)
                     val priorityMap = parseFilePrioritiesCsv(entity.filePrioritiesCsv)
                     synchronized(piecePriorityLock) {
@@ -1272,7 +1286,7 @@ object TorrentEngineManager {
 
                 val sm = sessionManager
                 val handle = if (sm != null && sm.isRunning) findHandle(sm, hash) else null
-                val ti = runCatching { handle?.torrentFile() }.getOrNull()
+                val ti = TorrentInfoCopies.of(hash)
                     ?: entity.torrentFilePath?.let { File(it) }?.takeIf { it.exists() }?.let { runCatching { TorrentInfo(it) }.getOrNull() }
 
                 if (ti != null && ti.isValid) {
@@ -1324,7 +1338,7 @@ object TorrentEngineManager {
 
                 val sm = sessionManager
                 val handle = if (sm != null && sm.isRunning) findHandle(sm, hash) else null
-                val ti = runCatching { handle?.torrentFile() }.getOrNull()
+                val ti = TorrentInfoCopies.of(hash)
                     ?: entity.torrentFilePath?.let { File(it) }?.takeIf { it.exists() }?.let { runCatching { TorrentInfo(it) }.getOrNull() }
 
                 if (ti != null && ti.isValid) {
@@ -1435,9 +1449,9 @@ object TorrentEngineManager {
                     if (handle != null && handle.isValid) {
                         runCatching {
                             if (deleteFilesFromDisk) {
-                                sm.remove(handle, SessionHandle.DELETE_FILES)
+                                TorrentInfoCopies.whileRemoving(hash) { sm.remove(handle, SessionHandle.DELETE_FILES) }
                             } else {
-                                sm.remove(handle)
+                                TorrentInfoCopies.whileRemoving(hash) { sm.remove(handle) }
                             }
                         }
                     } else if (deleteFilesFromDisk && entity != null) {
@@ -1652,6 +1666,7 @@ object TorrentEngineManager {
     }
 
     internal const val QUEUED_NOTICE = "Queued · Starts when a download slot is free"
+    private const val LOAD_FAILED_MESSAGE = "Couldn't load this torrent · Tap Resume to try again"
     private const val INTERRUPTED_MESSAGE = com.getter.core.DownloadManagerCore.INTERRUPTED_MESSAGE
     private const val TIME_LIMIT_MESSAGE = com.getter.core.DownloadManagerCore.TIME_LIMIT_MESSAGE
 

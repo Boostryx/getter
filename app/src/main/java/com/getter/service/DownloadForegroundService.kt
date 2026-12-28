@@ -48,6 +48,7 @@ import com.getter.core.hasAutoResumePending
 import com.getter.core.pauseForTimeLimitSuspend
 import com.getter.core.resumePendingBackgroundWork
 import com.getter.core.tr
+import com.getter.core.trDynamic
 
 class DownloadForegroundService : Service() {
 
@@ -1027,8 +1028,8 @@ class DownloadForegroundService : Service() {
             -1L
         }
 
-        val primaryNotice = primaryTask?.errorMessage?.takeIf { it.isNotBlank() }
-            ?: primaryTorrent?.errorMessage?.takeIf { it.isNotBlank() }
+        val primaryNotice = (primaryTask?.errorMessage?.takeIf { it.isNotBlank() }
+            ?: primaryTorrent?.errorMessage?.takeIf { it.isNotBlank() })?.let(::trDynamic)
 
         val contentText = when {
             isPausedState -> {

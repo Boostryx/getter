@@ -573,6 +573,18 @@ interface DownloadDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
+    /** Removes the start time and the "Scheduled for ..." text, and leaves the status to whoever writes it. */
+    @Query(
+        """
+        UPDATE download_tasks
+        SET scheduledStartTime = NULL,
+            errorMessage = CASE WHEN errorMessage LIKE 'Scheduled for%' THEN NULL ELSE errorMessage END,
+            updatedAt = :updatedAt
+        WHERE id = :taskId
+        """
+    )
+    suspend fun clearTaskSchedule(taskId: String, updatedAt: Long = System.currentTimeMillis())
+
     @Query("DELETE FROM download_tasks WHERE id = :taskId")
     suspend fun deleteTaskById(taskId: String)
 

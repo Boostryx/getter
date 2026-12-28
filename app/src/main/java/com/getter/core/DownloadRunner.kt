@@ -87,12 +87,20 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 }
 
                 val currentThreads = existingOverlay?.activeThreads ?: task.requestedThreads
-                runtimeOverlays[task.id] = RuntimeTaskOverlay(
-                    statusOverride = DownloadStatus.DOWNLOADING,
-                    speedBytesPerSec = smoothedSpeed,
-                    activeThreads = currentThreads,
-                    liveDownloadedBytes = currentBytes
-                )
+                runtimeOverlays.compute(task.id) { _, latest ->
+                    val stillOurs = isActive && currentTaskEpoch(task.id) == execEpoch &&
+                        (latest == null || latest.statusOverride == DownloadStatus.DOWNLOADING)
+                    if (stillOurs) {
+                        RuntimeTaskOverlay(
+                            statusOverride = DownloadStatus.DOWNLOADING,
+                            speedBytesPerSec = smoothedSpeed,
+                            activeThreads = currentThreads,
+                            liveDownloadedBytes = currentBytes
+                        )
+                    } else {
+                        latest
+                    }
+                }
 
                 updateInMemoryTask(task.id) { current ->
                     if (current.status == DownloadStatus.DOWNLOADING) {
@@ -129,7 +137,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
             }
 
             if (MediaDownloadMode.isMedia(activeTask.downloadMode)) {
-                executeMediaTask(activeTask, counter, speedReporterJob)
+                executeMediaTask(activeTask, counter, speedReporterJob, execEpoch)
                 return@launch
             }
 
@@ -218,7 +226,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
 
             val cdName = probe.dispositionFileName?.takeIf { it.isNotBlank() }
                 ?: nameWithServerExtension(activeTask.title, probe.mimeType)
-            val userProvidedTitle = hasExplicitTitle[activeTask.id] == true
+            val userProvidedTitle = hasExplicitTitle[activeTask.id] ?: looksNamedByUser(task)
             if (!cdName.isNullOrBlank() && !userProvidedTitle && activeTask.downloadedBytes == 0L) {
                 val sanitizedCdName = sanitizeFileName(cdName)
                 if (sanitizedCdName.isNotBlank() && sanitizedCdName != activeTask.title) {
@@ -305,7 +313,12 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
             evaluateDataPolicyBlockReason(totalBytes, activeTask.id)?.let { (reason, msg) ->
                 throw DataLimitPausedException(reason, msg)
             }
-            val supportsRanges = probe.supportsRanges || (activeTask.supportsRanges && totalBytes > 0L)
+            // A server can promise to resume and then not do it. Once that showed, progress saved without
+            // resuming only counts if the server answers with a part of the file now.
+            val knownNotToResume = activeTask.downloadedBytes > 0L && !activeTask.supportsRanges &&
+                probe.responseCode != HttpURLConnection.HTTP_PARTIAL
+            var supportsRanges = (probe.supportsRanges && !knownNotToResume) ||
+                (activeTask.supportsRanges && totalBytes > 0L)
             val existingMainSegs = dao?.getSegmentsForTask(activeTask.id, "MAIN").orEmpty()
             val effectiveThreads = if (supportsRanges && totalBytes > 1024 * 1024L) {
                 if (UserPreferencesManager.batterySaverEnabled.value) {
@@ -318,11 +331,15 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
             }
             val resolvedMime = probe.mimeType ?: activeTask.mimeType
 
-            runtimeOverlays[activeTask.id] = RuntimeTaskOverlay(
-                statusOverride = DownloadStatus.DOWNLOADING,
-                speedBytesPerSec = 0L,
-                activeThreads = effectiveThreads,
-                liveDownloadedBytes = counter.get()
+            setOverlayFromJob(
+                activeTask.id,
+                execEpoch,
+                RuntimeTaskOverlay(
+                    statusOverride = DownloadStatus.DOWNLOADING,
+                    speedBytesPerSec = 0L,
+                    activeThreads = effectiveThreads,
+                    liveDownloadedBytes = counter.get()
+                )
             )
 
             updateInMemoryTask(activeTask.id) { current ->
@@ -354,16 +371,37 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 }
             }
 
-            val usedMultiPart = (effectiveThreads > 1 || (supportsRanges && existingMainSegs.size > 1)) && totalBytes > 0L
+            var usedMultiPart = (effectiveThreads > 1 || (supportsRanges && existingMainSegs.size > 1)) && totalBytes > 0L
             if (usedMultiPart) {
-                executeMultiThreadedDownload(
-                    task = activeTask.copy(totalBytes = totalBytes, supportsRanges = true, mimeType = resolvedMime),
-                    stagingFile = stagingFile,
-                    totalBytes = totalBytes,
-                    threadCount = effectiveThreads,
-                    byteCounter = counter
-                )
-            } else {
+                try {
+                    executeMultiThreadedDownload(
+                        task = activeTask.copy(totalBytes = totalBytes, supportsRanges = true, mimeType = resolvedMime),
+                        stagingFile = stagingFile,
+                        totalBytes = totalBytes,
+                        threadCount = effectiveThreads,
+                        byteCounter = counter
+                    )
+                } catch (ignored: RangesIgnoredException) {
+                    if (counter.get() > 0L) throw ignored
+                    // The server only sends whole files, whatever it says: get it in one go instead.
+                    usedMultiPart = false
+                    supportsRanges = false
+                    dao?.deleteSegmentsForTask(activeTask.id)
+                    updateDownloadingOverlay(activeTask.id) { it.copy(activeThreads = 1) }
+                    updateInMemoryTask(activeTask.id) { it.copy(activeThreads = 1, supportsRanges = false) }
+                    dao?.updateTaskProgressAndState(
+                        taskId = activeTask.id,
+                        downloadedBytes = 0L,
+                        totalBytes = totalBytes,
+                        status = DownloadStatus.DOWNLOADING.name,
+                        supportsRanges = false,
+                        mimeType = resolvedMime,
+                        errorCode = null,
+                        errorMessage = null
+                    )
+                }
+            }
+            if (!usedMultiPart) {
                 executeSingleStreamDownload(
                     task = activeTask.copy(totalBytes = totalBytes, supportsRanges = supportsRanges, mimeType = resolvedMime),
                     stagingFile = stagingFile,

@@ -421,7 +421,7 @@
  "Update": "Aktualisieren",
  "Which updates to get": "Welche Updates bezogen werden",
  "Keep video tools up to date": "Videotools aktuell halten",
- "Checks every few days. Sites change often, and updates keep downloads working": "Prüft alle paar Tage. Seiten ändern sich oft, und Updates halten Downloads am Laufen",
+ "Checks once a day. Sites change often, and updates keep downloads working": "Prüft einmal am Tag. Seiten ändern sich oft, und Updates halten Downloads am Laufen",
  "Detect videos in the browser": "Videos im Browser erkennen",
  "Shows a Download video button when a page plays a video, even on sites Getter doesn't directly support": "Zeigt eine Schaltfläche Video herunterladen, wenn eine Seite ein Video abspielt – auch auf Seiten, die Getter nicht direkt unterstützt",
  "Smart lookup for popular sites (yt-dlp)": "Intelligente Suche für beliebte Seiten (yt-dlp)",
@@ -1607,5 +1607,11 @@
  "Not downloaded yet": "Noch nicht geladen",
  "Paste the link to a filter list, for example one from HaGeZi. Domain lists, hosts files and AdGuard lists work. Getter blocks whole domains and skips rules that only hide parts of a page.": "Füge den Link zu einer Filterliste ein, zum Beispiel von HaGeZi. Domainlisten, Hosts-Dateien und AdGuard-Listen funktionieren. Getter blockiert ganze Domains und überspringt Regeln, die nur Teile einer Seite ausblenden.",
  "Link to the list": "Link zur Liste",
- "This isn't a web address": "Das ist keine Webadresse"
+ "This isn't a web address": "Das ist keine Webadresse",
+ "{0} selected": "{0} ausgewählt",
+ "{0} connections": "{0} Verbindungen",
+ "{0} copied": "{0} kopiert",
+ "{0} isn't writable. Saving in app storage; finished files are copied to Downloads/Getter.": "{0} ist nicht beschreibbar. Es wird im App-Speicher gespeichert; fertige Dateien werden nach Downloads/Getter kopiert.",
+ "Couldn't load this torrent · Tap Resume to try again": "Dieser Torrent konnte nicht geladen werden · Tippe auf Fortsetzen, um es erneut zu versuchen",
+ "To let Getter download at full speed while you use other apps, Android needs permission to keep background data and power active.": "Damit Getter mit voller Geschwindigkeit herunterladen kann, während du andere Apps nutzt, braucht Android die Erlaubnis, Hintergrunddaten und Energie aktiv zu halten."
 }

@@ -356,11 +356,7 @@ internal suspend fun DownloadManagerCore.executeMultiThreadedDownload(
                 adjustLiveSegmentConnections(task.id, -1)
                 val remainingWorkers = activeWorkers.decrementAndGet().coerceAtLeast(0)
                 if (publishSegmentsToUi) {
-                    runtimeOverlays[task.id]?.let { existing ->
-                        if (existing.statusOverride == DownloadStatus.DOWNLOADING) {
-                            runtimeOverlays[task.id] = existing.copy(activeThreads = remainingWorkers)
-                        }
-                    }
+                    updateDownloadingOverlay(task.id) { it.copy(activeThreads = remainingWorkers) }
                 }
             }
         }
@@ -467,6 +463,9 @@ internal suspend fun DownloadManagerCore.executeMultiThreadedDownload(
     }
 }
 
+/** Tries before giving up on parts while nothing arrived: one of several servers behind an address may be different. */
+private const val MAX_IGNORED_RANGE_TRIES = 3
+
 private suspend fun DownloadManagerCore.downloadSegmentWithRetry(
     task: DownloadTask,
     segmentTaskId: String,
@@ -530,6 +529,7 @@ private suspend fun DownloadManagerCore.downloadSegmentWithRetry(
             if (attempt >= maxAttempts || !isActive) {
                 throw e
             }
+            if (e is RangesIgnoredException && attempt >= MAX_IGNORED_RANGE_TRIES && byteCounter.get() == 0L) throw e
             val isTransient = NetworkMonitor.isTransientNetworkError(e)
             if (!isTransient) {
                 delay(NetworkMonitor.computeBackoffWithJitterMs(attempt, baseMs = 800L, maxMs = 8_000L))
@@ -651,7 +651,7 @@ private suspend fun DownloadManagerCore.downloadSegmentOnce(
                         throw IllegalStateException("HTTP $responseCode on segment ${state.segmentIndex}")
                     }
                     if (responseCode != HttpURLConnection.HTTP_PARTIAL) {
-                        throw IOException("Server ignored Range header (HTTP $responseCode) on segment ${state.segmentIndex}")
+                        throw RangesIgnoredException("Server ignored Range header (HTTP $responseCode) on segment ${state.segmentIndex}")
                     }
                     val crHeader = connection.getHeaderField("Content-Range")?.trim()
                     if (!crHeader.isNullOrBlank()) {

@@ -134,7 +134,7 @@ fun DownloadManagerCore.streamMediaDownload(
             val sessionSpec = buildDirectStreamSession(appCtx, target, tokenOverride = "")
             if (sessionSpec == null) {
                 withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(appCtx, "Unable to open live stream yet", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(appCtx, tr("Unable to open live stream yet"), android.widget.Toast.LENGTH_SHORT).show()
                 }
                 return@launch
             }
@@ -143,7 +143,7 @@ fun DownloadManagerCore.streamMediaDownload(
 
             if (registered == null) {
                 withContext(Dispatchers.Main) {
-                    android.widget.Toast.makeText(appCtx, "Unable to start local stream bridge", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(appCtx, tr("Unable to start local stream bridge"), android.widget.Toast.LENGTH_SHORT).show()
                 }
                 return@launch
             }
@@ -162,14 +162,14 @@ fun DownloadManagerCore.streamMediaDownload(
                     false
                 }
                 if (!launchedTargeted) {
-                    val chooser = Intent.createChooser(viewIntent, "Stream ${target.title}").apply {
+                    val chooser = Intent.createChooser(viewIntent, tr("Stream {0}", target.title)).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     val opened = runCatching { context.startActivity(chooser) }.isSuccess
                     if (!opened) {
                         android.widget.Toast.makeText(
                             appCtx,
-                            "Install VLC Media Player to stream live downloads",
+                            tr("Install VLC Media Player to stream live downloads"),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }

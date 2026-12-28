@@ -38,7 +38,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,9 +68,10 @@ private const val IMAGE_PX = 480
 internal fun ResultImage(result: SearchResult, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
     val url = result.imageUrl
-    val bitmap by produceState(url?.let { MediaPreviewLoader.getCached("$IMAGE_PX|thumb:$it") }, url) {
-        if (value == null && url != null) {
-            value = MediaPreviewLoader.loadPreviewBitmap(
+    var bitmap by remember(url) { mutableStateOf(url?.let { MediaPreviewLoader.getCached("$IMAGE_PX|thumb:$it") }) }
+    LaunchedEffect(url) {
+        if (bitmap == null && url != null) {
+            bitmap = MediaPreviewLoader.loadPreviewBitmap(
                 context = context,
                 localFilePath = null,
                 isLocalFileReady = false,

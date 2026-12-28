@@ -549,9 +549,18 @@ class TabManager(context: Context) {
             val prefs = savedPrefs(context)
             val here = readBookmarks(prefs)
             val pages = here.mapNotNullTo(HashSet()) { BookmarkUrls.normalize(it.url) }
-            val new = bookmarks.filter { bookmark -> BookmarkUrls.normalize(bookmark.url)?.let { pages.add(it) } == true }
+            val new = withFreeIds(
+                taken = here.map { it.id },
+                bookmarks = bookmarks.filter { bookmark -> BookmarkUrls.normalize(bookmark.url)?.let { pages.add(it) } == true }
+            )
             if (new.isNotEmpty()) prefs.edit().putString(KEY_BOOKMARKS_JSON, bookmarksToJson(here + new)).commit()
             return new.size
+        }
+
+        /** A bookmark keeps its id when its address is edited, so a backup can hold the same id for another page. */
+        internal fun withFreeIds(taken: Collection<String>, bookmarks: List<BrowserBookmark>): List<BrowserBookmark> {
+            val used = taken.toHashSet()
+            return bookmarks.map { if (used.add(it.id)) it else it.copy(id = UUID.randomUUID().toString()).also { fresh -> used.add(fresh.id) } }
         }
 
         private fun readBookmarks(prefs: SharedPreferences): List<BrowserBookmark> {
@@ -567,7 +576,7 @@ class TabManager(context: Context) {
                         url = url,
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
-                }
+                }.let { withFreeIds(emptyList(), it) }
             } catch (_: Exception) {
                 emptyList()
             }

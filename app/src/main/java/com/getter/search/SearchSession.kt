@@ -105,7 +105,7 @@ object SearchSession {
         }
     }
 
-    private suspend fun ask(app: Context, source: SearchSource, query: String): List<SearchResult> = when (source) {
+    internal suspend fun ask(app: Context, source: SearchSource, query: String): List<SearchResult> = when (source) {
         is AddedSource -> AddedSources.search(app, source, query)
         SearchSourceId.F_DROID -> FDroidSource.search(query)
         SearchSourceId.GITHUB -> GitHubSource.search(query)

@@ -89,6 +89,19 @@ class DownloadEngineTest {
     }
 
     @Test
+    fun serverThatOnlyClaimsToSupportRanges() {
+        val file = TestFile(size = 3 * MB + 7, ranges = false, headers = mapOf("Accept-Ranges" to "bytes"), bytesPerSecond = MB)
+        val id = download(server.add("claims-ranges.bin", file), threads = 4)
+        waitFor(id, "some progress", 40_000) { it.downloadedBytes > MB }
+        assertFalse(task(id).supportsRanges)
+        // It has to start over, but must not fail.
+        pause(id)
+        file.bytesPerSecond = 0L
+        DownloadManagerCore.resumeDownload(id)
+        assertComplete(id, file)
+    }
+
+    @Test
     fun serverThatDoesNotSayTheSize() {
         val file = TestFile(size = 2 * MB + 11, ranges = false, sendLength = false)
         val id = download(server.add("no-size.bin", file))
@@ -239,7 +252,7 @@ class DownloadEngineTest {
 
     @Test
     fun pausingAgainAndAgainStillGivesACorrectFile() {
-        val file = TestFile(size = 6 * MB, bytesPerSecond = 2 * MB)
+        val file = TestFile(size = 8 * MB, bytesPerSecond = MB)
         val id = download(server.add("pause-often.bin", file), threads = 3)
         repeat(4) {
             Thread.sleep(400)
@@ -319,6 +332,26 @@ class DownloadEngineTest {
         val id = download(server.add("missing.bin", file))
         waitFor(id, "failed") { it.status == DownloadStatus.FAILED }
         assertEquals("File unavailable or removed", task(id).errorMessage)
+    }
+
+    @Test
+    fun aFileThatDisappearsFailsAtOnce() {
+        val file = TestFile(size = 600_000)
+        file.beforeAnswer = { count -> file.status = if (count > 1) 404 else 0 }
+        val id = download(server.add("gone.bin", file))
+        waitFor(id, "failed", 5_000) { it.status == DownloadStatus.FAILED }
+        assertEquals(2, file.requests.size)
+    }
+
+    @Test
+    fun aWebPageCanBeSavedOnPurpose() {
+        val text = "<!doctype html><title>Page</title>"
+        listOf("page.html", "page.htm").forEach { name ->
+            val id = download(server.add(name, TestFile(size = 0, contentType = "text/html", text = text)))
+            waitFor(id, "finished") { it.status == DownloadStatus.COMPLETED || it.status == DownloadStatus.FAILED }
+            assertEquals(name, DownloadStatus.COMPLETED, task(id).status)
+            assertEquals(text, File(task(id).destinationPath).readText())
+        }
     }
 
     @Test
@@ -468,6 +501,73 @@ class DownloadEngineTest {
     }
 
     @Test
+    fun smallFilesWorkWithASpeedLimit() {
+        listOf(1L, 700L, 2_047L, 2_049L, 40_001L).forEach { size ->
+            val file = TestFile(size = size)
+            val id = add(server.add("tiny$size.bin", file))
+            DownloadManagerCore.setTaskSpeedLimit(id, 256)
+            waitFor(id, "limit saved") { it.speedLimitKbps == 256 }
+            DownloadManagerCore.resumeDownload(id)
+            assertComplete(id, file)
+        }
+    }
+
+    @Test
+    fun aCanceledStartTimeIsForgotten() {
+        val id = add(server.add("later.bin", TestFile(size = 600_000)))
+        waitFor(id, "saved") { savedTask(id) != null }
+        DownloadManagerCore.scheduleTasks(listOf(id), System.currentTimeMillis() + 3_600_000L, context)
+        waitFor(id, "scheduled") { savedTask(id)?.scheduledStartTime != null && savedTask(id)?.errorMessage.orEmpty().startsWith("Scheduled for") }
+        DownloadManagerCore.cancelTaskSchedule(id, context)
+        waitFor(id, "canceled") { savedTask(id)?.scheduledStartTime == null }
+        Thread.sleep(300)
+        assertNull(savedTask(id)?.errorMessage)
+        assertNull(task(id).errorMessage)
+        assertEquals(DownloadStatus.PAUSED, task(id).status)
+    }
+
+    @Test
+    fun aFinishedDownloadCannotBeScheduled() {
+        val file = TestFile(size = 600_000)
+        val id = download(server.add("done.bin", file))
+        assertComplete(id, file)
+        DownloadManagerCore.scheduleTasks(listOf(id), System.currentTimeMillis() + 3_600_000L, context)
+        Thread.sleep(500)
+        assertEquals(DownloadStatus.COMPLETED, task(id).status)
+        assertEquals(DownloadStatus.COMPLETED.name, savedTask(id)?.status)
+        assertNull(savedTask(id)?.scheduledStartTime)
+    }
+
+    @Test
+    fun downloadingAScheduledFileAgainStartsNow() {
+        val file = TestFile(size = 600_000)
+        val id = add(server.add("not-later.bin", file))
+        DownloadManagerCore.scheduleTasks(listOf(id), System.currentTimeMillis() + 3_600_000L, context)
+        waitFor(id, "scheduled") { savedTask(id)?.scheduledStartTime != null }
+        DownloadManagerCore.redownloadTask(id)
+        assertComplete(id, file)
+        assertNull(savedTask(id)?.scheduledStartTime)
+    }
+
+    @Test
+    fun aNewFileDoesNotTakeOverAPausedOneWithTheSameName() {
+        val movie = TestFile(size = 6 * MB, bytesPerSecond = MB)
+        val id = download(server.add("a/film.mp4", movie), threads = 2)
+        waitFor(id, "some progress") { it.downloadedBytes > MB }
+        pause(id)
+        val saved = task(id).downloadedBytes
+        fun refresh(name: String, url: String) =
+            DownloadManagerCore.tryRefreshOrMatchExpiredTask(null, name, url, null, null, null)
+        assertFalse(refresh("film.srt", server.add("a/film.srt", TestFile(size = 900))))
+        assertFalse(refresh("film.mp4", server.add("b/film.mp4", TestFile(size = 900_000))))
+        assertEquals(DownloadStatus.PAUSED, task(id).status)
+        assertEquals(saved, task(id).downloadedBytes)
+        movie.bytesPerSecond = 0L
+        assertTrue(refresh("film.mp4", server.add("a/film.mp4", movie) + "?key=2"))
+        assertComplete(id, movie)
+    }
+
+    @Test
     fun deletingStopsTheDownloadAndRemovesItsFiles() {
         val file = TestFile(size = 8 * MB, bytesPerSecond = MB)
         val id = download(server.add("delete.bin", file), threads = 4)
@@ -501,6 +601,12 @@ class DownloadEngineTest {
         assertNotNull(DownloadManagerCore.renameTask(id, "after.bin"))
         waitFor(id, "renamed") { it.title == "after.bin" }
         assertFalse(old.exists())
+        assertComplete(id, file)
+
+        // Only the case, which is the same name for Android's shared storage.
+        assertNotNull(DownloadManagerCore.renameTask(id, "After.bin"))
+        waitFor(id, "renamed") { it.title == "After.bin" }
+        assertEquals(listOf("After.bin"), folder.list().orEmpty().toList())
         assertComplete(id, file)
     }
 

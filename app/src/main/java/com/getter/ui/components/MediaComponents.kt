@@ -944,7 +944,7 @@ fun MediaSettingsPanel() {
                 Text(channel.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SettingSwitch(
                     tr("Keep video tools up to date"),
-                    tr("Checks every few days. Sites change often, and updates keep downloads working"),
+                    tr("Checks once a day. Sites change often, and updates keep downloads working"),
                     autoUpdate
                 ) { MediaPreferences.setAutoUpdateYtdlp(it) }
             }

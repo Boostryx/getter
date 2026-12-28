@@ -24,9 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,6 +105,7 @@ import com.getter.ui.components.FileSafetyReportDialog
 import com.getter.ui.components.NerdModeToggleButton
 import com.getter.ui.components.PriorityPickerDialog
 import com.getter.ui.components.ScheduleStatusBanner
+import com.getter.ui.components.ShowNewItemAtTop
 import com.getter.ui.components.SingleLineFitText
 import com.getter.ui.components.TorrentBatchDeleteDialog
 import com.getter.ui.components.TorrentTaskCard
@@ -281,7 +284,7 @@ fun TorrentsScreen(
                             )
                         }
                         Text(
-                            text = "${selectedHashes.size} selected",
+                            text = tr("{0} selected", selectedHashes.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -930,7 +933,10 @@ fun TorrentsScreen(
                 }
             }
         } else if (useTwoColumns) {
+            val gridState = rememberLazyStaggeredGridState()
+            ShowNewItemAtTop(torrents.map { it.infoHash }, filteredTorrents.firstOrNull()?.infoHash) { gridState.animateScrollToItem(0) }
             LazyVerticalStaggeredGrid(
+                state = gridState,
                 columns = StaggeredGridCells.Fixed(cardColumns),
                 verticalItemSpacing = cardSize.listSpacing,
                 horizontalArrangement = Arrangement.spacedBy(cardSize.listSpacing),
@@ -965,7 +971,10 @@ fun TorrentsScreen(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
+            ShowNewItemAtTop(torrents.map { it.infoHash }, filteredTorrents.firstOrNull()?.infoHash) { listState.animateScrollToItem(0) }
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(cardSize.listSpacing),
                 contentPadding = PaddingValues(bottom = if (isLandscape && configuration.screenHeightDp >= 480) 20.dp else 96.dp),
                 modifier = Modifier.fillMaxSize()

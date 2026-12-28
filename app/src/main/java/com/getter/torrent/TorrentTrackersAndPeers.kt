@@ -123,7 +123,7 @@ suspend fun TorrentEngineManager.refreshPublicTrackersList(): Result<Int> = with
             val topTrackers = fetched.take(20)
             for (entity in latestDbEntities) {
                 val handle = findHandle(sm, entity.infoHash) ?: continue
-                val ti = runCatching { handle.torrentFile() }.getOrNull()
+                val ti = TorrentInfoCopies.of(entity.infoHash)
                 if (ti?.isPrivate() == true) continue
                 for (tr in topTrackers) {
                     runCatching { handle.addTracker(AnnounceEntry(tr)) }

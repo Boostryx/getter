@@ -31,7 +31,6 @@ import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
-import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -191,7 +190,6 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getter.browser.AdBlockEngine
-import com.getter.browser.FilterLists
 import com.getter.browser.BookmarkToggleResult
 import com.getter.browser.BridgeToken
 import com.getter.browser.BrowserDnsProxy
@@ -199,6 +197,7 @@ import com.getter.browser.BrowserTab
 import com.getter.browser.ClosedTabSnapshot
 import com.getter.browser.CosmeticRules
 import com.getter.browser.DataUriParser
+import com.getter.browser.FilterLists
 import com.getter.browser.IntentUrlParser
 import com.getter.browser.SearchSuggestions
 import com.getter.browser.ShieldHostRules
@@ -211,8 +210,12 @@ import com.getter.core.DownloadTask
 import com.getter.core.DuplicateMatch
 import com.getter.core.MdmFileUtils
 import com.getter.core.PopupBlockMode
+import com.getter.core.SiteLogin
+import com.getter.core.SiteLogins
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
+import com.getter.core.browserFileName
+import com.getter.core.grabbedFileName
 import com.getter.core.refreshPageUrlFor
 import com.getter.core.tr
 import com.getter.core.trDynamic
@@ -248,8 +251,8 @@ import com.getter.ui.browser.PopupApproval
 import com.getter.ui.browser.PopupGuard
 import com.getter.ui.browser.SearchEngineDialog
 import com.getter.ui.browser.SitePermissionDialog
-import com.getter.ui.browser.SlidingBars
 import com.getter.ui.browser.SitePermissionPrompt
+import com.getter.ui.browser.SlidingBars
 import com.getter.ui.browser.SslErrorDialog
 import com.getter.ui.browser.SslErrorPrompt
 import com.getter.ui.browser.TabSwitcherOverlay
@@ -286,7 +289,9 @@ import com.getter.ui.components.AutoFitText
 import com.getter.ui.components.GrabbedLinkItem
 import com.getter.ui.components.MediaDetectedButton
 import com.getter.ui.components.MediaFinderSheet
+import com.getter.ui.components.SignInDialog
 import com.getter.ui.components.WebPageGrabberSheet
+import com.getter.ui.components.keepLogin
 import com.getter.ui.components.menuMaxHeight
 import java.io.File
 import java.io.IOException
@@ -302,10 +307,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import com.getter.core.SiteLogin
-import com.getter.core.SiteLogins
-import com.getter.ui.components.SignInDialog
-import com.getter.ui.components.keepLogin
 
 private const val MAX_LIVE_WEBVIEWS = 5
 
@@ -931,6 +932,14 @@ fun BrowserScreen(
         externalAppPrompt = ExternalAppPrompt(appLabel = appLabel, intent = intent, sourceHost = pageHost)
     }
 
+    LaunchedEffect(isGrabbing) {
+        // A tab that is closed during the scan never answers.
+        if (isGrabbing) {
+            delay(15_000L)
+            isGrabbing = false
+        }
+    }
+
     LaunchedEffect(webFileSaver) {
         withContext(Dispatchers.IO) { runCatching { webFileSaver.deleteStaleStagingFiles() } }
         while (true) {
@@ -1094,12 +1103,7 @@ fun BrowserScreen(
                             val itemTitle = obj.optString("t").trim()
                             val itemKind = obj.optString("k").trim()
 
-                            val fileName = if (itemTitle.contains('.') && itemTitle.length < 80) {
-                                itemTitle
-                            } else {
-                                val candidateName = itemUrl.substringBefore('?').substringAfterLast('/')
-                                if (candidateName.contains('.')) candidateName else itemTitle.ifBlank { itemUrl }
-                            }
+                            val fileName = grabbedFileName(itemTitle, itemUrl)
                             val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
                             val classifiedCat = MdmFileUtils.classifyCategory(fileName, itemUrl)
                             val finalCat = when {
@@ -1122,7 +1126,7 @@ fun BrowserScreen(
                         val extracted = MdmFileUtils.extractAllHttpUrlsFromText(rawResult.orEmpty())
                         extracted.forEach { extractedUrl ->
                             if (seenUrls.add(extractedUrl)) {
-                                val name = URLUtil.guessFileName(extractedUrl, null, null)
+                                val name = browserFileName(extractedUrl, null, null)
                                 val cat = MdmFileUtils.classifyCategory(name, extractedUrl)
                                 parsedItems.add(
                                     GrabbedLinkItem(
@@ -1744,7 +1748,7 @@ fun BrowserScreen(
                                             val cookieStr = tabCookieManager.getCookie(linkUrl).orEmpty()
                                             val ua = if (liveTab?.desktopMode == true) desktopUa else defaultMobileUa
                                             val mime = MdmFileUtils.guessMimeTypeFromUrl(linkUrl)
-                                            val fileName = if (linkName.isNotBlank()) linkName else URLUtil.guessFileName(linkUrl, null, mime)
+                                            val fileName = if (linkName.isNotBlank()) linkName else browserFileName(linkUrl, null, mime)
                                             val originReferer = this@apply.url?.takeIf { it.startsWith("http", true) }
                                                 ?: liveTab?.url?.takeIf { it.startsWith("http", true) }
                                                 ?: childTabOrigins[tab.id].orEmpty()
@@ -1971,7 +1975,7 @@ fun BrowserScreen(
 
                     if (MdmFileUtils.isDirectDownloadableUrl(targetUrl)) {
                         val mime = guessMimeFromUrl(targetUrl)
-                        val fileName = URLUtil.guessFileName(targetUrl, null, mime)
+                        val fileName = browserFileName(targetUrl, null, mime)
                         val cookieStr = tabCookieManager.getCookie(targetUrl).orEmpty()
                         val ua = view?.settings?.userAgentString ?: defaultMobileUa
                         onStartDownload(fileName, targetUrl, mime, cookieStr, ua, pageOriginUrl)
@@ -2625,7 +2629,7 @@ fun BrowserScreen(
                         !(isShieldActiveForPage && adBlockEngine.isAdNavigation(candidateUrl, parentUrl))
                     ) {
                         val mime = guessMimeFromUrl(candidateUrl)
-                        val fileName = URLUtil.guessFileName(candidateUrl, null, mime)
+                        val fileName = browserFileName(candidateUrl, null, mime)
                         val cookieStr = tabCookieManager.getCookie(candidateUrl).orEmpty()
                         val ua = view?.settings?.userAgentString ?: defaultMobileUa
                         onStartDownload(fileName, candidateUrl, mime, cookieStr, ua, parentUrl)
@@ -2816,7 +2820,7 @@ fun BrowserScreen(
                     }
                     val liveTab = tabManager.tabs.value.firstOrNull { it.id == tab.id }
                     val resolvedMime = mimeType?.ifBlank { guessMimeFromUrl(url) } ?: guessMimeFromUrl(url)
-                    val fileName = URLUtil.guessFileName(url, contentDisposition, resolvedMime)
+                    val fileName = browserFileName(url, contentDisposition, resolvedMime)
                     val cookieStr = tabCookieManager.getCookie(url).orEmpty()
                     val ua = userAgent?.ifBlank { settings.userAgentString } ?: settings.userAgentString
                     val currentViewUrl = this@apply.url.orEmpty()

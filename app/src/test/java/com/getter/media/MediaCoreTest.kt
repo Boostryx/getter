@@ -12,6 +12,31 @@ import org.junit.Test
 class MediaCoreTest {
 
     @Test
+    fun qualitiesWithTheSameIdAreListedOnce() {
+        fun format(id: String, height: Int, url: String) = MediaFormat(id = id, url = url, mode = null, height = height, ext = "mp4")
+        val sorted = MediaExtractor.sortFormats(listOf(format("a", 480, "u1"), format("b", 1080, "u2"), format("a", 480, "u3")))
+        assertEquals(listOf("b", "a"), sorted.map { it.id })
+    }
+
+    @Test
+    fun theFileTypeOnlyComesFromAnAddressThatEndsInOne() {
+        assertEquals("webm", MediaExtractor.extensionOf("https://example.com/clip.WEBM?x=1", "video/mp4"))
+        assertEquals("mp4", MediaExtractor.extensionOf("https://example.com/video.php?id=1", "video/mp4"))
+        assertEquals("mp3", MediaExtractor.extensionOf("https://example.com/listen.aspx", "audio/mpeg"))
+        assertEquals("mp4", MediaExtractor.extensionOf("https://example.com/v1.2", null))
+    }
+
+    @Test
+    fun videoToolsAreCheckedOnceADay() {
+        val hour = 60L * 60 * 1000
+        val now = 1_800_000_000_000L
+        assertTrue(MediaRuntime.isAutoUpdateDue(0L, now))
+        assertFalse(MediaRuntime.isAutoUpdateDue(now - 23 * hour, now))
+        assertTrue(MediaRuntime.isAutoUpdateDue(now - 24 * hour, now))
+        assertTrue("the clock was ahead then", MediaRuntime.isAutoUpdateDue(now + hour, now))
+    }
+
+    @Test
     fun masterPlaylistGivesEveryQualityWithItsAudio() {
         val text = """
             #EXTM3U

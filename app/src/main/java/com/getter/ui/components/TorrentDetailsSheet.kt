@@ -945,7 +945,7 @@ fun TorrentDetailsBottomSheet(
                             }
                         }
                     } else {
-                        items(liveTrackers, key = { "tr_${it.tier}_${it.url}" }) { tr ->
+                        items(liveTrackers.distinctBy { it.tier to it.url }, key = { "tr_${it.tier}_${it.url}" }) { tr ->
                             val badgeColor = when (tr.status) {
                                 TorrentTrackerStatus.WORKING -> MaterialTheme.colorScheme.tertiary
                                 TorrentTrackerStatus.UPDATING -> Color(0xFFF59E0B)
@@ -1069,7 +1069,7 @@ fun TorrentDetailsBottomSheet(
                             }
                         }
                     } else {
-                        items(livePeers, key = { "peer_${it.ip}" }) { peer ->
+                        items(livePeers.distinctBy { it.ip }, key = { "peer_${it.ip}" }) { peer ->
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,

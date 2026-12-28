@@ -661,7 +661,8 @@ object MediaExtractor {
     private fun pageUrlForYtdlp(json: JSONObject, inputUrl: String): String =
         json.optString("webpage_url").takeIf { it.startsWith("http") } ?: inputUrl
 
-    fun sortFormats(formats: List<MediaFormat>): List<MediaFormat> = formats.sortedWith(
+    /** Best first, each id once: the lists on screen use it to tell the formats apart. */
+    fun sortFormats(formats: List<MediaFormat>): List<MediaFormat> = formats.distinctBy { it.id }.sortedWith(
         compareBy<MediaFormat> { if (it.isAudioOnly) 1 else 0 }
             .thenByDescending { it.height }
             .thenByDescending { it.fps }
@@ -714,9 +715,15 @@ object MediaExtractor {
         return name.ifBlank { MediaHttp.hostOf(url) ?: "video" }
     }
 
-    private fun extensionOf(url: String, type: String?): String {
+    private val mediaExtensions = setOf(
+        "mp4", "m4v", "mkv", "webm", "mov", "avi", "flv", "wmv", "mpg", "mpeg", "ts", "3gp", "ogv",
+        "mp3", "m4a", "aac", "ogg", "opus", "oga", "wav", "flac", "weba"
+    )
+
+    /** From the address when it ends like a video or sound file ("get.php" doesn't), else from the type. */
+    internal fun extensionOf(url: String, type: String?): String {
         val fromUrl = url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if (fromUrl.length in 2..4 && fromUrl.all { it.isLetterOrDigit() }) return fromUrl
+        if (fromUrl in mediaExtensions) return fromUrl
         return when {
             type == null -> "mp4"
             type.contains("webm") -> "webm"

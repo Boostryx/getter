@@ -477,7 +477,7 @@ fun AddTorrentPreFlightDialog(
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                             modifier = Modifier.height(28.dp)
                                         ) {
-                                            Text("All", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                                            Text(tr("All"), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
                                         }
                                         if (hasMediaFiles) {
                                             TextButton(

@@ -64,7 +64,7 @@ object DownloadManagerCore {
     }
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + unhandledCoroutineErrorHandler)
-    private val queueMutex = Mutex()
+    internal val queueMutex = Mutex()
 
     internal val _activeDownloads = MutableStateFlow<List<DownloadTask>>(emptyList())
     internal val unsavedListChanges = UnsavedListChanges()
@@ -157,6 +157,23 @@ object DownloadManagerCore {
 
     private fun bumpTaskEpoch(taskId: String): Long =
         taskControlEpochs.computeIfAbsent(taskId) { AtomicLong(0L) }.incrementAndGet()
+
+    /**
+     * Changes the live status of a download that is still running. Nothing happens once it was paused,
+     * removed or finished, so a late update from its job can't bring "Downloading" back.
+     */
+    internal fun updateDownloadingOverlay(taskId: String, change: (RuntimeTaskOverlay) -> RuntimeTaskOverlay) {
+        runtimeOverlays.computeIfPresent(taskId) { _, current ->
+            if (current.statusOverride == DownloadStatus.DOWNLOADING) change(current) else current
+        }
+    }
+
+    /** Sets the live status from the job started with [epoch], unless a newer action took the download over. */
+    internal fun setOverlayFromJob(taskId: String, epoch: Long, overlay: RuntimeTaskOverlay) {
+        runtimeOverlays.compute(taskId) { _, current ->
+            if (currentTaskEpoch(taskId) == epoch) overlay else current
+        }
+    }
 
     /** Stops a task's running job the same way pause does: invalidate it, cancel it, drop its sockets. */
     internal fun stopRunningJob(taskId: String) {
@@ -494,12 +511,7 @@ object DownloadManagerCore {
             !explicitTaskId.isNullOrBlank() -> currentList.firstOrNull { it.id == explicitTaskId }
             else -> {
                 val cleanCaptured = resolveCleanFileName(newUrl, capturedFileName)
-                currentList.firstOrNull {
-                    (it.status == DownloadStatus.NEEDS_REFRESH || it.status == DownloadStatus.FAILED || it.status == DownloadStatus.PAUSED) &&
-                        it.downloadMode != MediaDownloadMode.HLS && it.downloadMode != MediaDownloadMode.YTDLP &&
-                        (it.title.equals(cleanCaptured, ignoreCase = true) ||
-                            it.title.substringBeforeLast(".").equals(cleanCaptured.substringBeforeLast("."), ignoreCase = true))
-                }
+                currentList.firstOrNull { isRenewedLinkOf(it, cleanCaptured, newUrl, refererUrl) }
             }
         } ?: return false
         // A stream (HLS) or yt-dlp download can't take a plain file link in place of its stream; it is
@@ -858,7 +870,9 @@ object DownloadManagerCore {
             // write DOWNLOADING over the PAUSED status afterwards.
             if (dao != null && currentTaskEpoch(id) == pauseEpoch) queueMutex.withLock {
                 val existing = dao.getTaskById(id)
-                if (existing != null && currentTaskEpoch(id) == pauseEpoch) {
+                // It may have finished just before the tap.
+                val finished = existing?.status == DownloadStatus.COMPLETED.name
+                if (existing != null && !finished && currentTaskEpoch(id) == pauseEpoch) {
                     val safeBytes = max(existing.downloadedBytes, max(taskByteCounters[id]?.get() ?: 0L, frozenBytes))
                     dao.updateTaskStatusAndBytes(id, DownloadStatus.PAUSED.name, safeBytes)
                 }
@@ -989,6 +1003,9 @@ object DownloadManagerCore {
     fun redownloadTask(id: String) {
         val task = _activeDownloads.value.find { it.id == id } ?: return
         bumpTaskEpoch(id)
+        forgetSchedulerPausedId(id)
+        autoResumeReasons.remove(id)
+        if (task.scheduledStartTime != null) cancelTaskSchedule(id)
         DirectMediaStreamServer.unregisterTask(id)
         val oldJob = runningJobs.remove(id)
         oldJob?.cancel()
@@ -1003,6 +1020,14 @@ object DownloadManagerCore {
         clearStreamPlayhead(id)
         _liveSegments.update { map -> map - id }
 
+        // A finished file in a folder picked by the user is a document, which can't be downloaded into:
+        // go through a normal file again, it is moved to that folder when it's done.
+        val newPath = if (task.destinationPath.startsWith("content://", ignoreCase = true)) {
+            resolveDestinationFile(task.title, task.category).absolutePath
+        } else {
+            task.destinationPath
+        }
+
         runtimeOverlays[id] = RuntimeTaskOverlay(
             statusOverride = DownloadStatus.QUEUED,
             speedBytesPerSec = 0L,
@@ -1012,6 +1037,7 @@ object DownloadManagerCore {
         updateInMemoryTask(id) {
             it.copy(
                 status = DownloadStatus.QUEUED,
+                destinationPath = newPath,
                 downloadedBytes = 0L,
                 speedBytesPerSec = 0L,
                 activeThreads = 0,
@@ -1025,20 +1051,15 @@ object DownloadManagerCore {
             withContext(NonCancellable) {
                 runCatching { oldJob?.join() }
                 awaitFirstSave(id)
-                runCatching {
-                    val path = task.destinationPath
-                    if (!path.startsWith("content://", ignoreCase = true)) {
-                        val file = File(path)
-                        if (file.exists()) file.delete()
-                        listOf(
-                            File("$path.part"),
-                            File("$path.part.prealloc"),
-                            File("$path.vpart"),
-                            File("$path.vpart.ok"),
-                            File("$path.apart"),
-                            File("$path.apart.ok")
-                        ).forEach { if (it.exists()) it.delete() }
-                    }
+                deleteDownloadArtifacts(task.destinationPath)
+                if (newPath != task.destinationPath) {
+                    downloadDao?.updateTaskDestinationMetadata(
+                        taskId = id,
+                        title = task.title,
+                        category = task.category.name,
+                        mimeType = task.mimeType,
+                        destinationPath = newPath
+                    )
                 }
                 downloadDao?.deleteSegmentsForTask(id)
                 downloadDao?.deleteSegmentsForTask("${id}_aud")
@@ -1152,7 +1173,7 @@ object DownloadManagerCore {
                 val pathToRemove = task?.destinationPath ?: dbEntity?.destinationPath
                 pathToRemove?.let { path ->
                     if (!deleteDownloadArtifacts(path)) {
-                        toastOnMain("Couldn't delete the file. Remove it manually from your file manager.")
+                        toastOnMain(tr("Couldn't delete the file. Remove it manually from your file manager."))
                     }
                 }
             }
@@ -1229,9 +1250,20 @@ object DownloadManagerCore {
                 withTimeoutOrNull(10_000L) { inFlightJobs.forEach { runCatching { it.join() } } }
 
                 taskIds.forEach { awaitFirstSave(it) }
+                // Not what was added since the tap: waiting for the running downloads to stop takes a while.
+                val addedSince = _activeDownloads.value.mapTo(HashSet()) { it.id } - taskIds
                 val dbTasks = runCatching { downloadDao?.getAllTasksOnce() }.getOrNull().orEmpty()
-                downloadDao?.deleteAllTasks()
-                downloadDao?.deleteAllSegments()
+                    .filter { it.id !in addedSince }
+                if (addedSince.isEmpty()) {
+                    downloadDao?.deleteAllTasks()
+                    downloadDao?.deleteAllSegments()
+                } else {
+                    (taskIds + dbTasks.map { it.id }).forEach { id ->
+                        downloadDao?.deleteSegmentsForTask(id)
+                        downloadDao?.deleteSegmentsForTask("${id}_aud")
+                        downloadDao?.deleteTaskById(id)
+                    }
+                }
 
                 // Video work folders (pieces, temp merges) belong to the records just removed; nothing reuses them.
                 appContext?.let { ctx ->
