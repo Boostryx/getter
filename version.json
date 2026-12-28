@@ -1,26 +1,26 @@
 {
-  "versionCode": 12,
-  "versionName": "1.0.3",
-  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3.apk",
-  "apkSha256": "0977DF6A91D5D3D084EE7F204B853CABCE842C8398C08B4537B7CD90043BE4DF",
+  "versionCode": 14,
+  "versionName": "1.1.0",
+  "apkUrl": "https://github.com/Boostryx/getter/releases/download/v1.1.0/Getter-v1.1.0.apk",
+  "apkSha256": "B4D90E10F808DB42CB9DCEEB8552195017CC7C1B900ED427AE50F70D8B7C1EB0",
   "apks": {
     "arm64-v8a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3-arm64-v8a.apk",
-      "sha256": "3FDADB21E3E3DD27EA9971123CFA695FDBACDD679AB24507689278F996E1B266",
-      "size": 64637351
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.1.0/Getter-v1.1.0-arm64-v8a.apk",
+      "sha256": "3D2642AAB5384A12D7FB108203A89FCA933C2162AC267DF46DDD9CF319B0149A",
+      "size": 65265776
     },
     "armeabi-v7a": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3-armeabi-v7a.apk",
-      "sha256": "3BE25DC472307E449BFBCC370B2B154D95DF290935A1E3CBE5C9EE5D75D5D289",
-      "size": 57197058
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.1.0/Getter-v1.1.0-armeabi-v7a.apk",
+      "sha256": "251ED683E89EAED300345D96C9EBC98A1A358E438DB466E288E110875F99867A",
+      "size": 57825490
     },
     "x86_64": {
-      "url": "https://github.com/Boostryx/getter/releases/download/v1.0.3/Getter-v1.0.3-x86_64.apk",
-      "sha256": "EAB24AAEE68E3CA9EEA25AE757ECA64DB1A4F658386DE6C8FE1C7077361865CB",
-      "size": 67444357
+      "url": "https://github.com/Boostryx/getter/releases/download/v1.1.0/Getter-v1.1.0-x86_64.apk",
+      "sha256": "EE56B318264C32CB279FF05A4667423D4F2B2AF4F3E02AADCE6FE9D131EF035E",
+      "size": 68072782
     }
   },
-  "changelog": "Changed\n- Country flags for torrent peers are now off by default, because finding them sends the peers' IP addresses to ip-api.com. You can turn them on in Settings > Torrents.\n\nFixed\n- Country flags for torrent peers never showed up, even though the addresses were sent.",
+  "changelog": "Added\n- A Search tab that finds apps, books, papers, videos, music, pictures and torrents in one search and downloads them. You can add your own torrent sites.\n- Backup & Restore for your settings, search sources, bookmarks and lists.\n- Subtitles for videos, saved inside the file.\n- Filter lists for the ad blocker, such as HaGeZi, OISD and AdGuard.\n- Website logins, encrypted on your phone.\n- A light and a dark theme that change with your phone, and Material You colors.\n- Lite mode for heavy websites.\n\nChanged\n- YouTube qualities appear several times faster.\n- The Download video button can be moved or hidden, and Grab Page Links only ticks files.\n- New installs use Cloudflare's encrypted DNS. If you update, your DNS setting stays as it is.\n\nFixed\n- Some websites froze or crashed Getter on phones with an older graphics driver.\n- Pages that timed out on some mobile networks, or didn't open with encrypted DNS.\n- Duplicate File Alerts now work for videos too.\n- Many problems with paused, scheduled and very small downloads, and with torrents.\n\nEverything: https://github.com/Boostryx/getter/blob/v1.1.0/CHANGELOG.md",
   "mandatory": false,
-  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.0.3"
+  "releasePageUrl": "https://github.com/Boostryx/getter/releases/tag/v1.1.0"
 }
