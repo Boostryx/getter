@@ -42,6 +42,9 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Rare crashes in the list of peers, the video qualities and restored bookmarks.
 - A link shared to Getter no longer opens again when you come back to the app later.
 - Some messages were always in English.
+- Some websites, such as ones with a Christmas look, no longer freeze and crash Getter on phones with an older graphics driver.
+- Websites open quickly on mobile networks where one kind of internet address doesn't answer, instead of timing out.
+- With encrypted DNS on, some websites showed "Webpage not available" when they were the first page after starting Getter.
 - A website that crashes Getter is no longer opened again by itself at the next start, which crashed it over and over. You choose how to open it.
 
 ## [1.1.0-beta.1] - 2026-12-26

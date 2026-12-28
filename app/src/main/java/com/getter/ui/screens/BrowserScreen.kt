@@ -189,6 +189,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.getter.browser.GraphicsDriver
 import com.getter.browser.PageCrashGuard
 import com.getter.browser.AdBlockEngine
 import com.getter.browser.BookmarkToggleResult
@@ -434,7 +435,7 @@ fun BrowserScreen(
     val mdmPageJs = remember { loadAssetScript(context, "mdm_page.js") }
     val mediaSnifferJs = remember { BridgeToken.inject(loadAssetScript(context, "media_sniffer.js"), bridgeToken) }
     val blobBridgeJs = remember { loadAssetScript(context, "blob_bridge.js") }
-    val litePageJs = remember { loadAssetScript(context, "lite_page.js") }
+    val pageGraphicsJs = remember { loadAssetScript(context, "page_graphics.js") }
     val cosmeticFilterJs = remember {
         buildCosmeticFilterScript(CosmeticRules.toCss(loadAssetText(context, "filters/cosmetic_rules.txt")))
     }
@@ -1652,8 +1653,11 @@ fun BrowserScreen(
                     }
 
                     @JavascriptInterface
-                    fun isLitePage(pageUrl: String?): Boolean =
-                        isHostWhitelisted(resolveTabHost(pageUrl), UserPreferencesManager.browserLiteHosts.value)
+                    fun graphicsMode(pageUrl: String?): String = when {
+                        isHostWhitelisted(resolveTabHost(pageUrl), UserPreferencesManager.browserLiteHosts.value) -> "lite"
+                        GraphicsDriver.crashesOnBigPaintings -> "careful"
+                        else -> ""
+                    }
 
                     // Iframes pass a blank address: the tab's own page decides.
                     @JavascriptInterface
@@ -1834,8 +1838,8 @@ fun BrowserScreen(
 
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 try {
-                    if (litePageJs.isNotBlank()) {
-                        WebViewCompat.addDocumentStartJavaScript(this, litePageJs, setOf("*"))
+                    if (pageGraphicsJs.isNotBlank()) {
+                        WebViewCompat.addDocumentStartJavaScript(this, pageGraphicsJs, setOf("*"))
                     }
                     if (ublockDefuserJs.isNotBlank()) {
                         WebViewCompat.addDocumentStartJavaScript(this, ublockDefuserJs, setOf("*"))

@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.net.Authenticator
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -22,7 +23,10 @@ import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLSocket
@@ -197,6 +201,10 @@ object DnsOverHttpsResolver {
     private val ipv4Regex = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
     private const val DOH_CACHE_TTL_MS = 300_000L
 
+    private val ipv6Cache = ConcurrentHashMap<String, CachedEntry>()
+    private const val IPV6_PATIENCE_MS = 1_500L
+    private val lookups = Executors.newCachedThreadPool { task -> Thread(task, "ipv6-lookup").apply { isDaemon = true } }
+
     // Some networks block encrypted DNS. Without this, every new site would wait for it again.
     private val blocked = FailurePause<DnsProvider>(failures = 2, pauseMs = 60_000L)
 
@@ -204,6 +212,7 @@ object DnsOverHttpsResolver {
         cache.clear()
         blocked.clear()
         inFlightLocks.clear()
+        ipv6Cache.clear()
         DnsRescue.forgetUnreachable()
     }
 
@@ -271,6 +280,37 @@ object DnsOverHttpsResolver {
 
         return null
     }
+
+    /**
+     * The IPv4 and IPv6 addresses of [host], for a connection that can try several. [resolveHost] only asks
+     * for IPv6 when there is no IPv4. Blocking.
+     */
+    fun resolveBothKinds(host: String): List<InetAddress> {
+        val provider = UserPreferencesManager.dnsProvider.value
+        if (provider == DnsProvider.SYSTEM || DnsRescue.isLocalName(host) || !hasIpv6()) return resolveHost(host).toList()
+        val ipv6 = CompletableFuture.supplyAsync({ resolveIpv6(host, provider) }, lookups)
+        val ipv4 = resolveHost(host).toList()
+        // A DNS that blocks the site says so with an address that can't be used: respect that.
+        if (ipv4.any { it.isAnyLocalAddress || it.isLoopbackAddress }) return ipv4
+        return ipv4 + runCatching { ipv6.get(IPV6_PATIENCE_MS, TimeUnit.MILLISECONDS) }.getOrDefault(emptyList())
+    }
+
+    private fun resolveIpv6(host: String, provider: DnsProvider): List<InetAddress> {
+        if (ipv4Regex.matches(host) || host.contains(':')) return emptyList()
+        val key = "${provider.name}:$host"
+        val now = System.currentTimeMillis()
+        ipv6Cache[key]?.takeIf { it.expiresAtMs > now }?.let { return it.addresses }
+        val found = runCatching { queryDohRecord(host, provider, qType = 28) }.getOrNull() ?: return emptyList()
+        if (ipv6Cache.size > 256) ipv6Cache.clear()
+        // Also remembers that a site has none.
+        ipv6Cache[key] = CachedEntry(found, now + DOH_CACHE_TTL_MS)
+        return found
+    }
+
+    /** Whether the network has IPv6 at all. Connecting a datagram socket sends nothing, it only looks for a route. */
+    private fun hasIpv6(): Boolean = runCatching {
+        DatagramSocket().use { it.connect(InetAddress.getByName("2606:4700:4700::1111"), 53) }
+    }.isSuccess
 
     fun resolveVia(host: String, provider: DnsProvider): List<InetAddress> =
         runCatching { queryDohAddresses(host, provider) }.getOrDefault(emptyList())
