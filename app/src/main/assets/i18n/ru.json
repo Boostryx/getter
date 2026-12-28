@@ -1658,5 +1658,9 @@
  "Open page": "Открыть страницу",
  "Hidden on this page. You still find “Download Video” in the menu.": "Скрыто на этой странице. «Скачать видео» есть в меню.",
  "The site has nothing at this address (error 404)": "По этому адресу на сайте ничего нет (ошибка 404)",
- "The site refused the request (error 403). Open the page in Getter's browser and try again there": "Сайт отклонил запрос (ошибка 403). Откройте страницу в браузере Getter и попробуйте там ещё раз"
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "Сайт отклонил запрос (ошибка 403). Откройте страницу в браузере Getter и попробуйте там ещё раз",
+ "Free and Open Source": "Свободное ПО с открытым кодом",
+ "Source Code": "Исходный код",
+ "License": "Лицензия",
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter — свободное ПО под лицензией GNU General Public License v3.0. Его можно использовать, изучать, изменять и распространять. Без каких-либо гарантий."
 }

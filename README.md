@@ -4,7 +4,7 @@
 
 # Getter
 
-**A fast, free download manager for Android, with a built-in torrent client, ad-blocking browser and video downloader.**
+**A fast, free download manager for Android, with a built-in torrent client, ad-blocking browser, video downloader and search.**
 
 No ads. No tracking. No paywalls.
 
@@ -52,6 +52,12 @@ No ads. No tracking. No paywalls.
 - Pause and resume anytime, even after closing the app
 - Stream videos in VLC while they download
 - Queue, batch import, scheduler and per-download speed limits
+- Checks finished files against a website's checksum
+
+**Search**
+- Finds apps, books, papers, videos, music, pictures and torrents in one search, and downloads them
+- Asks F-Droid, GitHub, Open Library, arXiv, the Internet Archive, YouTube, SoundCloud, Wikimedia Commons, Openverse and FOSS Torrents directly
+- Add your own torrent sites from a list, with a link, or through your own Jackett or Prowlarr
 
 **Torrents and magnet links**
 - Built-in BitTorrent client with DHT, PEX and encryption
@@ -59,18 +65,22 @@ No ads. No tracking. No paywalls.
 - Stop seeding automatically at a set ratio or on mobile data
 
 **Browser and video downloader**
-- Blocks ads, popups and invisible click traps
+- Blocks ads, popups and invisible click traps, with filter lists such as HaGeZi, OISD and AdGuard
 - Finds videos and playlists on a page and downloads them in the quality you pick, using yt-dlp and FFmpeg
-- Incognito tabs and bookmarks
+- Saves subtitles inside the video, in the languages you choose
+- Incognito tabs, bookmarks, and a Lite mode for heavy websites
 
 **Private and safe**
 - No ads, no analytics, no tracking
 - Scans downloaded files and warns about risky ones
 - Encrypted DNS (Cloudflare, Google, AdGuard, Quad9), HTTP and SOCKS5 proxies
 - Wi-Fi-only mode and daily mobile data caps
+- Website logins, encrypted on your phone
 
 **Customisable**
-- Material 3 design with 13 dark, light and AMOLED themes, or your own colour
+- Material 3 design with 13 dark, light and AMOLED themes, your own colour, or Material You colours from your wallpaper
+- Light and dark theme that change together with your phone
+- Backup and restore of settings, bookmarks and lists
 - Choice of fonts, phone and tablet layouts, 10 languages
 - Nerd Mode for live connection stats, latency, CDN and raw HTTP headers
 

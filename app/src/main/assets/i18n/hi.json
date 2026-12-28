@@ -1660,5 +1660,9 @@
  "Open page": "पेज खोलें",
  "Hidden on this page. You still find “Download Video” in the menu.": "इस पेज पर छिपाया गया। “वीडियो डाउनलोड करें” अब भी मेन्यू में है।",
  "The site has nothing at this address (error 404)": "साइट पर इस पते पर कुछ नहीं है (त्रुटि 404)",
- "The site refused the request (error 403). Open the page in Getter's browser and try again there": "साइट ने अनुरोध ठुकरा दिया (त्रुटि 403)। पेज को Getter के ब्राउज़र में खोलें और वहाँ फिर से कोशिश करें"
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "साइट ने अनुरोध ठुकरा दिया (त्रुटि 403)। पेज को Getter के ब्राउज़र में खोलें और वहाँ फिर से कोशिश करें",
+ "Free and Open Source": "मुफ़्त और ओपन सोर्स",
+ "Source Code": "सोर्स कोड",
+ "License": "लाइसेंस",
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter, GNU General Public License v3.0 के तहत मुफ़्त सॉफ़्टवेयर है। आप इसे इस्तेमाल कर सकते हैं, समझ सकते हैं, बदल सकते हैं और साझा कर सकते हैं। इसके साथ कोई वारंटी नहीं है।"
 }

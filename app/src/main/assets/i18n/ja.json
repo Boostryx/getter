@@ -1660,5 +1660,9 @@
  "Open page": "ページを開く",
  "Hidden on this page. You still find “Download Video” in the menu.": "このページでは非表示にしました。「動画をダウンロード」はメニューから使えます。",
  "The site has nothing at this address (error 404)": "このアドレスには何もありません（エラー 404）",
- "The site refused the request (error 403). Open the page in Getter's browser and try again there": "サイトがリクエストを拒否しました（エラー 403）。Getter のブラウザでページを開き、そこでもう一度お試しください"
+ "The site refused the request (error 403). Open the page in Getter's browser and try again there": "サイトがリクエストを拒否しました（エラー 403）。Getter のブラウザでページを開き、そこでもう一度お試しください",
+ "Free and Open Source": "無料のオープンソース",
+ "Source Code": "ソースコード",
+ "License": "ライセンス",
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter は GNU General Public License v3.0 に基づくフリーソフトウェアです。自由に使用、研究、変更、共有できます。保証は一切ありません。"
 }
