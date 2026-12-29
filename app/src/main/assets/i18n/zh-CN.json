@@ -469,7 +469,6 @@
  "Size unknown": "大小未知",
  "Download File Info": "下载文件信息",
  "Unlocked via {0} CDN": "已通过 {0} CDN 解锁",
- "Server returned a webpage instead of a direct binary.": "服务器返回了网页而不是直接文件。",
  "Probe: {0}": "探测：{0}",
  "Retry Probe": "重新探测",
  "Category": "分类",
@@ -1665,5 +1664,10 @@
  "Free and Open Source": "自由开源",
  "Source Code": "源代码",
  "License": "许可证",
- "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter 是依据 GNU General Public License v3.0 发布的自由软件。你可以使用、研究、修改和分享它。不提供任何担保。"
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter 是依据 GNU General Public License v3.0 发布的自由软件。你可以使用、研究、修改和分享它。不提供任何担保。",
+ "The file isn't there anymore (error {0}).": "文件已不存在（错误 {0}）。",
+ "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "网站把此文件给了浏览器，但没有给 Getter。请重试，或在网站页面上再次点按下载。",
+ "This link leads to a web page, not to a file.": "此链接指向网页，而不是文件。",
+ "The site has a problem and can't send this file right now (error {0}).": "网站出现问题，目前无法发送此文件（错误 {0}）。",
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "网站拒绝了此下载（错误 {0}）。请打开页面：可能需要登录或确认您是真人。"
 }

@@ -952,7 +952,10 @@ object NetworkConnectionFactory {
         readTimeoutMs: Int,
         maxRedirects: Int = 6,
         extraHeaders: Map<String, String> = emptyMap(),
-        redirectCache: RedirectCache = RedirectCache.OFF
+        redirectCache: RedirectCache = RedirectCache.OFF,
+        // Browsers say where a request comes from when a player on the page asks, but not for a download.
+        // Some servers refuse a download that does.
+        sendOrigin: Boolean = false
     ): HttpURLConnection {
         val cacheKey = resolvedTargetKey(rawUrl, cookies)
         if (redirectCache == RedirectCache.USE) {
@@ -963,7 +966,8 @@ object NetworkConnectionFactory {
                     walkRedirects(
                         originUrl = rawUrl, startUrl = cached.url, method = method, rangeHeader = rangeHeader,
                         cookies = cookies, userAgent = userAgent, refererUrl = refererUrl,
-                        readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders
+                        readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders,
+                        sendOrigin = sendOrigin
                     )
                 }.getOrNull()
                 if (viaCache != null) {
@@ -979,7 +983,8 @@ object NetworkConnectionFactory {
         val conn = walkRedirects(
             originUrl = rawUrl, startUrl = rawUrl, method = method, rangeHeader = rangeHeader,
             cookies = cookies, userAgent = userAgent, refererUrl = refererUrl,
-            readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders
+            readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders,
+            sendOrigin = sendOrigin
         )
         if (redirectCache != RedirectCache.OFF) {
             val finalUrl = finalUrlOf(conn).orEmpty()
@@ -1004,7 +1009,8 @@ object NetworkConnectionFactory {
         refererUrl: String?,
         readTimeoutMs: Int,
         maxRedirects: Int,
-        extraHeaders: Map<String, String>
+        extraHeaders: Map<String, String>,
+        sendOrigin: Boolean
     ): HttpURLConnection {
         var currentUrl = startUrl
         var redirects = 0
@@ -1038,7 +1044,7 @@ object NetworkConnectionFactory {
                 setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent(currentHost))
                 refererUrl?.takeIf { it.isNotBlank() }?.let { ref ->
                     setRequestProperty("Referer", ref)
-                    runCatching {
+                    if (sendOrigin) runCatching {
                         val parsedRef = URL(ref)
                         val refPort = if (parsedRef.port > 0 && parsedRef.port != parsedRef.defaultPort) ":${parsedRef.port}" else ""
                         if (parsedRef.protocol.equals("http", true) || parsedRef.protocol.equals("https", true)) {

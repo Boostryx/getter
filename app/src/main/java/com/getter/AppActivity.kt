@@ -171,6 +171,9 @@ class AppActivity : ComponentActivity() {
                             _pendingTorrentRequest.value = IncomingTorrentRequest(contentUri = uri)
                         }
                     }
+                    uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true) -> {
+                        _pendingSharedPreFlight.value = PreFlightRequest(url = uriStr)
+                    }
                 }
             }
             Intent.ACTION_SEND -> {

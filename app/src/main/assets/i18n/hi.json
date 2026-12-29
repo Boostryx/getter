@@ -468,7 +468,6 @@
  "Size unknown": "आकार अज्ञात",
  "Download File Info": "डाउनलोड फ़ाइल जानकारी",
  "Unlocked via {0} CDN": "{0} CDN से अनलॉक",
- "Server returned a webpage instead of a direct binary.": "सर्वर ने सीधी फ़ाइल के बजाय एक वेबपेज लौटाया।",
  "Probe: {0}": "जांच: {0}",
  "Retry Probe": "फिर से जांचें",
  "Category": "श्रेणी",
@@ -1664,5 +1663,10 @@
  "Free and Open Source": "मुफ़्त और ओपन सोर्स",
  "Source Code": "सोर्स कोड",
  "License": "लाइसेंस",
- "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter, GNU General Public License v3.0 के तहत मुफ़्त सॉफ़्टवेयर है। आप इसे इस्तेमाल कर सकते हैं, समझ सकते हैं, बदल सकते हैं और साझा कर सकते हैं। इसके साथ कोई वारंटी नहीं है।"
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter, GNU General Public License v3.0 के तहत मुफ़्त सॉफ़्टवेयर है। आप इसे इस्तेमाल कर सकते हैं, समझ सकते हैं, बदल सकते हैं और साझा कर सकते हैं। इसके साथ कोई वारंटी नहीं है।",
+ "The file isn't there anymore (error {0}).": "फ़ाइल अब वहाँ नहीं है (त्रुटि {0})।",
+ "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "साइट ने यह फ़ाइल ब्राउज़र को दी, लेकिन Getter को नहीं। फिर से कोशिश करें, या साइट के पेज पर डाउनलोड को दोबारा टैप करें।",
+ "This link leads to a web page, not to a file.": "यह लिंक किसी फ़ाइल पर नहीं, बल्कि एक वेब पेज पर जाता है।",
+ "The site has a problem and can't send this file right now (error {0}).": "साइट में कोई समस्या है और वह अभी यह फ़ाइल नहीं भेज सकती (त्रुटि {0})।",
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "साइट ने यह डाउनलोड अस्वीकार कर दिया (त्रुटि {0})। पेज खोलें: हो सकता है आपको साइन इन करना हो या पुष्टि करनी हो कि आप इंसान हैं।"
 }

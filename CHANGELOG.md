@@ -4,6 +4,16 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Getter shows up in Firefox and other apps that can hand downloads to another app. In Firefox, turn on "External download manager" in its settings.
+- When a link you share or paste leads to a web page, Getter offers to look for a video on it, whatever the site.
+
+### Fixed
+- APKs and other files are no longer taken for web pages when a server labels them wrongly.
+- When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.
+- "Open page" no longer leads back to the same window again and again.
+- Some servers refused downloads started in Getter's browser.
+
 ## [1.1.0] - 2026-12-28
 
 Everything from 1.1.0-beta.1 below, and:

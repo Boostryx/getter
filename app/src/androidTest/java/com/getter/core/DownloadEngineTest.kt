@@ -443,6 +443,33 @@ class DownloadEngineTest {
         assertEquals(1, file.requests.size)
     }
 
+    @Test
+    fun aFileThatIsCalledAPageIsDownloaded() {
+        val file = TestFile(size = 3 * MB, contentType = "text/html; charset=utf-8")
+        val url = server.add("app.apk", file)
+        val result = runBlocking { DownloadManagerCore.probeForPreFlight(url) }.getOrThrow()
+        assertFalse(result.isHtmlWarning)
+        assertFalse(result.isRefused)
+        assertEquals("application/vnd.android.package-archive", result.mimeType)
+        assertComplete(add(url, start = true), file)
+        val oneConnection = TestFile(size = 3 * MB, contentType = "text/html", ranges = false)
+        assertComplete(add(server.add("other.apk", oneConnection), start = true), oneConnection)
+    }
+
+    @Test
+    fun aPageAndAnErrorAreToldApart() {
+        val page = TestFile(size = 0, contentType = "text/html", text = "<!DOCTYPE html><html></html>")
+        val gone = TestFile(size = 0, contentType = "text/html", text = "<html>Not found</html>", status = 404)
+        val onPage = runBlocking { DownloadManagerCore.probeForPreFlight(server.add("page.apk", page)) }.getOrThrow()
+        assertTrue(onPage.isHtmlWarning)
+        assertFalse(onPage.isRefused)
+        val onError = runBlocking { DownloadManagerCore.probeForPreFlight(server.add("gone.apk", gone)) }.getOrThrow()
+        assertFalse(onError.isHtmlWarning)
+        assertTrue(onError.isRefused)
+        assertEquals(404, onError.responseCode)
+        assertEquals(-1L, onError.contentLength)
+    }
+
     // ---- The queue and the user's actions ----
 
     @Test

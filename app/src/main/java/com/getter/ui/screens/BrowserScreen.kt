@@ -364,8 +364,10 @@ fun BrowserScreen(
         mimeType: String,
         cookies: String,
         userAgent: String,
-        refererUrl: String
-    ) -> Unit = { _, _, _, _, _, _ -> },
+        refererUrl: String,
+        // The server answered the browser with a file, not only a link that looks like one.
+        browserGotFile: Boolean
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
     // True while a page video is fullscreen, so the app shell can hide its own navigation.
     onFullscreenChanged: (Boolean) -> Unit = {},
     // A site's file is open that Search can use.
@@ -1780,7 +1782,7 @@ fun BrowserScreen(
                                             val originReferer = this@apply.url?.takeIf { it.startsWith("http", true) }
                                                 ?: liveTab?.url?.takeIf { it.startsWith("http", true) }
                                                 ?: childTabOrigins[tab.id].orEmpty()
-                                            onStartDownload(fileName, linkUrl, mime, cookieStr, ua, originReferer)
+                                            onStartDownload(fileName, linkUrl, mime, cookieStr, ua, originReferer, false)
                                         }
                                         return """{"taken": true}"""
                                     }
@@ -2009,7 +2011,7 @@ fun BrowserScreen(
                         val fileName = browserFileName(targetUrl, null, mime)
                         val cookieStr = tabCookieManager.getCookie(targetUrl).orEmpty()
                         val ua = view?.settings?.userAgentString ?: defaultMobileUa
-                        onStartDownload(fileName, targetUrl, mime, cookieStr, ua, pageOriginUrl)
+                        onStartDownload(fileName, targetUrl, mime, cookieStr, ua, pageOriginUrl, false)
                         if ((rawViewUrl.isBlank() || rawViewUrl == "about:blank") &&
                             tabManager.tabs.value.size > 1
                         ) {
@@ -2668,7 +2670,7 @@ fun BrowserScreen(
                         val fileName = browserFileName(candidateUrl, null, mime)
                         val cookieStr = tabCookieManager.getCookie(candidateUrl).orEmpty()
                         val ua = view?.settings?.userAgentString ?: defaultMobileUa
-                        onStartDownload(fileName, candidateUrl, mime, cookieStr, ua, parentUrl)
+                        onStartDownload(fileName, candidateUrl, mime, cookieStr, ua, parentUrl, false)
                         return false
                     }
 
@@ -2870,7 +2872,7 @@ fun BrowserScreen(
                     if (isTorrentDownload) {
                         onOpenTorrentSource(url, cookieStr, ua)
                     } else {
-                        onStartDownload(fileName, url, resolvedMime, cookieStr, ua, originReferer)
+                        onStartDownload(fileName, url, resolvedMime, cookieStr, ua, originReferer, true)
                     }
                     if ((currentViewUrl.isBlank() || currentViewUrl == "about:blank") &&
                         tabManager.tabs.value.size > 1
@@ -4548,7 +4550,9 @@ fun BrowserScreen(
             tabManager = tabManager,
             currentWebView = { webViewPool[activeTab.id] },
             defaultMobileUa = defaultMobileUa,
-            onStartDownload = onStartDownload,
+            onStartDownload = { title, url, mime, cookies, userAgent, refererUrl ->
+                onStartDownload(title, url, mime, cookies, userAgent, refererUrl, false)
+            },
             saveDataDownload = { runner, url, name, pageUrl -> saveDataDownload(runner, url, name, pageUrl) },
             saveBlobDownload = { tabId, runner, url, name, mimeHint, pageUrl ->
                 saveBlobDownload(tabId, runner, url, name, mimeHint, pageUrl)

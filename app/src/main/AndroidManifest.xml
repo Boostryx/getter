@@ -120,6 +120,24 @@
             </intent-filter>
         </activity>
 
+        <!--
+            Downloads other apps hand over, such as Firefox with an external download manager. It must only take
+            links with a file type: Firefox leaves out apps that open plain web links, as it takes them for browsers.
+        -->
+        <activity-alias
+            android:name=".DownloadLink"
+            android:exported="true"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Home screen entries: one is enabled at a time (see AppIcon). ".MainActivity" was the activity's
              own name before, so home screen icons from earlier versions keep working. -->
         <activity-alias

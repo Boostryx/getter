@@ -3,6 +3,7 @@ package com.getter.core
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
@@ -20,6 +21,9 @@ import java.io.FileInputStream
 import java.io.IOException
 
 object SystemFileIntegration {
+
+    /** Where other apps hand over downloads. It takes videos too, so it must be left out when choosing a player. */
+    fun downloadEntry(context: Context) = ComponentName(context.packageName, "com.getter.DownloadLink")
 
     data class PickedFolderResult(
         val fileSystemPath: String?,

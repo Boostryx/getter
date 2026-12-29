@@ -463,15 +463,15 @@ object DownloadManagerCore {
                     ?: debridResult?.fileName?.takeIf { it.isNotBlank() }
                     ?: fallbackName
             )
-            val rawMime = probe.mimeType?.takeIf { it.isNotBlank() && probe.loginSite == null }
+            // Without the file, the answer only describes the error.
+            val hasFile = probe.responseCode in 200..299 && probe.loginSite == null
+            val rawMime = probe.mimeType?.takeIf { it.isNotBlank() && hasFile }
                 ?: inferMimeType(resolvedName, effectiveUrl)
-            val isHtml = rawMime.startsWith("text/html", ignoreCase = true) &&
-                !resolvedName.endsWith(".html", ignoreCase = true) &&
-                !resolvedName.endsWith(".htm", ignoreCase = true)
+            val isHtml = hasFile && probe.detectedHtmlPage && !isWebPageName(resolvedName)
             val ext = resolvedName.substringAfterLast('.', "").uppercase(Locale.ROOT)
                 .ifBlank { MdmFileUtils.extractMatchedMdmExtension(effectiveUrl)?.uppercase(Locale.ROOT) ?: "FILE" }
             val suggestedCat = MdmFileUtils.classifyCategory(resolvedName, effectiveUrl, rawMime)
-            val resolvedLength = if (probe.contentLength > 0L && probe.loginSite == null) {
+            val resolvedLength = if (probe.contentLength > 0L && hasFile) {
                 probe.contentLength
             } else {
                 debridResult?.fileSize ?: -1L

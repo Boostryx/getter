@@ -468,7 +468,6 @@
  "Size unknown": "Размер неизвестен",
  "Download File Info": "Информация о файле",
  "Unlocked via {0} CDN": "Разблокировано через CDN {0}",
- "Server returned a webpage instead of a direct binary.": "Сервер вернул веб-страницу вместо прямого файла.",
  "Probe: {0}": "Проверка: {0}",
  "Retry Probe": "Повторить проверку",
  "Category": "Категория",
@@ -1662,5 +1661,10 @@
  "Free and Open Source": "Свободное ПО с открытым кодом",
  "Source Code": "Исходный код",
  "License": "Лицензия",
- "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter — свободное ПО под лицензией GNU General Public License v3.0. Его можно использовать, изучать, изменять и распространять. Без каких-либо гарантий."
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter — свободное ПО под лицензией GNU General Public License v3.0. Его можно использовать, изучать, изменять и распространять. Без каких-либо гарантий.",
+ "The file isn't there anymore (error {0}).": "Файла там больше нет (ошибка {0}).",
+ "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "Сайт отдал этот файл браузеру, но не Getter. Повторите попытку или снова нажмите на загрузку на странице сайта.",
+ "This link leads to a web page, not to a file.": "Эта ссылка ведет на веб-страницу, а не на файл.",
+ "The site has a problem and can't send this file right now (error {0}).": "На сайте неполадки, и он сейчас не может отправить этот файл (ошибка {0}).",
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "Сайт отклонил эту загрузку (ошибка {0}). Откройте страницу: возможно, нужно войти или подтвердить, что вы человек."
 }

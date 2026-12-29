@@ -463,7 +463,6 @@
  "Size unknown": "Tamaño desconocido",
  "Download File Info": "Información del archivo",
  "Unlocked via {0} CDN": "Desbloqueado mediante la CDN {0}",
- "Server returned a webpage instead of a direct binary.": "El servidor devolvió una página web en lugar de un archivo directo.",
  "Probe: {0}": "Comprobación: {0}",
  "Retry Probe": "Reintentar comprobación",
  "Category": "Categoría",
@@ -1649,5 +1648,10 @@
  "Free and Open Source": "Libre y de código abierto",
  "Source Code": "Código fuente",
  "License": "Licencia",
- "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter es software libre bajo la GNU General Public License v3.0. Puedes usarlo, estudiarlo, modificarlo y compartirlo. Se ofrece sin ninguna garantía."
+ "Getter is free software under the GNU General Public License v3.0. You can use, study, change and share it. It comes without any warranty.": "Getter es software libre bajo la GNU General Public License v3.0. Puedes usarlo, estudiarlo, modificarlo y compartirlo. Se ofrece sin ninguna garantía.",
+ "The file isn't there anymore (error {0}).": "El archivo ya no está ahí (error {0}).",
+ "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "El sitio dio este archivo al navegador, pero no a Getter. Reinténtalo o vuelve a tocar la descarga en la página del sitio.",
+ "This link leads to a web page, not to a file.": "Este enlace lleva a una página web, no a un archivo.",
+ "The site has a problem and can't send this file right now (error {0}).": "El sitio tiene un problema y no puede enviar este archivo ahora (error {0}).",
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "El sitio rechazó esta descarga (error {0}). Abre la página: quizá tengas que iniciar sesión o confirmar que eres humano."
 }

@@ -57,7 +57,10 @@ data class PreFlightProbeResult(
     val debridProvider: String? = null,
     /** The site that wants a user name and password first. What else is known then describes its refusal, not the file. */
     val loginSite: String? = null
-)
+) {
+    /** The server answered with an error instead of the file. */
+    val isRefused: Boolean get() = responseCode !in 200..299 && loginSite == null
+}
 
 enum class DuplicateMatchType {
     SAME_URL,

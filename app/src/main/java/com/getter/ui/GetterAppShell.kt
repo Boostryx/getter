@@ -152,7 +152,9 @@ data class PreFlightRequest(
     val cookies: String? = null,
     val userAgent: String? = null,
     val refererUrl: String? = null,
-    val fromBrowser: Boolean = false
+    val fromBrowser: Boolean = false,
+    // The browser was about to save a file from this link.
+    val browserGotFile: Boolean = false
 )
 
 data class IncomingTorrentRequest(
@@ -727,7 +729,7 @@ fun GetterAppShell(
                                     userAgent = userAgent.ifBlank { null }
                                 )
                             },
-                            onStartDownload = { title, url, _, cookies, userAgent, refererUrl ->
+                            onStartDownload = { title, url, _, cookies, userAgent, refererUrl, browserGotFile ->
                                 val matchedExisting = DownloadManagerCore.tryRefreshOrMatchExpiredTask(
                                     explicitTaskId = refreshingTaskId,
                                     capturedFileName = title,
@@ -750,7 +752,8 @@ fun GetterAppShell(
                                         cookies = cookies.ifBlank { null },
                                         userAgent = userAgent.ifBlank { null },
                                         refererUrl = refererUrl.ifBlank { null },
-                                        fromBrowser = true
+                                        fromBrowser = true,
+                                        browserGotFile = browserGotFile
                                     )
                                 }
                             }
@@ -1196,7 +1199,13 @@ fun GetterAppShell(
             refererUrl = req.refererUrl,
             defaultThreads = maxConnections,
             showFilePreviews = showFilePreviews,
+            browserGotFile = req.browserGotFile,
+            fromBrowser = req.fromBrowser,
             onDismiss = { pendingPreFlight = null },
+            onFindVideo = { page ->
+                pendingPreFlight = null
+                mediaFinderUrl = page
+            },
             onOpenPage = { page ->
                 pendingPreFlight = null
                 openUrlInBrowser(page, inNewTab = true, fromOpenTab = req.fromBrowser)
