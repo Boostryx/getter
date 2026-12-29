@@ -35,14 +35,16 @@ No ads. No tracking. No paywalls.
 
 <div align="center">
 
-<img src="docs/screenshots/1-downloads.png" width="32%" alt="Downloads list with live speed. Up to 32 connections per file, with pause and resume." />
-<img src="docs/screenshots/2-video.png" width="32%" alt="Video found on a web page, with a choice of quality before downloading." />
-<img src="docs/screenshots/3-torrents.png" width="32%" alt="Three torrents downloading, each playable while it downloads." />
-<img src="docs/screenshots/4-browser.png" width="32%" alt="Ad and Popup Shield in the built-in browser, showing blocked trackers." />
-<img src="docs/screenshots/5-search.png" width="32%" alt="Search tab for apps, books, videos, music, pictures and torrents, with picture results for the film Sintel." />
-<img src="docs/screenshots/6-themes.png" width="32%" alt="Getter in green, sand and indigo themes, with the option to match the phone's light and dark mode." />
+<img src="docs/screenshots/1-connections.webp" width="49%" alt="Nerd Mode showing one download split into 32 connections, each with its own progress bar." />
+<img src="docs/screenshots/2-video.webp" width="49%" alt="Video found on a web page, with a choice of qualities from 1080p60 to 480p." />
+<img src="docs/screenshots/3-search.webp" width="49%" alt="Search tab for apps, books, videos, music, pictures and torrents." />
+<img src="docs/screenshots/4-torrents.webp" width="49%" alt="Torrents downloading, with a Stream Now button to watch them already." />
+<img src="docs/screenshots/5-resume.webp" width="49%" alt="A download at 76 percent, with pause, resume and Stream Now." />
+<img src="docs/screenshots/6-shield.webp" width="49%" alt="Ad and Popup Shield with 37 trackers blocked and a filter list of 241,830 domains." />
+<img src="docs/screenshots/7-debrid.webp" width="49%" alt="Debrid settings with fields for a Real-Debrid and an AllDebrid key." />
+<img src="docs/screenshots/8-themes.webp" width="49%" alt="Getter in different dark and light themes." />
 
-<sub>Tap an image to see it full size. The films shown, Sintel, Big Buck Bunny and Tears of Steel, are © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
+<sub>Tap an image to see it full size. The film shown, Big Buck Bunny, is © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</sub>
 
 </div>
 
