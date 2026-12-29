@@ -303,6 +303,40 @@ class MediaCoreTest {
         endings.map { MediaFormat(id = it, url = "https://x.example/v.$it", mode = null, ext = it) }, "generic"
     )
 
+    private fun sized(width: Int, height: Int) =
+        MediaFormat(id = "$width-$height", url = "https://x.example/$width-$height.mp4", mode = null, width = width, height = height, ext = "mp4")
+
+    private fun withSizes(vararg formats: MediaFormat) =
+        MediaItem("a", "https://x.example/", null, 0.0, formats.toList(), "generic")
+
+    @Test
+    fun qualityNamesFitUprightAndWideVideos() {
+        assertEquals(1080, sized(1920, 1080).qualityClass)
+        assertEquals(1080, sized(1080, 1920).qualityClass)
+        assertEquals(1080, sized(1920, 804).qualityClass)
+        assertEquals(720, sized(0, 720).qualityClass)
+        assertEquals(0, sized(0, 0).qualityClass)
+    }
+
+    @Test
+    fun onlyThePreferredQualityStartsWithoutAsking() {
+        val item = withSizes(sized(1920, 1080), sized(1280, 720))
+        assertEquals(720, MediaExtractor.preferredChoice(item, PreferredQuality.P720)?.height)
+        assertEquals(1080, MediaExtractor.preferredChoice(item, PreferredQuality.BEST)?.height)
+        assertNull(MediaExtractor.preferredChoice(item, PreferredQuality.P480))
+        assertNull(MediaExtractor.preferredChoice(item, PreferredQuality.AUDIO))
+        assertNull(MediaExtractor.preferredChoice(item.copy(isLive = true), PreferredQuality.BEST))
+        assertNull(MediaExtractor.preferredChoice(item.copy(drmProtected = true), PreferredQuality.BEST))
+        assertEquals(804, MediaExtractor.preferredChoice(withSizes(sized(1920, 804)), PreferredQuality.P1080)?.height)
+    }
+
+    @Test
+    fun audioOnlyIsPreferredWhenChosen() {
+        val sound = MediaFormat(id = "s", url = "https://x.example/s.m4a", mode = null, ext = "m4a", isAudioOnly = true)
+        assertEquals("s", MediaExtractor.preferredChoice(withSizes(sized(1280, 720), sound), PreferredQuality.AUDIO)?.id)
+        assertEquals("a song has no video quality", "s", MediaExtractor.preferredChoice(withSizes(sound), PreferredQuality.P1080)?.id)
+    }
+
     @Test
     fun oggVideosAreTheLastChoice() {
         assertEquals("mp4", MediaExtractor.recommended(video("a", "ogv", "mp4")).first().ext)

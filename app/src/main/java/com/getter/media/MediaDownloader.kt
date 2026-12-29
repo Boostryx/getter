@@ -21,6 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 import com.getter.core.FilePreallocator
 import com.getter.core.UserPreferencesManager
+import com.getter.core.cleanMediaTitle
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -42,6 +43,8 @@ interface MediaTransferHost {
     fun accountOnly(bytes: Long)
     fun setTotalBytes(bytes: Long)
     fun setStage(message: String?)
+    /** The video's title, for a download that was added without knowing it. */
+    fun onTitle(title: String)
     /** The video is fine, but not all the subtitles that were picked are in it. */
     fun onSubtitlesMissing()
     fun setConnections(count: Int)
@@ -750,10 +753,29 @@ object MediaDownloader {
         if (!audioTarget) {
             request.addOption("--merge-output-format", if (outExt == "mkv") "mkv" else "mp4")
         }
-        if (audioTarget && outExt == "mp3") {
+        // Someone may have given it a name in the meantime; that one stays.
+        val titleFile = File(work, "title.txt")
+        val isUnnamed = src?.placeholder != null && job.output.name.startsWith(src.placeholder)
+        if (isUnnamed) {
+            titleFile.delete()
+            request.addCommands(listOf("--print-to-file", "before_dl:%(title)s", titleFile.absolutePath))
+            // A link to a list by mistake must not write all its videos into the same file.
+            request.addOption("--playlist-items", "1")
+        }
+        var title: String? = null
+        fun readTitle() {
+            if (!isUnnamed || title != null) return
+            title = runCatching { titleFile.useLines { it.firstOrNull() } }.getOrNull()
+                ?.let(::cleanMediaTitle)?.takeIf { it.isNotBlank() && it != "NA" }
+            title?.let(host::onTitle)
+        }
+        if (audioTarget) {
+            // Some sites only have picture and sound in one file. The sound is copied out of it, not converted.
             request.addOption("-x")
-            request.addOption("--audio-format", "mp3")
-            request.addOption("--audio-quality", "0")
+            if (outExt == "mp3") {
+                request.addOption("--audio-format", "mp3")
+                request.addOption("--audio-quality", "0")
+            }
         }
         job.session.userAgent?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
         job.session.referer?.takeIf { it.isNotBlank() }?.let { request.addOption("--referer", it) }
@@ -783,6 +805,7 @@ object MediaDownloader {
                 val browserCookies = cookieFile != null && job.session.allowBrowserCookies
                 MediaRuntime.runYtdlp(ctx, request, processId, browserCookies) onLine@{ line ->
                     val m = progressRegex.find(line) ?: return@onLine
+                    readTitle()
                     val downloaded = m.groupValues[1].toLongOrNull() ?: return@onLine
                     val total = m.groupValues[2].toLongOrNull() ?: m.groupValues[3].toDoubleOrNull()?.toLong() ?: 0L
                     val prev = lastDownloaded.get()
@@ -819,8 +842,10 @@ object MediaDownloader {
         }?.maxByOrNull { it.length() } ?: throw MediaFailure("The download finished, but no file was saved. Try again or pick another quality")
         host.onFinalizing("Saving…")
         val producedExt = produced.extension.lowercase(Locale.ROOT)
+        readTitle()
+        val name = title ?: job.output.nameWithoutExtension
         val target = MediaMuxer.uniqueTarget(
-            if (producedExt == outExt) job.output else File(job.output.parentFile, job.output.nameWithoutExtension + "." + producedExt)
+            if (producedExt == outExt && title == null) job.output else File(job.output.parentFile, "$name.$producedExt")
         )
         if (subtitles.isEmpty()) {
             MediaMuxer.moveFile(produced, target)

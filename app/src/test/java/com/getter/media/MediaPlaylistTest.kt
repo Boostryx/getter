@@ -147,10 +147,13 @@ class MediaPlaylistTest {
 
     @Test
     fun formatRules() {
-        assertEquals("bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b[height<=720]",
-            MediaPlaylists.selectorFor(720, audioOnly = false, container = "mp4"))
+        val mp4 = MediaPlaylists.selectorFor(720, audioOnly = false, container = "mp4")
+        assertTrue(mp4, mp4.startsWith("bv*[aspect_ratio<1][width<=720][vcodec^=avc1]+ba[ext=m4a]/"))
+        assertTrue(mp4, mp4.endsWith(
+            "/bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b[height<=720]/wv*+ba/w"
+        ))
         assertEquals("bv*+ba/b", MediaPlaylists.selectorFor(0, audioOnly = false, container = "mkv"))
-        assertEquals("bv*[height<=480]+ba/b[height<=480]", MediaPlaylists.selectorFor(480, audioOnly = false, container = "mkv"))
+        assertEquals("bv*[aspect_ratio<1][width<=480]+ba/b[aspect_ratio<1][width<=480]/bv*[height<=480]+ba/b[height<=480]/wv*+ba/w", MediaPlaylists.selectorFor(480, audioOnly = false, container = "mkv"))
         assertEquals("ba[ext=m4a]/ba/b", MediaPlaylists.selectorFor(0, audioOnly = true, container = "m4a"))
         assertEquals("ba/b", MediaPlaylists.selectorFor(1080, audioOnly = true, container = "mp3"))
     }
@@ -162,6 +165,28 @@ class MediaPlaylistTest {
         assertEquals("003 - Song", MediaPlaylists.fileTitle(e, numbered = true, highestIndex = 120))
         assertEquals("Song", MediaPlaylists.fileTitle(e, numbered = false, highestIndex = 12))
         assertEquals("03 - Video 3", MediaPlaylists.fileTitle(e.copy(title = ""), numbered = true, highestIndex = 9))
+    }
+
+    @Test
+    fun aVideoHasANameBeforeItsTitleIsKnown() {
+        assertEquals("youtube.com abc123", MediaPlaylists.placeholderTitle("https://www.youtube.com/watch?v=abc123&t=5"))
+        assertEquals("vimeo.com 76979871", MediaPlaylists.placeholderTitle("https://vimeo.com/76979871/"))
+        assertEquals("Video", MediaPlaylists.placeholderTitle("not a link"))
+    }
+
+    @Test
+    fun onlyLinksToAWholePlaylistAreTakenForOne() {
+        assertTrue(MediaPlaylists.isPlaylistOnly("https://www.youtube.com/playlist?list=PL1"))
+        assertFalse(MediaPlaylists.isPlaylistOnly("https://www.youtube.com/watch?v=a&list=PL1"))
+        assertFalse(MediaPlaylists.isPlaylistOnly("https://www.youtube.com/watch?v=a"))
+    }
+
+    @Test
+    fun oneChoiceForSeveralVideos() {
+        val video = MediaPlaylistOptions.of(720, audioOnly = false, videoContainer = "mkv", audioMp3 = true)
+        assertEquals(720 to "mkv", video.maxHeight to video.container)
+        val audio = MediaPlaylistOptions.of(720, audioOnly = true, videoContainer = "mkv", audioMp3 = true)
+        assertEquals(0 to "mp3", audio.maxHeight to audio.container)
     }
 
     @Test

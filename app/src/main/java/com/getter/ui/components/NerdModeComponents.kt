@@ -1,5 +1,6 @@
 package com.getter.ui.components
 
+import com.getter.core.PageCheck
 import com.getter.core.isWebPageName
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.animation.AnimatedVisibility
@@ -95,6 +96,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.DialogProperties
 import com.getter.core.DownloadCategory
+import com.getter.media.MediaPreferences
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadStatus
 import com.getter.core.MdmFileUtils
@@ -689,7 +691,6 @@ fun PreFlightDownloadDialog(
     showFilePreviews: Boolean = true,
     // The browser was about to save a file from this link.
     browserGotFile: Boolean = false,
-    fromBrowser: Boolean = false,
     onDismiss: () -> Unit,
     onOpenPage: (url: String) -> Unit,
     onFindVideo: (url: String) -> Unit,
@@ -745,8 +746,12 @@ fun PreFlightDownloadDialog(
     val isSameReferer = refererDraft.trim() == refererUrl.orEmpty().trim()
     val isPageInstead = probeResult?.isHtmlWarning == true && !isWebPageName(fileName.trim()) && isSameReferer
     val isRefused = probeResult?.isRefused == true && isSameReferer
-    // A page someone shares or pastes is often one with a video.
-    val canFindVideo = isPageInstead && !fromBrowser && MdmFileUtils.extractMatchedMdmExtension(url) == null
+    // The page behind a link is often one with a video.
+    val useYtdlp by MediaPreferences.useYtdlp.collectAsState()
+    // One with an address like "film.html" can be saved as a file as well.
+    val isPageFile = isWebPageName(fileName.trim()) && !isRefused && PageCheck.saysPage(probeResult?.mimeType)
+    val canFindVideo = (isPageInstead || isPageFile) && !browserGotFile && useYtdlp &&
+        MdmFileUtils.extractMatchedMdmExtension(url) == null
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -1162,6 +1167,7 @@ fun PreFlightDownloadDialog(
         },
         dismissButton = {
             when {
+                canFindVideo && isPageFile -> PreFlightButton(tr("Download Now"), Icons.Filled.Download, isMain = false) { addDownload(true) }
                 canFindVideo -> PreFlightButton(tr("Open page"), Icons.AutoMirrored.Filled.OpenInNew, isMain = false) {
                     onOpenPage(probeResult?.url ?: url)
                 }

@@ -8,6 +8,7 @@ import com.getter.data.AppDatabase
 import com.getter.data.DownloadDao
 import com.getter.data.DownloadSegmentEntity
 import com.getter.data.DownloadTaskEntity
+import com.getter.media.MediaPlaylistOptions
 import com.getter.service.DownloadForegroundService
 import com.getter.service.ForegroundServiceLauncher
 import kotlinx.coroutines.CancellationException
@@ -687,14 +688,22 @@ object DownloadManagerCore {
         overrideCategory: DownloadCategory?,
         threads: Int,
         startImmediately: Boolean,
-        context: Context? = null
+        context: Context? = null,
+        // How to save the videos behind links to video pages. Without it, every link is taken for a file.
+        videoOptions: MediaPlaylistOptions? = null
     ): Int {
         context?.let { init(it) }
-        val cleanUrls = urls
+        val (videoUrls, cleanUrls) = urls
             .map { it.trim() }
             .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
             .distinct()
-        if (cleanUrls.isEmpty()) return 0
+            .partition { context != null && videoOptions != null && isVideoLink(it) }
+        val videoCount = if (context == null || videoOptions == null || videoUrls.isEmpty()) {
+            0
+        } else {
+            enqueueVideoLinks(context, videoUrls, videoOptions, overrideCategory, startImmediately)
+        }
+        if (cleanUrls.isEmpty()) return videoCount
 
         val sanitizedThreads = threads.coerceIn(1, 32)
         val newTasks = mutableListOf<DownloadTask>()
@@ -758,7 +767,7 @@ object DownloadManagerCore {
                 notifyServiceStateChanged()
             }
         }
-        return newTasks.size
+        return newTasks.size + videoCount
     }
 
     fun hasActiveDirectDownloads(): Boolean =

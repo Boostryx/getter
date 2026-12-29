@@ -1633,5 +1633,12 @@
  "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "Situs memberikan file ini ke browser, tetapi tidak ke Getter. Coba lagi, atau ketuk lagi unduhannya di halaman situs.",
  "This link leads to a web page, not to a file.": "Tautan ini menuju halaman web, bukan file.",
  "The site has a problem and can't send this file right now (error {0}).": "Situs sedang bermasalah dan tidak dapat mengirim file ini sekarang (kesalahan {0}).",
- "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "Situs menolak unduhan ini (kesalahan {0}). Buka halamannya: mungkin Anda perlu masuk atau mengonfirmasi bahwa Anda manusia."
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "Situs menolak unduhan ini (kesalahan {0}). Buka halamannya: mungkin Anda perlu masuk atau mengonfirmasi bahwa Anda manusia.",
+ "Download without asking": "Unduh tanpa bertanya",
+ "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "Langsung dimulai dengan kualitas pilihan Anda. Jika video tidak memilikinya, Anda memilih seperti biasa",
+ "The download starts by itself in your preferred quality ({0}).": "Unduhan dimulai sendiri dengan kualitas pilihan Anda ({0}).",
+ "Let me choose this time": "Biar saya pilih kali ini",
+ "This video isn't offered in your preferred quality ({0}). Pick another one.": "Video ini tidak tersedia dalam kualitas pilihan Anda ({0}). Pilih yang lain.",
+ "Quality of the videos": "Kualitas video",
+ "Videos that don't have it are saved in the next lower quality.": "Video yang tidak memilikinya disimpan dalam kualitas di bawahnya."
 }

@@ -68,6 +68,7 @@ internal object BackupSettings {
         "use_browser_cookies" to SettingType.SWITCH,
         "auto_update_ytdlp" to SettingType.SWITCH,
         "prefer_h264" to SettingType.SWITCH,
+        "quick_download" to SettingType.SWITCH,
         "preferred_quality" to SettingType.NUMBER,
         "segment_connections" to SettingType.NUMBER,
         "ytdlp_channel" to SettingType.TEXT,

@@ -1,6 +1,7 @@
 package com.getter.core
 
 import android.content.Context
+import android.webkit.CookieManager
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaDownloader
@@ -98,6 +99,14 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
             if (message == null) transientStageMessages.remove(task.id) else transientStageMessages[task.id] = message
             updateInMemoryTask(task.id) { cur ->
                 if (cur.status == DownloadStatus.DOWNLOADING && cur.errorMessage != message) cur.copy(errorMessage = message) else cur
+            }
+        }
+
+        override fun onTitle(title: String) {
+            val name = title + "." + File(task.destinationPath).extension
+            updateInMemoryTask(task.id) { it.copy(title = name) }
+            scope.launch {
+                runCatching { dao?.updateTaskDestinationMetadata(task.id, name, task.category.name, task.mimeType, task.destinationPath) }
             }
         }
 
@@ -296,7 +305,8 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
     entries: List<MediaPlaylistEntry>,
     options: MediaPlaylistOptions,
     cookies: String?,
-    incognito: Boolean
+    incognito: Boolean,
+    startImmediately: Boolean = true
 ): Int {
     init(context)
     MediaPreferences.init(context)
@@ -314,17 +324,7 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
     }
     var added = 0
     for (entry in picked) {
-        val format = MediaFormat(
-            id = "playlist-${options.maxHeight}-${if (options.audioOnly) "a" else "v"}",
-            url = entry.url,
-            mode = MediaDownloadMode.YTDLP,
-            height = if (options.audioOnly) 0 else options.maxHeight,
-            ext = container,
-            isAudioOnly = options.audioOnly,
-            ytdlpSelector = selector,
-            note = if (options.maxHeight <= 0 && !options.audioOnly) "Best" else null,
-            source = "yt-dlp-playlist"
-        )
+        val format = toolsFormat(entry.url, options, selector)
         val title = MediaPlaylists.fileTitle(entry, options.numberFiles, highestIndex)
         val item = MediaItem(
             title = title,
@@ -346,11 +346,81 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
             container = container,
             incognito = incognito
         )
-        runCatching { enqueueMediaDownload(context, request, startImmediately = true, directoryPath = folder) }
+        runCatching { enqueueMediaDownload(context, request, startImmediately, directoryPath = folder) }
             .onSuccess { added++ }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add playlist entry ${entry.index}: $it") }
     }
     return added
+}
+
+/** A quality the video tools pick themselves when the download starts. */
+private fun toolsFormat(url: String, options: MediaPlaylistOptions, selector: String) = MediaFormat(
+    id = "playlist-${options.maxHeight}-${if (options.audioOnly) "a" else "v"}",
+    url = url,
+    mode = MediaDownloadMode.YTDLP,
+    height = if (options.audioOnly) 0 else options.maxHeight,
+    ext = options.container.lowercase(Locale.ROOT),
+    isAudioOnly = options.audioOnly,
+    ytdlpSelector = selector,
+    note = if (options.maxHeight <= 0 && !options.audioOnly) "Best" else null,
+    source = "yt-dlp-playlist"
+)
+
+/** Whether a link leads to a video to look up. Video sites have plain files too: archive.org/download/x/y.zip. */
+fun DownloadManagerCore.isVideoLink(url: String): Boolean =
+    MediaPreferences.useYtdlp.value && MediaSniffer.isVideoPageUrl(url) &&
+        (MediaSniffer.classify(url, null) != null || !MdmFileUtils.isDirectDownloadableUrl(url))
+
+/**
+ * Adds the videos behind [urls]. Nothing is read before their turn comes, so each is called after its link until
+ * then. Playlists are read first and get a folder of their own. Returns how many links were added.
+ */
+fun DownloadManagerCore.enqueueVideoLinks(
+    context: Context,
+    urls: List<String>,
+    options: MediaPlaylistOptions,
+    category: DownloadCategory?,
+    startImmediately: Boolean
+): Int {
+    init(context)
+    MediaPreferences.init(context)
+    val app = context.applicationContext
+    fun cookiesFor(url: String) = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+    val (playlists, videos) = urls.partition { MediaPlaylists.isPlaylistOnly(it) }
+    val container = options.container.lowercase(Locale.ROOT)
+    val selector = MediaPlaylists.selectorFor(options.maxHeight, options.audioOnly, container)
+    val folder = category?.let { File(UserPreferencesManager.downloadDirectory.value, it.folderName).absolutePath }
+    var added = 0
+    for (url in videos) {
+        val title = MediaPlaylists.placeholderTitle(url)
+        val format = toolsFormat(url, options, selector)
+        val request = MediaDownloadRequest(
+            title = title,
+            format = format,
+            item = MediaItem(title, url, null, 0.0, listOf(format), "batch"),
+            cookies = cookiesFor(url),
+            userAgent = null,
+            refererUrl = null,
+            container = container,
+            isTitleUnknown = true
+        )
+        runCatching { enqueueMediaDownload(app, request, startImmediately, folder) }
+            .onSuccess { added++ }
+            .onFailure { android.util.Log.w("GetterCore", "Couldn't add a video link: $it") }
+    }
+    if (playlists.isNotEmpty()) scope.launch {
+        for (url in playlists) {
+            val cookies = cookiesFor(url)
+            val found = MediaExtractor.extractPlaylist(app, url, MediaExtractor.Request(pageUrl = url, cookies = cookies))
+            val list = found.playlist
+            val count = if (list == null) 0 else enqueueMediaPlaylist(app, list, list.downloadable, options, cookies, false, startImmediately)
+            toastOnMain(
+                if (count > 0) tr("{0} videos added to downloads", count)
+                else trDynamic(found.error ?: "No playlist was found at this link")
+            )
+        }
+    }
+    return added + playlists.size
 }
 
 /**
@@ -393,7 +463,8 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     audioOnly = request.format.isAudioOnly,
     streamUrl = request.format.url,
     incognito = request.incognito,
-    subtitles = if (request.format.isAudioOnly) emptyList() else request.subtitles
+    subtitles = if (request.format.isAudioOnly) emptyList() else request.subtitles,
+    placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null
 )
 
 /** The page to open in the browser to get a fresh link: a video download's own page, else the referring page. */

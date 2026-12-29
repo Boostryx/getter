@@ -37,10 +37,12 @@ import com.getter.core.tr
 import com.getter.torrent.TorrentEngineManager
 import com.getter.torrent.cancelStreamBuffering
 import com.getter.torrent.forceLaunchBufferedStream
+import com.getter.ui.browser.BrowserDownload
 import com.getter.ui.components.DirectStreamPrepDialog
 import com.getter.ui.components.DownloadSchedulerDialog
 import com.getter.ui.components.FreeNightDataDialog
 import com.getter.ui.components.GlobalSpeedLimitDialog
+import com.getter.ui.components.MediaFinderSheet
 import com.getter.ui.components.TorrentStreamBufferingDialog
 
 @Composable
@@ -271,4 +273,24 @@ internal fun DirectStreamPrepWindow() {
             onCancel = { DownloadManagerCore.cancelDirectStreamPrep() }
         )
     }
+}
+
+/** Looks for videos behind a link in the browser, with the sign-in of its tab. */
+@Composable
+internal fun BrowserLinkVideoSheet(link: BrowserDownload, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    MediaFinderSheet(
+        pageUrl = link.url,
+        pageTitle = "",
+        sniffed = { emptyList() },
+        cookies = link.cookies.ifBlank { null },
+        userAgent = link.userAgent.ifBlank { null },
+        onDismiss = onDismiss,
+        onQueued = { title ->
+            onDismiss()
+            Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
+        },
+        isIncognito = link.isIncognito,
+        inBrowser = false
+    )
 }

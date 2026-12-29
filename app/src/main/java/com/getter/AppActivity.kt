@@ -58,6 +58,7 @@ class AppActivity : ComponentActivity() {
         DownloadManagerCore.init(applicationContext)
         TorrentEngineManager.init(applicationContext)
         com.getter.browser.BrowserDnsProxy.start()
+        com.getter.media.MediaPreferences.init(this)
 
         // On first launch the setup checklist asks for notifications together with everything else.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && UserPreferencesManager.backgroundOnboardingShown.value) {

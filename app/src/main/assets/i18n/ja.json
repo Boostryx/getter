@@ -1668,5 +1668,12 @@
  "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "サイトはこのファイルをブラウザーには渡しましたが、Getter には渡しませんでした。再試行するか、サイトのページでもう一度ダウンロードをタップしてください。",
  "This link leads to a web page, not to a file.": "このリンクの先はファイルではなくウェブページです。",
  "The site has a problem and can't send this file right now (error {0}).": "サイトに問題があり、現在このファイルを送信できません（エラー {0}）。",
- "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "サイトがこのダウンロードを拒否しました（エラー {0}）。ページを開いてください。ログインや、人間であることの確認が必要な場合があります。"
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "サイトがこのダウンロードを拒否しました（エラー {0}）。ページを開いてください。ログインや、人間であることの確認が必要な場合があります。",
+ "Download without asking": "確認せずにダウンロード",
+ "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "優先する画質ですぐに開始します。動画にその画質がない場合は、いつもどおり選べます",
+ "The download starts by itself in your preferred quality ({0}).": "優先する画質（{0}）で自動的にダウンロードが始まります。",
+ "Let me choose this time": "今回は自分で選ぶ",
+ "This video isn't offered in your preferred quality ({0}). Pick another one.": "この動画には優先する画質（{0}）がありません。別の画質を選んでください。",
+ "Quality of the videos": "動画の画質",
+ "Videos that don't have it are saved in the next lower quality.": "その画質がない動画は、次に低い画質で保存されます。"
 }

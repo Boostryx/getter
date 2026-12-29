@@ -114,7 +114,13 @@ import com.getter.core.ProxyType
 import com.getter.core.UserPreferencesManager
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.getter.core.isVideoLink
 import com.getter.core.tr
+import com.getter.media.AudioOutputFormat
+import com.getter.media.MediaPlaylistOptions
+import com.getter.media.MediaPlaylists
+import com.getter.media.MediaPreferences
+import com.getter.media.PreferredQuality
 
 private val SPEED_LIMIT_PRESETS_KBPS = listOf(
     0 to tr("Unlimited"),
@@ -526,10 +532,16 @@ fun BatchImportDialog(
         selectedUrls: List<String>,
         overrideCategory: DownloadCategory?,
         threads: Int,
-        startImmediately: Boolean
+        startImmediately: Boolean,
+        videoOptions: MediaPlaylistOptions
     ) -> Unit
 ) {
     val context = LocalContext.current
+    val preferred = remember { MediaPreferences.preferredQuality.value }
+    var maxHeight by rememberSaveable { mutableIntStateOf(preferred.maxHeight.coerceAtLeast(0)) }
+    var audioOnly by rememberSaveable { mutableStateOf(preferred == PreferredQuality.AUDIO) }
+    var videoContainer by rememberSaveable { mutableStateOf(MediaPreferences.container.value) }
+    var audioMp3 by rememberSaveable { mutableStateOf(MediaPreferences.audioFormat.value == AudioOutputFormat.MP3) }
     var rawInput by rememberSaveable(initialInput) { mutableStateOf(initialInput) }
     var selectedCategory by rememberSaveable { mutableStateOf<DownloadCategory?>(null) }
     var threads by rememberSaveable { mutableIntStateOf(defaultThreads.coerceIn(1, 32)) }
@@ -546,6 +558,8 @@ fun BatchImportDialog(
     }
 
     val chosenUrls = extractedUrls.filter { selectionMap[it] == true }
+    val hasVideos = chosenUrls.any { DownloadManagerCore.isVideoLink(it) }
+    fun videoOptions() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioMp3)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -654,8 +668,11 @@ fun BatchImportDialog(
                         ) {
                             items(extractedUrls, key = { it }) { itemUrl ->
                                 val isChecked = selectionMap[itemUrl] == true
-                                val guessName = itemUrl.substringBefore("?").substringBefore("#")
-                                    .substringAfterLast("/").ifBlank { itemUrl }
+                                val guessName = if (DownloadManagerCore.isVideoLink(itemUrl)) {
+                                    MediaPlaylists.placeholderTitle(itemUrl)
+                                } else {
+                                    itemUrl.substringBefore("?").substringBefore("#").substringAfterLast("/").ifBlank { itemUrl }
+                                }
                                 val isDebridSupported = DebridClient.isSupportedDebridHost(itemUrl)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -703,6 +720,35 @@ fun BatchImportDialog(
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    if (hasVideos) {
+                        Column {
+                            Text(
+                                text = tr("Quality of the videos"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            QualityPicker(
+                                maxHeight = maxHeight,
+                                audioOnly = audioOnly,
+                                videoContainer = videoContainer,
+                                audioMp3 = audioMp3,
+                                onQuality = { height, audio ->
+                                    audioOnly = audio
+                                    if (!audio) maxHeight = height
+                                },
+                                onVideoContainer = { videoContainer = it },
+                                onAudioMp3 = { audioMp3 = it }
+                            )
+                            if (!audioOnly && maxHeight > 0) {
+                                Text(
+                                    text = tr("Videos that don't have it are saved in the next lower quality."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -787,7 +833,8 @@ fun BatchImportDialog(
                         chosenUrls,
                         selectedCategory,
                         threads,
-                        true
+                        true,
+                        videoOptions()
                     )
                 }
             ) {
@@ -809,7 +856,8 @@ fun BatchImportDialog(
                                 chosenUrls,
                                 selectedCategory,
                                 threads,
-                                false
+                                false,
+                                videoOptions()
                             )
                         }
                     ) {

@@ -1653,5 +1653,12 @@
  "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "El sitio dio este archivo al navegador, pero no a Getter. Reinténtalo o vuelve a tocar la descarga en la página del sitio.",
  "This link leads to a web page, not to a file.": "Este enlace lleva a una página web, no a un archivo.",
  "The site has a problem and can't send this file right now (error {0}).": "El sitio tiene un problema y no puede enviar este archivo ahora (error {0}).",
- "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "El sitio rechazó esta descarga (error {0}). Abre la página: quizá tengas que iniciar sesión o confirmar que eres humano."
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "El sitio rechazó esta descarga (error {0}). Abre la página: quizá tengas que iniciar sesión o confirmar que eres humano.",
+ "Download without asking": "Descargar sin preguntar",
+ "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "Empieza enseguida en tu calidad preferida. Si un vídeo no la tiene, eliges como siempre",
+ "The download starts by itself in your preferred quality ({0}).": "La descarga empieza sola en tu calidad preferida ({0}).",
+ "Let me choose this time": "Elegir yo esta vez",
+ "This video isn't offered in your preferred quality ({0}). Pick another one.": "Este vídeo no está disponible en tu calidad preferida ({0}). Elige otra.",
+ "Quality of the videos": "Calidad de los vídeos",
+ "Videos that don't have it are saved in the next lower quality.": "Los vídeos que no la tengan se guardan en la calidad inmediatamente inferior."
 }

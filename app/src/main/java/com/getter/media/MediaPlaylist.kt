@@ -42,7 +42,18 @@ data class MediaPlaylistOptions(
     val container: String,
     val useFolder: Boolean,
     val numberFiles: Boolean
-)
+) {
+    companion object {
+        fun of(maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioMp3: Boolean, useFolder: Boolean = true, numberFiles: Boolean = true) =
+            MediaPlaylistOptions(
+                maxHeight = if (audioOnly) 0 else maxHeight,
+                audioOnly = audioOnly,
+                container = if (audioOnly) (if (audioMp3) "mp3" else "m4a") else videoContainer,
+                useFolder = useFolder,
+                numberFiles = numberFiles
+            )
+    }
+}
 
 object MediaPlaylists {
     const val MAX_ENTRIES = 500
@@ -59,6 +70,10 @@ object MediaPlaylists {
             key == "list" && value.isNotBlank()
         }
     }
+
+    /** The link leads to a whole playlist and not to one video in it. */
+    fun isPlaylistOnly(url: String): Boolean =
+        hasPlaylistHint(url) && runCatching { URI(url).path }.getOrNull()?.trimEnd('/')?.endsWith("/playlist") == true
 
     private fun isPlaylistJson(json: JSONObject): Boolean =
         json.optJSONArray("entries") != null && json.optString("_type") in setOf("playlist", "multi_video")
@@ -160,12 +175,23 @@ object MediaPlaylists {
      */
     fun selectorFor(maxHeight: Int, audioOnly: Boolean, container: String): String {
         if (audioOnly) return if (container == "mp3") "ba/b" else "ba[ext=m4a]/ba/b"
-        val h = if (maxHeight > 0) "[height<=$maxHeight]" else ""
-        return if (container == "mkv") {
-            "bv*$h+ba/b$h"
+        fun within(limit: String) = if (container == "mkv") {
+            "bv*$limit+ba/b$limit"
         } else {
-            "bv*$h[vcodec^=avc1]+ba[ext=m4a]/b$h[ext=mp4]/bv*$h+ba/b$h"
+            "bv*$limit[vcodec^=avc1]+ba[ext=m4a]/b$limit[ext=mp4]/bv*$limit+ba/b$limit"
         }
+        if (maxHeight <= 0) return within("")
+        // An upright 1080p video is 1920 high. When everything is larger, the smallest one is the closest.
+        return listOf(within("[aspect_ratio<1][width<=$maxHeight]"), within("[height<=$maxHeight]"), "wv*+ba/w").joinToString("/")
+    }
+
+    /** What a video is called until its title is known, such as "youtube.com dQw4w9WgXcQ". */
+    fun placeholderTitle(url: String): String {
+        val uri = runCatching { URI(url) }.getOrNull()
+        val host = uri?.host?.removePrefix("www.").orEmpty()
+        val id = uri?.rawQuery?.split('&')?.firstOrNull { it.startsWith("v=") }?.substringAfter('=')
+            ?: uri?.path?.trimEnd('/')?.substringAfterLast('/')
+        return listOfNotNull(host, id).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Video" }
     }
 
     /** File title for an entry: numbered in playlist order when asked ("03 - Title"). */

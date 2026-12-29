@@ -1669,5 +1669,12 @@
  "The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.": "网站把此文件给了浏览器，但没有给 Getter。请重试，或在网站页面上再次点按下载。",
  "This link leads to a web page, not to a file.": "此链接指向网页，而不是文件。",
  "The site has a problem and can't send this file right now (error {0}).": "网站出现问题，目前无法发送此文件（错误 {0}）。",
- "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "网站拒绝了此下载（错误 {0}）。请打开页面：可能需要登录或确认您是真人。"
+ "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "网站拒绝了此下载（错误 {0}）。请打开页面：可能需要登录或确认您是真人。",
+ "Download without asking": "下载时不再询问",
+ "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "立即以首选画质开始下载。如果视频没有该画质，则照常由您选择",
+ "The download starts by itself in your preferred quality ({0}).": "下载将以您的首选画质（{0}）自动开始。",
+ "Let me choose this time": "这次让我选择",
+ "This video isn't offered in your preferred quality ({0}). Pick another one.": "此视频没有您的首选画质（{0}）。请选择其他画质。",
+ "Quality of the videos": "视频画质",
+ "Videos that don't have it are saved in the next lower quality.": "没有该画质的视频将以低一档的画质保存。"
 }

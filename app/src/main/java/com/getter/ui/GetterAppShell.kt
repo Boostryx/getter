@@ -106,6 +106,7 @@ import com.getter.torrent.parseTorrentSource
 import com.getter.torrent.scheduleTorrentStart
 import com.getter.torrent.setTorrentSpeedLimits
 import com.getter.torrent.streamOrOpenTorrentFile
+import com.getter.ui.browser.BrowserDownload
 import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.components.AddDownloadUrlDialog
 import com.getter.ui.components.AddTorrentPreFlightDialog
@@ -153,8 +154,8 @@ data class PreFlightRequest(
     val userAgent: String? = null,
     val refererUrl: String? = null,
     val fromBrowser: Boolean = false,
-    // The browser was about to save a file from this link.
-    val browserGotFile: Boolean = false
+    // Set for links from the browser.
+    val browserLink: BrowserDownload? = null
 )
 
 data class IncomingTorrentRequest(
@@ -187,6 +188,8 @@ fun GetterAppShell(
     var browserInitialized by rememberSaveable { mutableStateOf(false) }
     var showAddDownloadDialog by rememberSaveable { mutableStateOf(false) }
     var mediaFinderUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not saved: it can come from an Incognito tab.
+    var linkWithVideo by remember { mutableStateOf<BrowserDownload?>(null) }
     var showAddTorrentSourceDialog by rememberSaveable { mutableStateOf(false) }
     var showBatchImportDialog by rememberSaveable { mutableStateOf(false) }
     var batchImportInitialInput by rememberSaveable { mutableStateOf("") }
@@ -729,7 +732,9 @@ fun GetterAppShell(
                                     userAgent = userAgent.ifBlank { null }
                                 )
                             },
-                            onStartDownload = { title, url, _, cookies, userAgent, refererUrl, browserGotFile ->
+                            onFindVideo = { linkWithVideo = it },
+                            onStartDownload = { link ->
+                                val (url, title, cookies, userAgent, refererUrl) = link
                                 val matchedExisting = DownloadManagerCore.tryRefreshOrMatchExpiredTask(
                                     explicitTaskId = refreshingTaskId,
                                     capturedFileName = title,
@@ -753,7 +758,7 @@ fun GetterAppShell(
                                         userAgent = userAgent.ifBlank { null },
                                         refererUrl = refererUrl.ifBlank { null },
                                         fromBrowser = true,
-                                        browserGotFile = browserGotFile
+                                        browserLink = link
                                     )
                                 }
                             }
@@ -965,6 +970,8 @@ fun GetterAppShell(
         )
     }
 
+    linkWithVideo?.let { link -> BrowserLinkVideoSheet(link, onDismiss = { linkWithVideo = null }) }
+
     mediaFinderUrl?.let { findUrl ->
         val findCookies = remember(findUrl) {
             runCatching { android.webkit.CookieManager.getInstance().getCookie(findUrl) }.getOrNull()
@@ -1139,13 +1146,14 @@ fun GetterAppShell(
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
             },
-            onConfirmBatch = { urls, overrideCat, threads, startNow ->
+            onConfirmBatch = { urls, overrideCat, threads, startNow, videoOptions ->
                 val count = DownloadManagerCore.enqueueBatch(
                     urls = urls,
                     overrideCategory = overrideCat,
                     threads = threads,
                     startImmediately = startNow,
-                    context = context
+                    context = context,
+                    videoOptions = videoOptions
                 )
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
@@ -1199,12 +1207,11 @@ fun GetterAppShell(
             refererUrl = req.refererUrl,
             defaultThreads = maxConnections,
             showFilePreviews = showFilePreviews,
-            browserGotFile = req.browserGotFile,
-            fromBrowser = req.fromBrowser,
+            browserGotFile = req.browserLink?.gotFile == true,
             onDismiss = { pendingPreFlight = null },
             onFindVideo = { page ->
                 pendingPreFlight = null
-                mediaFinderUrl = page
+                if (req.browserLink != null) linkWithVideo = req.browserLink.copy(url = page) else mediaFinderUrl = page
             },
             onOpenPage = { page ->
                 pendingPreFlight = null
