@@ -135,7 +135,7 @@ fun PlaylistPanel(
     onBack: () -> Unit,
     onOpenList: (MediaPlaylistEntry) -> Unit,
     onOpenVideo: (MediaPlaylistEntry) -> Unit,
-    onDownload: (List<MediaPlaylistEntry>, MediaPlaylistOptions) -> Unit
+    onDownload: (List<MediaPlaylistEntry>, MediaPlaylistOptions, startNow: Boolean) -> Unit
 ) {
     val prefContainer by MediaPreferences.container.collectAsStateWithLifecycle()
     val prefAudio by MediaPreferences.audioFormat.collectAsStateWithLifecycle()
@@ -159,6 +159,7 @@ fun PlaylistPanel(
     var useFolder by picks::useFolder
     var numberFiles by picks::numberFiles
     var confirmCount by remember(playlist) { mutableStateOf<Int?>(null) }
+    var confirmStartNow by remember(playlist) { mutableStateOf(true) }
 
     val videos = playlist.videos
     val pickable = playlist.downloadable
@@ -339,27 +340,21 @@ fun PlaylistPanel(
             CheckRow(tr("Save in a folder named after the playlist"), useFolder) { useFolder = it }
             CheckRow(tr("Number files in playlist order"), numberFiles) { numberFiles = it }
             Spacer(Modifier.height(6.dp))
-            Button(
-                enabled = pickedEntries.isNotEmpty() && !adding,
-                onClick = {
-                    if (pickedEntries.size > CONFIRM_ABOVE) confirmCount = pickedEntries.size
-                    else onDownload(pickedEntries, options())
+            VideoDownloadButtons(
+                label = when {
+                    adding -> tr("Adding downloads…")
+                    pickedEntries.size == 1 -> tr("Download 1 video")
+                    else -> tr("Download {0} videos", pickedEntries.size)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                if (adding) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                enabled = pickedEntries.isNotEmpty() && !adding,
+                isBusy = adding
+            ) { startNow ->
+                if (pickedEntries.size > CONFIRM_ABOVE) {
+                    confirmStartNow = startNow
+                    confirmCount = pickedEntries.size
                 } else {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                    onDownload(pickedEntries, options(), startNow)
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (adding) tr("Adding downloads…") else if (pickedEntries.size == 1) tr("Download 1 video") else tr("Download {0} videos", pickedEntries.size),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
@@ -368,11 +363,11 @@ fun PlaylistPanel(
         AlertDialog(
             onDismissRequest = { confirmCount = null },
             title = { Text(tr("Add {0} downloads?", n)) },
-            text = { Text(tr("They wait in the download queue and run a few at a time.")) },
+            text = if (confirmStartNow) ({ Text(tr("They wait in the download queue and run a few at a time.")) }) else null,
             confirmButton = {
                 TextButton(onClick = {
                     confirmCount = null
-                    onDownload(pickedEntries, options())
+                    onDownload(pickedEntries, options(), confirmStartNow)
                 }) { Text(tr("Add")) }
             },
             dismissButton = { TextButton(onClick = { confirmCount = null }) { Text(tr("Cancel")) } }

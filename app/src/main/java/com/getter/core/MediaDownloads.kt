@@ -226,7 +226,8 @@ fun DownloadManagerCore.enqueueMediaDownload(
     request: MediaDownloadRequest,
     startImmediately: Boolean = true,
     // Save into this folder instead of the category folder (a playlist's own folder).
-    directoryPath: String? = null
+    directoryPath: String? = null,
+    group: TaskGroup? = null
 ): String {
     init(context)
     MediaPreferences.init(context)
@@ -281,7 +282,9 @@ fun DownloadManagerCore.enqueueMediaDownload(
         thumbnailUrl = request.item.thumbnailUrl,
         destinationTreeUri = treeUri,
         customHeadersJson = encodeCustomHeadersJson(headers),
-        createdAt = now
+        createdAt = now,
+        groupId = group?.id,
+        groupName = group?.name
     )
     taskByteCounters[taskId] = AtomicLong(0L)
     runtimeOverlays[taskId] = RuntimeTaskOverlay(statusOverride = initialStatus, liveDownloadedBytes = 0L)
@@ -322,6 +325,13 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
     } else {
         null
     }
+    // Videos added later join the ones of the same playlist that are still in the list.
+    val groupId = UUID.nameUUIDFromBytes(playlist.pageUrl.toByteArray()).toString()
+    val group = TaskGroup(
+        id = groupId,
+        name = activeDownloads.value.firstOrNull { it.groupId == groupId }?.groupName
+            ?: playlist.title.trim().ifBlank { tr("Playlist") }
+    )
     var added = 0
     for (entry in picked) {
         val format = toolsFormat(entry.url, options, selector)
@@ -346,7 +356,7 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
             container = container,
             incognito = incognito
         )
-        runCatching { enqueueMediaDownload(context, request, startImmediately, directoryPath = folder) }
+        runCatching { enqueueMediaDownload(context, request, startImmediately, directoryPath = folder, group = group) }
             .onSuccess { added++ }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add playlist entry ${entry.index}: $it") }
     }
@@ -380,7 +390,8 @@ fun DownloadManagerCore.enqueueVideoLinks(
     urls: List<String>,
     options: MediaPlaylistOptions,
     category: DownloadCategory?,
-    startImmediately: Boolean
+    startImmediately: Boolean,
+    group: TaskGroup? = null
 ): Int {
     init(context)
     MediaPreferences.init(context)
@@ -404,7 +415,7 @@ fun DownloadManagerCore.enqueueVideoLinks(
             container = container,
             isTitleUnknown = true
         )
-        runCatching { enqueueMediaDownload(app, request, startImmediately, folder) }
+        runCatching { enqueueMediaDownload(app, request, startImmediately, folder, group) }
             .onSuccess { added++ }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add a video link: $it") }
     }

@@ -109,7 +109,9 @@ data class DownloadTask(
     val scheduledStartTime: Long? = null,
     val customHeadersJson: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val priority: TransferPriority = TransferPriority.NORMAL
+    val priority: TransferPriority = TransferPriority.NORMAL,
+    val groupId: String? = null,
+    val groupName: String? = null
 ) {
     val progressPercent: Int
         get() = if (totalBytes > 0L) {

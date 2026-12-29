@@ -1676,5 +1676,17 @@
  "Let me choose this time": "这次让我选择",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "此视频没有您的首选画质（{0}）。请选择其他画质。",
  "Quality of the videos": "视频画质",
- "Videos that don't have it are saved in the next lower quality.": "没有该画质的视频将以低一档的画质保存。"
+ "Videos that don't have it are saved in the next lower quality.": "没有该画质的视频将以低一档的画质保存。",
+ "{0} of {1} done": "已完成 {0}/{1}",
+ "{0} failed": "{0} 个失败",
+ "Show {0} downloads": "显示 {0} 个下载",
+ "Hide downloads": "隐藏下载",
+ "Group": "分组",
+ "New group": "新建分组",
+ "Rename group": "重命名分组",
+ "Group name": "分组名称",
+ "Ungroup": "取消分组",
+ "Group together": "归为一组",
+ "Remove from group": "移出分组",
+ "Batch, {0}": "批量，{0}"
 }

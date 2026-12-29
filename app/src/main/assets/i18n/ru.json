@@ -1673,5 +1673,17 @@
  "Let me choose this time": "Выбрать самому в этот раз",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "У этого видео нет предпочитаемого качества ({0}). Выберите другое.",
  "Quality of the videos": "Качество видео",
- "Videos that don't have it are saved in the next lower quality.": "Видео, у которых его нет, сохраняются в ближайшем более низком качестве."
+ "Videos that don't have it are saved in the next lower quality.": "Видео, у которых его нет, сохраняются в ближайшем более низком качестве.",
+ "{0} of {1} done": "Готово {0} из {1}",
+ "{0} failed": "С ошибкой: {0}",
+ "Show {0} downloads": "Показать загрузки ({0})",
+ "Hide downloads": "Скрыть загрузки",
+ "Group": "Группа",
+ "New group": "Новая группа",
+ "Rename group": "Переименовать группу",
+ "Group name": "Название группы",
+ "Ungroup": "Разгруппировать",
+ "Group together": "Сгруппировать",
+ "Remove from group": "Убрать из группы",
+ "Batch, {0}": "Пакет, {0}"
 }

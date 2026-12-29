@@ -18,7 +18,7 @@ class DownloadTaskMappingTest {
             serverETag = "\"tag\"", companionAudioUrl = "https://example.com/audio", mergeContainer = "mp4",
             extractorSourceUrl = "source", downloadMode = "mode", thumbnailUrl = "https://example.com/t.jpg",
             destinationTreeUri = "content://tree", scheduledStartTime = 99, customHeadersJson = "{}",
-            createdAt = 77, priority = TransferPriority.HIGH
+            createdAt = 77, priority = TransferPriority.HIGH, groupId = "group", groupName = "My playlist"
         )
         assertEquals(task, task.toEntity(updatedAt = 88).toDomainTask())
         assertEquals(88, task.toEntity(updatedAt = 88).updatedAt)

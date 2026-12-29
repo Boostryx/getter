@@ -44,6 +44,7 @@ import com.getter.ui.components.FreeNightDataDialog
 import com.getter.ui.components.GlobalSpeedLimitDialog
 import com.getter.ui.components.MediaFinderSheet
 import com.getter.ui.components.TorrentStreamBufferingDialog
+import com.getter.ui.components.videoAddedText
 
 @Composable
 internal fun SpeedLimitSettingDialog(onDismiss: () -> Unit) {
@@ -286,9 +287,9 @@ internal fun BrowserLinkVideoSheet(link: BrowserDownload, onDismiss: () -> Unit)
         cookies = link.cookies.ifBlank { null },
         userAgent = link.userAgent.ifBlank { null },
         onDismiss = onDismiss,
-        onQueued = { title ->
+        onQueued = { title, startNow ->
             onDismiss()
-            Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()
         },
         isIncognito = link.isIncognito,
         inBrowser = false

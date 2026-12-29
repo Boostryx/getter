@@ -1654,5 +1654,17 @@
  "Let me choose this time": "Quero escolher desta vez",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "Este vídeo não está disponível na sua qualidade preferida ({0}). Escolha outra.",
  "Quality of the videos": "Qualidade dos vídeos",
- "Videos that don't have it are saved in the next lower quality.": "Vídeos que não a têm são salvos na qualidade logo abaixo."
+ "Videos that don't have it are saved in the next lower quality.": "Vídeos que não a têm são salvos na qualidade logo abaixo.",
+ "{0} of {1} done": "{0} de {1} concluídos",
+ "{0} failed": "{0} com falha",
+ "Show {0} downloads": "Mostrar {0} downloads",
+ "Hide downloads": "Ocultar downloads",
+ "Group": "Grupo",
+ "New group": "Novo grupo",
+ "Rename group": "Renomear grupo",
+ "Group name": "Nome do grupo",
+ "Ungroup": "Desagrupar",
+ "Group together": "Agrupar",
+ "Remove from group": "Remover do grupo",
+ "Batch, {0}": "Lote, {0}"
 }

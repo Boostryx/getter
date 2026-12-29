@@ -132,6 +132,7 @@ import com.getter.ui.components.TorrentDetailsBottomSheet
 import com.getter.ui.components.TorrentVlcStreamingTipDialog
 import com.getter.ui.components.VLC_PACKAGE_NAME
 import com.getter.ui.components.buildFirstRunSetupSteps
+import com.getter.ui.components.videoAddedText
 import com.getter.ui.navigation.AppDestination
 import com.getter.ui.screens.BrowserNavigationRequest
 import com.getter.ui.screens.BrowserScreen
@@ -987,9 +988,9 @@ fun GetterAppShell(
             cookies = findCookies,
             userAgent = findUa,
             onDismiss = { mediaFinderUrl = null },
-            onQueued = { title ->
+            onQueued = { title, startNow ->
                 mediaFinderUrl = null
-                Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()
             }
         )
     }

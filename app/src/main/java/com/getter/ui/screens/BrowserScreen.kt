@@ -299,6 +299,7 @@ import com.getter.ui.components.SignInDialog
 import com.getter.ui.components.WebPageGrabberSheet
 import com.getter.ui.components.keepLogin
 import com.getter.ui.components.menuMaxHeight
+import com.getter.ui.components.videoAddedText
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -4517,9 +4518,9 @@ fun BrowserScreen(
             userAgent = mediaWebView?.settings?.userAgentString ?: defaultMobileUa,
             isIncognito = activeTab.isIncognito,
             onDismiss = { showMediaSheet = false },
-            onQueued = { title ->
+            onQueued = { title, startNow ->
                 showMediaSheet = false
-                Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()
             }
         )
     }

@@ -9,6 +9,7 @@ import com.getter.data.DownloadDao
 import com.getter.data.DownloadSegmentEntity
 import com.getter.data.DownloadTaskEntity
 import com.getter.media.MediaPlaylistOptions
+import com.getter.media.MediaPlaylists
 import com.getter.service.DownloadForegroundService
 import com.getter.service.ForegroundServiceLauncher
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -361,12 +364,7 @@ object DownloadManagerCore {
                             entity.downloadedBytes
                         }
 
-                        DownloadTask(
-                            id = entity.id,
-                            title = entity.title,
-                            url = entity.url,
-                            refererUrl = entity.refererUrl,
-                            totalBytes = entity.totalBytes,
+                        entity.toDomainTask().copy(
                             downloadedBytes = if (entity.totalBytes > 0L) {
                                 max(entity.downloadedBytes, liveBytes).coerceAtMost(entity.totalBytes)
                             } else {
@@ -383,31 +381,7 @@ object DownloadManagerCore {
                                 0
                             },
                             status = effectiveStatus,
-                            category = DownloadCategory.fromName(entity.category),
-                            mimeType = entity.mimeType,
-                            destinationPath = entity.destinationPath,
-                            cookies = entity.cookies,
-                            userAgent = entity.userAgent,
-                            requestedThreads = entity.requestedThreads,
-                            supportsRanges = entity.supportsRanges,
-                            speedLimitKbps = entity.speedLimitKbps,
-                            errorCode = entity.errorCode,
-                            errorMessage = transientStageMessages[entity.id] ?: entity.errorMessage,
-                            serverLatencyMs = entity.serverLatencyMs,
-                            detectedCdn = entity.detectedCdn,
-                            httpStatusLine = entity.httpStatusLine,
-                            rawResponseHeaders = entity.rawResponseHeaders,
-                            serverETag = entity.serverETag,
-                            companionAudioUrl = entity.companionAudioUrl,
-                            mergeContainer = entity.mergeContainer,
-                            extractorSourceUrl = entity.extractorSourceUrl,
-                            downloadMode = entity.downloadMode,
-                            thumbnailUrl = entity.thumbnailUrl,
-                            destinationTreeUri = entity.destinationTreeUri,
-                            scheduledStartTime = entity.scheduledStartTime,
-                            customHeadersJson = entity.customHeadersJson,
-                            createdAt = entity.createdAt,
-                            priority = TransferPriority.fromCode(entity.priority)
+                            errorMessage = transientStageMessages[entity.id] ?: entity.errorMessage
                         )
                     }
                     val savedAt = entities.associate { it.id to it.updatedAt }
@@ -698,10 +672,17 @@ object DownloadManagerCore {
             .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
             .distinct()
             .partition { context != null && videoOptions != null && isVideoLink(it) }
+        // A playlist gets a group of its own.
+        val group = if (cleanUrls.size + videoUrls.count { !MediaPlaylists.isPlaylistOnly(it) } > 1) {
+            val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date())
+            TaskGroup(UUID.randomUUID().toString(), tr("Batch, {0}", date))
+        } else {
+            null
+        }
         val videoCount = if (context == null || videoOptions == null || videoUrls.isEmpty()) {
             0
         } else {
-            enqueueVideoLinks(context, videoUrls, videoOptions, overrideCategory, startImmediately)
+            enqueueVideoLinks(context, videoUrls, videoOptions, overrideCategory, startImmediately, group)
         }
         if (cleanUrls.isEmpty()) return videoCount
 
@@ -744,7 +725,9 @@ object DownloadManagerCore {
                 supportsRanges = false,
                 errorMessage = initialMessage,
                 destinationTreeUri = treeUri,
-                createdAt = taskTime
+                createdAt = taskTime,
+                groupId = group?.id,
+                groupName = group?.name
             )
             taskByteCounters[taskId] = AtomicLong(0L)
             runtimeOverlays[taskId] = RuntimeTaskOverlay(

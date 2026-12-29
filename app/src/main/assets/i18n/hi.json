@@ -1675,5 +1675,17 @@
  "Let me choose this time": "इस बार खुद चुनें",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "यह वीडियो आपकी पसंदीदा क्वालिटी ({0}) में उपलब्ध नहीं है। कोई और चुनें।",
  "Quality of the videos": "वीडियो की क्वालिटी",
- "Videos that don't have it are saved in the next lower quality.": "जिन वीडियो में यह नहीं है, वे उससे अगली कम क्वालिटी में सेव होते हैं।"
+ "Videos that don't have it are saved in the next lower quality.": "जिन वीडियो में यह नहीं है, वे उससे अगली कम क्वालिटी में सेव होते हैं।",
+ "{0} of {1} done": "{1} में से {0} पूरे",
+ "{0} failed": "{0} विफल",
+ "Show {0} downloads": "{0} डाउनलोड दिखाएँ",
+ "Hide downloads": "डाउनलोड छिपाएँ",
+ "Group": "ग्रुप",
+ "New group": "नया ग्रुप",
+ "Rename group": "ग्रुप का नाम बदलें",
+ "Group name": "ग्रुप का नाम",
+ "Ungroup": "ग्रुप हटाएँ, डाउनलोड रखें",
+ "Group together": "ग्रुप बनाएँ",
+ "Remove from group": "ग्रुप से निकालें",
+ "Batch, {0}": "बैच, {0}"
 }

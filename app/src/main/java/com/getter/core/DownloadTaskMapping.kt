@@ -37,7 +37,9 @@ internal fun DownloadTask.toEntity(updatedAt: Long = System.currentTimeMillis())
         customHeadersJson = customHeadersJson,
         createdAt = createdAt,
         updatedAt = updatedAt,
-        priority = priority.code
+        priority = priority.code,
+        groupId = groupId,
+        groupName = groupName
     )
 }
 
@@ -76,7 +78,9 @@ internal fun DownloadTaskEntity.toDomainTask(): DownloadTask {
         scheduledStartTime = scheduledStartTime,
         customHeadersJson = customHeadersJson,
         createdAt = createdAt,
-        priority = TransferPriority.fromCode(priority)
+        priority = TransferPriority.fromCode(priority),
+        groupId = groupId,
+        groupName = groupName
     )
 }
 

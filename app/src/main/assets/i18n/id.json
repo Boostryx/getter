@@ -1640,5 +1640,17 @@
  "Let me choose this time": "Biar saya pilih kali ini",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "Video ini tidak tersedia dalam kualitas pilihan Anda ({0}). Pilih yang lain.",
  "Quality of the videos": "Kualitas video",
- "Videos that don't have it are saved in the next lower quality.": "Video yang tidak memilikinya disimpan dalam kualitas di bawahnya."
+ "Videos that don't have it are saved in the next lower quality.": "Video yang tidak memilikinya disimpan dalam kualitas di bawahnya.",
+ "{0} of {1} done": "{0} dari {1} selesai",
+ "{0} failed": "{0} gagal",
+ "Show {0} downloads": "Tampilkan {0} unduhan",
+ "Hide downloads": "Sembunyikan unduhan",
+ "Group": "Grup",
+ "New group": "Grup baru",
+ "Rename group": "Ganti nama grup",
+ "Group name": "Nama grup",
+ "Ungroup": "Pisahkan grup",
+ "Group together": "Kelompokkan",
+ "Remove from group": "Keluarkan dari grup",
+ "Batch, {0}": "Batch, {0}"
 }

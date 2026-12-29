@@ -59,7 +59,10 @@ data class DownloadTaskEntity(
     val customHeadersJson: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
-    val priority: Int = 1
+    val priority: Int = 1,
+    // Downloads that were added together, such as a playlist.
+    val groupId: String? = null,
+    val groupName: String? = null
 )
 
 @Entity(
@@ -298,6 +301,9 @@ interface TorrentDao {
 
 @Dao
 interface DownloadDao {
+
+    @Query("UPDATE download_tasks SET groupId = :groupId, groupName = :groupName, updatedAt = :updatedAt WHERE id = :taskId")
+    suspend fun updateTaskGroup(taskId: String, groupId: String?, groupName: String?, updatedAt: Long)
 
     @Query("SELECT * FROM download_tasks ORDER BY createdAt DESC")
     fun observeAllTasks(): Flow<List<DownloadTaskEntity>>
@@ -653,7 +659,7 @@ interface DownloadDao {
         DownloadSegmentEntity::class,
         TorrentTaskEntity::class
     ],
-    version = 10,
+    version = 11,
     // Writes app/schemas/<db>/<version>.json so future migrations can be tested against it.
     exportSchema = true
 )
@@ -781,6 +787,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN groupId TEXT")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN groupName TEXT")
+            }
+        }
+
         internal val MIGRATIONS = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -790,7 +803,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_6_7,
             MIGRATION_7_8,
             MIGRATION_8_9,
-            MIGRATION_9_10
+            MIGRATION_9_10,
+            MIGRATION_10_11
         )
 
         @Volatile
