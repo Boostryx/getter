@@ -697,6 +697,15 @@ fun GetterAppShell(
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
             ) {
+                if (!hideAppNavigation) {
+                    com.getter.ui.components.QuickVideoNotices(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .zIndex(3f)
+                            // Above the browser's own buttons and the one for a new download.
+                            .padding(start = 16.dp, end = 16.dp, bottom = if (currentDestination == AppDestination.BROWSER) 136.dp else 88.dp)
+                    )
+                }
                 if (browserInitialized) {
                     val isBrowserActive = currentDestination == AppDestination.BROWSER
                     // The browser runs edge to edge in landscape and keeps its own buttons clear of a camera cutout.
@@ -970,6 +979,8 @@ fun GetterAppShell(
             }
         )
     }
+
+    com.getter.ui.components.QuickVideoWindow { openUrlInBrowser(it, inNewTab = true) }
 
     linkWithVideo?.let { link ->
         BrowserLinkVideoSheet(link, onDismiss = { linkWithVideo = null }) { openUrlInBrowser(it, inNewTab = true, fromOpenTab = true) }

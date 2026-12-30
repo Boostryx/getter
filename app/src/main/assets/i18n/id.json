@@ -1635,8 +1635,6 @@
  "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "Situs menolak unduhan ini (kesalahan {0}). Buka halamannya: mungkin Anda perlu masuk atau mengonfirmasi bahwa Anda manusia.",
  "Download without asking": "Unduh tanpa bertanya",
  "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "Langsung dimulai dengan kualitas pilihan Anda. Jika video tidak memilikinya, Anda memilih seperti biasa",
- "The download starts by itself in your preferred quality ({0}).": "Unduhan dimulai sendiri dengan kualitas pilihan Anda ({0}).",
- "Let me choose this time": "Biar saya pilih kali ini",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "Video ini tidak tersedia dalam kualitas pilihan Anda ({0}). Pilih yang lain.",
  "Quality of the videos": "Kualitas video",
  "Videos that don't have it are saved in the next lower quality.": "Video yang tidak memilikinya disimpan dalam kualitas di bawahnya.",
@@ -1664,5 +1662,8 @@
  "In the video": "Di dalam video",
  "As files": "Sebagai file",
  "They are saved next to the video with the same name, so most players and TVs find them.": "Disimpan di samping video dengan nama yang sama, sehingga kebanyakan pemutar dan TV menemukannya.",
- "Subtitles as files: {0}": "Subtitel sebagai file: {0}"
+ "Subtitles as files: {0}": "Subtitel sebagai file: {0}",
+ "Choose": "Pilih",
+ "Pick what to download": "Pilih yang akan diunduh",
+ "Not offered in your preferred quality ({0})": "Tidak tersedia dalam kualitas pilihan Anda ({0})"
 }

@@ -7,7 +7,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 ### Added
 - Getter shows up in Firefox and other apps that can hand downloads to another app. In Firefox, turn on "External download manager" in its settings.
 - When a link you share or paste leads to a web page, Getter offers to look for a video on it, whatever the site.
-- Download without asking: pick your preferred quality, or audio only, in Settings > Media Downloads and videos start in it right away. If a video doesn't have it, you choose as usual.
+- Download without asking: pick your preferred quality, or audio only, in Settings > Media Downloads and videos start in it right away. If a video doesn't have it, you choose as usual. The search runs in the background with a small notice, so you can go on browsing.
 - Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
 - "Later" for videos and playlists: add them to your downloads now and start them when you want.
 - Choose the language of the sound when a video comes in several, or keep more than one in the same video.

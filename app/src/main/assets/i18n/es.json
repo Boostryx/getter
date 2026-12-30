@@ -1655,8 +1655,6 @@
  "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "El sitio rechazó esta descarga (error {0}). Abre la página: quizá tengas que iniciar sesión o confirmar que eres humano.",
  "Download without asking": "Descargar sin preguntar",
  "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "Empieza enseguida en tu calidad preferida. Si un vídeo no la tiene, eliges como siempre",
- "The download starts by itself in your preferred quality ({0}).": "La descarga empieza sola en tu calidad preferida ({0}).",
- "Let me choose this time": "Elegir yo esta vez",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "Este vídeo no está disponible en tu calidad preferida ({0}). Elige otra.",
  "Quality of the videos": "Calidad de los vídeos",
  "Videos that don't have it are saved in the next lower quality.": "Los vídeos que no la tengan se guardan en la calidad inmediatamente inferior.",
@@ -1684,5 +1682,8 @@
  "In the video": "En el vídeo",
  "As files": "Como archivos",
  "They are saved next to the video with the same name, so most players and TVs find them.": "Se guardan junto al vídeo con el mismo nombre, así la mayoría de reproductores y televisores los encuentran.",
- "Subtitles as files: {0}": "Subtítulos como archivos: {0}"
+ "Subtitles as files: {0}": "Subtítulos como archivos: {0}",
+ "Choose": "Elegir",
+ "Pick what to download": "Elige qué descargar",
+ "Not offered in your preferred quality ({0})": "No disponible en tu calidad preferida ({0})"
 }

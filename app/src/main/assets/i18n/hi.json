@@ -1670,8 +1670,6 @@
  "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "साइट ने यह डाउनलोड अस्वीकार कर दिया (त्रुटि {0})। पेज खोलें: हो सकता है आपको साइन इन करना हो या पुष्टि करनी हो कि आप इंसान हैं।",
  "Download without asking": "बिना पूछे डाउनलोड करें",
  "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "आपकी पसंदीदा क्वालिटी में तुरंत शुरू होता है। अगर वीडियो में वह नहीं है, तो आप हमेशा की तरह चुनते हैं",
- "The download starts by itself in your preferred quality ({0}).": "डाउनलोड आपकी पसंदीदा क्वालिटी ({0}) में अपने आप शुरू होगा।",
- "Let me choose this time": "इस बार खुद चुनें",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "यह वीडियो आपकी पसंदीदा क्वालिटी ({0}) में उपलब्ध नहीं है। कोई और चुनें।",
  "Quality of the videos": "वीडियो की क्वालिटी",
  "Videos that don't have it are saved in the next lower quality.": "जिन वीडियो में यह नहीं है, वे उससे अगली कम क्वालिटी में सेव होते हैं।",
@@ -1699,5 +1697,8 @@
  "In the video": "वीडियो में",
  "As files": "अलग फ़ाइलें",
  "They are saved next to the video with the same name, so most players and TVs find them.": "ये वीडियो के साथ उसी नाम से सेव होते हैं, ताकि ज़्यादातर प्लेयर और टीवी इन्हें ढूँढ सकें।",
- "Subtitles as files: {0}": "सबटाइटल अलग फ़ाइलों में: {0}"
+ "Subtitles as files: {0}": "सबटाइटल अलग फ़ाइलों में: {0}",
+ "Choose": "चुनें",
+ "Pick what to download": "चुनें कि क्या डाउनलोड करना है",
+ "Not offered in your preferred quality ({0})": "आपकी पसंदीदा क्वालिटी ({0}) में उपलब्ध नहीं"
 }

@@ -99,7 +99,7 @@ object MediaExtractor {
         val sniffedItems = sniffedJobs.awaitAll().filterNotNull()
         if (onPartial != null && ytdlpJob != null && ytdlpJob.isActive) {
             val early = mergeSniffed(sniffedItems, req)
-            if (early.any { it.formats.isNotEmpty() }) onPartial(Outcome(early, emptyList()))
+            if (early.any { it.formats.isNotEmpty() }) onPartial(Outcome(withPageSubtitles(early, req.pageSubtitles), emptyList()))
         }
         val yt = ytdlpJob?.await()
         yt?.error?.let { notes += it }
@@ -137,6 +137,9 @@ object MediaExtractor {
 
     /** What the video tools call their lookup when they don't know the site and read its page. */
     private val plainPageExtractors = setOf("generic", "html5mediaembed", "html5")
+
+    /** Whether the video tools know the site of [item], and with it which video its page is about. */
+    fun isFromKnownSite(item: MediaItem): Boolean = item.extractor.lowercase(Locale.ROOT) !in plainPageExtractors + setOf("page", "hls")
 
     /** With several videos on a page, nobody knows which one its subtitles are for. */
     internal fun withPageSubtitles(items: List<MediaItem>, subtitles: List<MediaSubtitle>): List<MediaItem> {
