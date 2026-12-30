@@ -228,6 +228,7 @@ import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
 import com.getter.media.StreamKind
 import com.getter.search.added.SourceChecker
+import com.getter.ui.browser.BrowserDownload
 import com.getter.ui.browser.HeldPageCard
 import com.getter.ui.browser.NotePageOnScreen
 import com.getter.ui.browser.AddToSearchHelp
@@ -298,6 +299,7 @@ import com.getter.ui.components.SignInDialog
 import com.getter.ui.components.WebPageGrabberSheet
 import com.getter.ui.components.keepLogin
 import com.getter.ui.components.menuMaxHeight
+import com.getter.ui.components.videoAddedText
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -358,14 +360,9 @@ fun BrowserScreen(
         cookies: String,
         userAgent: String
     ) -> Unit = { _, _, _ -> },
-    onStartDownload: (
-        title: String,
-        url: String,
-        mimeType: String,
-        cookies: String,
-        userAgent: String,
-        refererUrl: String
-    ) -> Unit = { _, _, _, _, _, _ -> },
+    onStartDownload: (BrowserDownload) -> Unit = {},
+    // Looks for videos on the page behind a link.
+    onFindVideo: (BrowserDownload) -> Unit = {},
     // True while a page video is fullscreen, so the app shell can hide its own navigation.
     onFullscreenChanged: (Boolean) -> Unit = {},
     // A site's file is open that Search can use.
@@ -1780,7 +1777,7 @@ fun BrowserScreen(
                                             val originReferer = this@apply.url?.takeIf { it.startsWith("http", true) }
                                                 ?: liveTab?.url?.takeIf { it.startsWith("http", true) }
                                                 ?: childTabOrigins[tab.id].orEmpty()
-                                            onStartDownload(fileName, linkUrl, mime, cookieStr, ua, originReferer)
+                                            onStartDownload(BrowserDownload(linkUrl, fileName, cookieStr, ua, originReferer, tab.isIncognito))
                                         }
                                         return """{"taken": true}"""
                                     }
@@ -2009,7 +2006,7 @@ fun BrowserScreen(
                         val fileName = browserFileName(targetUrl, null, mime)
                         val cookieStr = tabCookieManager.getCookie(targetUrl).orEmpty()
                         val ua = view?.settings?.userAgentString ?: defaultMobileUa
-                        onStartDownload(fileName, targetUrl, mime, cookieStr, ua, pageOriginUrl)
+                        onStartDownload(BrowserDownload(targetUrl, fileName, cookieStr, ua, pageOriginUrl, tab.isIncognito))
                         if ((rawViewUrl.isBlank() || rawViewUrl == "about:blank") &&
                             tabManager.tabs.value.size > 1
                         ) {
@@ -2668,7 +2665,7 @@ fun BrowserScreen(
                         val fileName = browserFileName(candidateUrl, null, mime)
                         val cookieStr = tabCookieManager.getCookie(candidateUrl).orEmpty()
                         val ua = view?.settings?.userAgentString ?: defaultMobileUa
-                        onStartDownload(fileName, candidateUrl, mime, cookieStr, ua, parentUrl)
+                        onStartDownload(BrowserDownload(candidateUrl, fileName, cookieStr, ua, parentUrl, tab.isIncognito))
                         return false
                     }
 
@@ -2870,7 +2867,7 @@ fun BrowserScreen(
                     if (isTorrentDownload) {
                         onOpenTorrentSource(url, cookieStr, ua)
                     } else {
-                        onStartDownload(fileName, url, resolvedMime, cookieStr, ua, originReferer)
+                        onStartDownload(BrowserDownload(url, fileName, cookieStr, ua, originReferer, tab.isIncognito, gotFile = true))
                     }
                     if ((currentViewUrl.isBlank() || currentViewUrl == "about:blank") &&
                         tabManager.tabs.value.size > 1
@@ -4521,9 +4518,9 @@ fun BrowserScreen(
             userAgent = mediaWebView?.settings?.userAgentString ?: defaultMobileUa,
             isIncognito = activeTab.isIncognito,
             onDismiss = { showMediaSheet = false },
-            onQueued = { title ->
+            onQueued = { title, startNow ->
                 showMediaSheet = false
-                Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -4549,6 +4546,7 @@ fun BrowserScreen(
             currentWebView = { webViewPool[activeTab.id] },
             defaultMobileUa = defaultMobileUa,
             onStartDownload = onStartDownload,
+            onFindVideo = onFindVideo,
             saveDataDownload = { runner, url, name, pageUrl -> saveDataDownload(runner, url, name, pageUrl) },
             saveBlobDownload = { tabId, runner, url, name, mimeHint, pageUrl ->
                 saveBlobDownload(tabId, runner, url, name, mimeHint, pageUrl)

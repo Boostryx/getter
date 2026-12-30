@@ -42,10 +42,24 @@ data class MediaPlaylistOptions(
     val container: String,
     val useFolder: Boolean,
     val numberFiles: Boolean
-)
+) {
+    companion object {
+        fun of(maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioMp3: Boolean, useFolder: Boolean = true, numberFiles: Boolean = true) =
+            MediaPlaylistOptions(
+                maxHeight = if (audioOnly) 0 else maxHeight,
+                audioOnly = audioOnly,
+                container = if (audioOnly) (if (audioMp3) "mp3" else "m4a") else videoContainer,
+                useFolder = useFolder,
+                numberFiles = numberFiles
+            )
+    }
+}
 
 object MediaPlaylists {
     const val MAX_ENTRIES = 500
+
+    /** More downloads than this aren't started without asking. */
+    const val MANY_ENTRIES = 50
 
     private val refTypes = setOf("url", "url_transparent", "playlist")
     private val unavailableTitle = Regex("""^\[(private|deleted|unavailable)( video)?]$""", RegexOption.IGNORE_CASE)
@@ -58,6 +72,39 @@ object MediaPlaylists {
             val value = part.substringAfter('=', "")
             key == "list" && value.isNotBlank()
         }
+    }
+
+    private val listFolders = setOf("playlist", "playlists", "sets", "album", "albums", "showcase")
+    private val channelFolders = setOf("channel", "c", "user")
+
+    private fun pathParts(url: String): List<String> =
+        runCatching { URI(url.trim()).path }.getOrNull().orEmpty().split('/').filter { it.isNotEmpty() }
+
+    /** All videos of a YouTube channel, for example youtube.com/@name. */
+    fun isChannel(url: String): Boolean {
+        val host = runCatching { URI(url.trim()).host }.getOrNull()?.lowercase(Locale.ROOT) ?: return false
+        if (host != "youtube.com" && !host.endsWith(".youtube.com")) return false
+        val parts = pathParts(url)
+        val first = parts.firstOrNull() ?: return false
+        return (first.length > 1 && first.startsWith("@")) || (first in channelFolders && parts.size > 1)
+    }
+
+    /** The link leads to several videos and not to one of them, such as youtube.com/playlist or soundcloud.com/x/sets/y. */
+    fun isPlaylistOnly(url: String): Boolean {
+        if (isChannel(url)) return true
+        val parts = pathParts(url)
+        if (hasPlaylistHint(url) && parts.lastOrNull() == "playlist") return true
+        val folder = parts.indexOfFirst { it.lowercase(Locale.ROOT) in listFolders }
+        // vimeo.com/showcase/1/video/2 is one video of a list.
+        return folder >= 0 && folder < parts.lastIndex && "video" !in parts.drop(folder + 1)
+    }
+
+    /** Where to read the videos of a list: the front page of a channel only has its sections. */
+    fun listingUrl(url: String): String {
+        if (!isChannel(url)) return url
+        val parts = pathParts(url)
+        val nameParts = if (parts.first().startsWith("@")) 1 else 2
+        return if (parts.size > nameParts) url else "https://www.youtube.com/" + parts.joinToString("/") + "/videos"
     }
 
     private fun isPlaylistJson(json: JSONObject): Boolean =
@@ -160,12 +207,23 @@ object MediaPlaylists {
      */
     fun selectorFor(maxHeight: Int, audioOnly: Boolean, container: String): String {
         if (audioOnly) return if (container == "mp3") "ba/b" else "ba[ext=m4a]/ba/b"
-        val h = if (maxHeight > 0) "[height<=$maxHeight]" else ""
-        return if (container == "mkv") {
-            "bv*$h+ba/b$h"
+        fun within(limit: String) = if (container == "mkv") {
+            "bv*$limit+ba/b$limit"
         } else {
-            "bv*$h[vcodec^=avc1]+ba[ext=m4a]/b$h[ext=mp4]/bv*$h+ba/b$h"
+            "bv*$limit[vcodec^=avc1]+ba[ext=m4a]/b$limit[ext=mp4]/bv*$limit+ba/b$limit"
         }
+        if (maxHeight <= 0) return within("")
+        // An upright 1080p video is 1920 high. When everything is larger, the smallest one is the closest.
+        return listOf(within("[aspect_ratio<1][width<=$maxHeight]"), within("[height<=$maxHeight]"), "wv*+ba/w").joinToString("/")
+    }
+
+    /** What a video is called until its title is known, such as "youtube.com dQw4w9WgXcQ". */
+    fun placeholderTitle(url: String): String {
+        val uri = runCatching { URI(url) }.getOrNull()
+        val host = uri?.host?.removePrefix("www.").orEmpty()
+        val id = uri?.rawQuery?.split('&')?.firstOrNull { it.startsWith("v=") }?.substringAfter('=')
+            ?: uri?.path?.trimEnd('/')?.substringAfterLast('/')
+        return listOfNotNull(host, id).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Video" }
     }
 
     /** File title for an entry: numbered in playlist order when asked ("03 - Title"). */

@@ -27,9 +27,13 @@ enum class PreferredQuality(val maxHeight: Int, private val labelSource: String)
     P1080(1080, "Up to 1080p"),
     P720(720, "Up to 720p"),
     P480(480, "Up to 480p"),
-    P360(360, "Up to 360p");
+    P360(360, "Up to 360p"),
+    AUDIO(-1, "Audio only");
 
     val label: String get() = tr(labelSource)
+
+    /** The quality itself, such as "1080p". */
+    val shortLabel: String get() = if (maxHeight > 0) "${maxHeight}p" else label
 
     companion object {
         fun fromHeight(h: Int): PreferredQuality = entries.firstOrNull { it.maxHeight == h } ?: BEST
@@ -70,6 +74,10 @@ object MediaPreferences {
     private val _preferredQuality = MutableStateFlow(PreferredQuality.BEST)
     val preferredQuality: StateFlow<PreferredQuality> = _preferredQuality.asStateFlow()
 
+    /** Downloads in the preferred quality right away, without showing the list. */
+    private val _quickDownload = MutableStateFlow(false)
+    val quickDownload: StateFlow<Boolean> = _quickDownload.asStateFlow()
+
     private val _container = MutableStateFlow("mp4")
     val container: StateFlow<String> = _container.asStateFlow()
 
@@ -103,6 +111,7 @@ object MediaPreferences {
         _autoUpdateYtdlp.value = p.getBoolean("auto_update_ytdlp", true)
         _channel.value = YtdlpChannel.fromKey(p.getString("ytdlp_channel", null))
         _preferredQuality.value = PreferredQuality.fromHeight(p.getInt("preferred_quality", 0))
+        _quickDownload.value = p.getBoolean("quick_download", false)
         _container.value = p.getString("container", "mp4").takeIf { it == "mp4" || it == "mkv" } ?: "mp4"
         _audioFormat.value = AudioOutputFormat.fromKey(p.getString("audio_format", null))
         _segmentConnections.value = p.getInt("segment_connections", 8).coerceIn(1, 16)
@@ -115,6 +124,7 @@ object MediaPreferences {
     fun setAutoUpdateYtdlp(v: Boolean) { _autoUpdateYtdlp.value = v; prefs?.edit()?.putBoolean("auto_update_ytdlp", v)?.apply() }
     fun setChannel(v: YtdlpChannel) { _channel.value = v; prefs?.edit()?.putString("ytdlp_channel", v.key)?.apply() }
     fun setPreferredQuality(v: PreferredQuality) { _preferredQuality.value = v; prefs?.edit()?.putInt("preferred_quality", v.maxHeight)?.apply() }
+    fun setQuickDownload(v: Boolean) { _quickDownload.value = v; prefs?.edit()?.putBoolean("quick_download", v)?.apply() }
     fun setContainer(v: String) {
         val c = if (v == "mkv") "mkv" else "mp4"
         _container.value = c

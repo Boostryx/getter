@@ -1,6 +1,7 @@
 package com.getter.core
 
 import android.content.Context
+import android.webkit.CookieManager
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaDownloader
@@ -98,6 +99,14 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
             if (message == null) transientStageMessages.remove(task.id) else transientStageMessages[task.id] = message
             updateInMemoryTask(task.id) { cur ->
                 if (cur.status == DownloadStatus.DOWNLOADING && cur.errorMessage != message) cur.copy(errorMessage = message) else cur
+            }
+        }
+
+        override fun onTitle(title: String) {
+            val name = title + "." + File(task.destinationPath).extension
+            updateInMemoryTask(task.id) { it.copy(title = name) }
+            scope.launch {
+                runCatching { dao?.updateTaskDestinationMetadata(task.id, name, task.category.name, task.mimeType, task.destinationPath) }
             }
         }
 
@@ -217,7 +226,8 @@ fun DownloadManagerCore.enqueueMediaDownload(
     request: MediaDownloadRequest,
     startImmediately: Boolean = true,
     // Save into this folder instead of the category folder (a playlist's own folder).
-    directoryPath: String? = null
+    directoryPath: String? = null,
+    group: TaskGroup? = null
 ): String {
     init(context)
     MediaPreferences.init(context)
@@ -272,7 +282,9 @@ fun DownloadManagerCore.enqueueMediaDownload(
         thumbnailUrl = request.item.thumbnailUrl,
         destinationTreeUri = treeUri,
         customHeadersJson = encodeCustomHeadersJson(headers),
-        createdAt = now
+        createdAt = now,
+        groupId = group?.id,
+        groupName = group?.name
     )
     taskByteCounters[taskId] = AtomicLong(0L)
     runtimeOverlays[taskId] = RuntimeTaskOverlay(statusOverride = initialStatus, liveDownloadedBytes = 0L)
@@ -296,7 +308,8 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
     entries: List<MediaPlaylistEntry>,
     options: MediaPlaylistOptions,
     cookies: String?,
-    incognito: Boolean
+    incognito: Boolean,
+    startImmediately: Boolean = true
 ): Int {
     init(context)
     MediaPreferences.init(context)
@@ -312,19 +325,16 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
     } else {
         null
     }
+    // Videos added later join the ones of the same playlist that are still in the list.
+    val groupId = UUID.nameUUIDFromBytes(playlist.pageUrl.toByteArray()).toString()
+    val group = TaskGroup(
+        id = groupId,
+        name = activeDownloads.value.firstOrNull { it.groupId == groupId }?.groupName
+            ?: playlist.title.trim().ifBlank { tr("Playlist") }
+    )
     var added = 0
     for (entry in picked) {
-        val format = MediaFormat(
-            id = "playlist-${options.maxHeight}-${if (options.audioOnly) "a" else "v"}",
-            url = entry.url,
-            mode = MediaDownloadMode.YTDLP,
-            height = if (options.audioOnly) 0 else options.maxHeight,
-            ext = container,
-            isAudioOnly = options.audioOnly,
-            ytdlpSelector = selector,
-            note = if (options.maxHeight <= 0 && !options.audioOnly) "Best" else null,
-            source = "yt-dlp-playlist"
-        )
+        val format = toolsFormat(entry.url, options, selector)
         val title = MediaPlaylists.fileTitle(entry, options.numberFiles, highestIndex)
         val item = MediaItem(
             title = title,
@@ -346,11 +356,113 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
             container = container,
             incognito = incognito
         )
-        runCatching { enqueueMediaDownload(context, request, startImmediately = true, directoryPath = folder) }
+        runCatching { enqueueMediaDownload(context, request, startImmediately, directoryPath = folder, group = group) }
             .onSuccess { added++ }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add playlist entry ${entry.index}: $it") }
     }
     return added
+}
+
+/** A quality the video tools pick themselves when the download starts. */
+private fun toolsFormat(url: String, options: MediaPlaylistOptions, selector: String) = MediaFormat(
+    id = "playlist-${options.maxHeight}-${if (options.audioOnly) "a" else "v"}",
+    url = url,
+    mode = MediaDownloadMode.YTDLP,
+    height = if (options.audioOnly) 0 else options.maxHeight,
+    ext = options.container.lowercase(Locale.ROOT),
+    isAudioOnly = options.audioOnly,
+    ytdlpSelector = selector,
+    note = if (options.maxHeight <= 0 && !options.audioOnly) "Best" else null,
+    source = "yt-dlp-playlist"
+)
+
+/** Whether a link leads to a video to look up. Video sites have plain files too: archive.org/download/x/y.zip. */
+fun DownloadManagerCore.isVideoLink(url: String): Boolean =
+    MediaPreferences.useYtdlp.value && MediaSniffer.isVideoPageUrl(url) &&
+        (MediaSniffer.classify(url, null) != null || !MdmFileUtils.isDirectDownloadableUrl(url))
+
+/** The links of all downloads, with the pages their videos come from, to find out what is already there. */
+fun DownloadManagerCore.linksInList(): Set<String> = buildSet {
+    for (task in activeDownloads.value) {
+        add(normalizeComparableUrl(task.url))
+        MediaSourceRef.decode(task.extractorSourceUrl)?.pageUrl?.let { add(normalizeComparableUrl(it)) }
+    }
+}
+
+/**
+ * Adds the videos behind [urls]. Nothing is read before their turn comes, so each is called after its link until
+ * then. Playlists are read first and get a folder of their own. Returns how many videos were added right away.
+ */
+fun DownloadManagerCore.enqueueVideoLinks(
+    context: Context,
+    urls: List<String>,
+    options: MediaPlaylistOptions,
+    category: DownloadCategory?,
+    startImmediately: Boolean,
+    group: TaskGroup? = null
+): Int {
+    init(context)
+    MediaPreferences.init(context)
+    val app = context.applicationContext
+    fun cookiesFor(url: String) = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+    val container = options.container.lowercase(Locale.ROOT)
+    val selector = MediaPlaylists.selectorFor(options.maxHeight, options.audioOnly, container)
+    val folder = category?.let { File(UserPreferencesManager.downloadDirectory.value, it.folderName).absolutePath }
+    fun addVideo(url: String): Boolean {
+        val title = MediaPlaylists.placeholderTitle(url)
+        val format = toolsFormat(url, options, selector)
+        val request = MediaDownloadRequest(
+            title = title,
+            format = format,
+            item = MediaItem(title, url, null, 0.0, listOf(format), "batch"),
+            cookies = cookiesFor(url),
+            userAgent = null,
+            refererUrl = null,
+            container = container,
+            isTitleUnknown = true
+        )
+        return runCatching { enqueueMediaDownload(app, request, startImmediately, folder, group) }
+            .onFailure { android.util.Log.w("GetterCore", "Couldn't add a video link: $it") }
+            .isSuccess
+    }
+    val (playlists, videos) = urls.partition { MediaPlaylists.isPlaylistOnly(it) }
+    val added = videos.count(::addVideo)
+    if (playlists.isNotEmpty()) scope.launch {
+        for (url in playlists) toastOnMain(addPlaylist(app, url, options, cookiesFor(url), startImmediately, ::addVideo))
+    }
+    return added
+}
+
+/** Reads the list behind [url] and adds its videos. Returns what to tell about it. */
+private suspend fun DownloadManagerCore.addPlaylist(
+    app: Context,
+    url: String,
+    options: MediaPlaylistOptions,
+    cookies: String?,
+    startImmediately: Boolean,
+    addVideo: (String) -> Boolean
+): String {
+    val page = MediaPlaylists.listingUrl(url)
+    val found = MediaExtractor.extractPlaylist(app, page, MediaExtractor.Request(pageUrl = page, cookies = cookies))
+    val list = found.playlist
+        // The link only looked like one to a list.
+        ?: return if (found.error == MediaExtractor.NO_PLAYLIST && !MediaPlaylists.isChannel(url) && addVideo(url)) {
+            tr("1 video added to downloads")
+        } else {
+            trDynamic(found.error ?: MediaExtractor.NO_PLAYLIST)
+        }
+    val known = if (UserPreferencesManager.smartDuplicateDetection.value) linksInList() else emptySet()
+    val entries = list.downloadable.filter { normalizeComparableUrl(it.url) !in known }
+    if (entries.isEmpty() && list.downloadable.isNotEmpty()) return tr("Already in your downloads")
+    // A channel can have hundreds of videos: more than anyone expects from one link.
+    val startNow = startImmediately && !(MediaPlaylists.isChannel(url) && entries.size > MediaPlaylists.MANY_ENTRIES)
+    val count = enqueueMediaPlaylist(app, list, entries, options, cookies, false, startNow)
+    return when {
+        count == 0 -> tr(MediaExtractor.NO_PLAYLIST)
+        !startNow -> tr("Queued {0} downloads for later", count)
+        count == 1 -> tr("1 video added to downloads")
+        else -> tr("{0} videos added to downloads", count)
+    }
 }
 
 /**
@@ -393,7 +505,8 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     audioOnly = request.format.isAudioOnly,
     streamUrl = request.format.url,
     incognito = request.incognito,
-    subtitles = if (request.format.isAudioOnly) emptyList() else request.subtitles
+    subtitles = if (request.format.isAudioOnly) emptyList() else request.subtitles,
+    placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null
 )
 
 /** The page to open in the browser to get a fresh link: a video download's own page, else the referring page. */

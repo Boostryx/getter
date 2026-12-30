@@ -95,8 +95,8 @@ class DatabaseMigrationTest {
             assertEquals(table, columns(fresh, table), columns(upgraded, table))
         }
         assertEquals(
-            listOf(listOf("Film.mp4", "40", "PAUSED", "1")),
-            upgraded.rows("SELECT title, downloadedBytes, status, priority FROM download_tasks")
+            listOf(listOf("Film.mp4", "40", "PAUSED", "1", null)),
+            upgraded.rows("SELECT title, downloadedBytes, status, priority, groupId FROM download_tasks")
         )
         assertEquals(
             listOf(listOf("0", "25", "MAIN"), listOf("1", "15", "MAIN")),

@@ -18,6 +18,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.abs
 
 object MediaExtractor {
     private const val TAG = "GetterMedia"
@@ -126,6 +127,8 @@ object MediaExtractor {
         Outcome(items, if (items.isEmpty() && playlist != null) emptyList() else notes.distinct(), playlist)
     }
 
+    const val NO_PLAYLIST = "No playlist was found at this link"
+
     /**
      * Lists the playlist behind [url] (also for a `watch?v=…&list=…` link, which normally reads only the
      * one video). Entries are listed without being read, so even long playlists come back quickly.
@@ -147,7 +150,7 @@ object MediaExtractor {
         when {
             playlist != null && playlist.entries.isNotEmpty() -> PlaylistOutcome(playlist, null)
             result.error != null -> PlaylistOutcome(null, result.error)
-            else -> PlaylistOutcome(null, "No playlist was found at this link")
+            else -> PlaylistOutcome(null, NO_PLAYLIST)
         }
     }
 
@@ -721,9 +724,24 @@ object MediaExtractor {
     fun defaultChoice(formats: List<MediaFormat>): MediaFormat? {
         val max = MediaPreferences.preferredQuality.value.maxHeight
         val video = formats.filterNot { it.isAudioOnly }
+        if (max < 0) formats.firstOrNull { it.isAudioOnly }?.let { return it }
         if (video.isEmpty()) return formats.firstOrNull()
         if (max <= 0) return video.first()
-        return video.firstOrNull { it.height in 1..max } ?: video.last()
+        return video.firstOrNull { it.qualityClass in 1..max } ?: video.last()
+    }
+
+    /** What to download without asking, or null when [item] isn't offered in the preferred quality. */
+    fun preferredChoice(item: MediaItem, preferred: PreferredQuality = MediaPreferences.preferredQuality.value): MediaFormat? {
+        if (item.isLive || item.drmProtected) return null
+        val formats = recommended(item)
+        val video = formats.filterNot { it.isAudioOnly }
+        return when {
+            // Songs have no video quality to prefer.
+            preferred == PreferredQuality.AUDIO || video.isEmpty() -> formats.firstOrNull { it.isAudioOnly }
+            preferred == PreferredQuality.BEST -> video.first()
+            // 1916x796 is a 1080p film as well.
+            else -> video.firstOrNull { abs(it.qualityClass - preferred.maxHeight) <= preferred.maxHeight * 0.03 }
+        }
     }
 
     /** What to call each of several videos of a page. Those with the same title get a number. */

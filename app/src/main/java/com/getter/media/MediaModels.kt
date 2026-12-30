@@ -2,6 +2,7 @@ package com.getter.media
 
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.roundToInt
 
 object MediaDownloadMode {
     const val HLS = "MEDIA_HLS"
@@ -46,6 +47,17 @@ data class MediaFormat(
     val note: String? = null,
     val source: String = "yt-dlp"
 ) {
+    /**
+     * The usual name of the quality: 1080 also for an upright video (1080x1920) and a wide film (1920x804).
+     * 0 when it isn't known.
+     */
+    val qualityClass: Int
+        get() = when {
+            height <= 0 -> 0
+            width <= 0 -> height
+            else -> maxOf(minOf(width, height), (maxOf(width, height) * 9 / 16.0).roundToInt())
+        }
+
     val qualityLabel: String
         get() = when {
             isAudioOnly -> if (bitrateKbps > 0) "Audio · ${bitrateKbps.toInt()} kbps" else "Audio"
@@ -115,7 +127,9 @@ data class MediaSourceRef(
     // Started from an Incognito tab: the download never borrows the normal browser's cookies.
     val incognito: Boolean = false,
     /** The subtitles that go into the video. */
-    val subtitles: List<MediaSubtitle> = emptyList()
+    val subtitles: List<MediaSubtitle> = emptyList(),
+    /** The name of the download until the video tools know the video's title. */
+    val placeholder: String? = null
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", pageUrl)
@@ -125,6 +139,7 @@ data class MediaSourceRef(
         streamUrl?.let { put("stream", it) }
         if (incognito) put("inc", true)
         if (subtitles.isNotEmpty()) put("subs", MediaSubtitles.toJson(subtitles))
+        placeholder?.let { put("ph", it) }
     }.toString()
 
     companion object {
@@ -142,7 +157,8 @@ data class MediaSourceRef(
                     audioOnly = o.optBoolean("ao", false),
                     streamUrl = o.optString("stream").takeIf { it.isNotBlank() },
                     incognito = o.optBoolean("inc", false),
-                    subtitles = MediaSubtitles.fromJson(o.optJSONArray("subs"))
+                    subtitles = MediaSubtitles.fromJson(o.optJSONArray("subs")),
+                    placeholder = o.optString("ph").takeIf { it.isNotBlank() }
                 )
             }.getOrNull()?.takeIf { it.pageUrl.isNotBlank() }
         }
@@ -158,5 +174,7 @@ data class MediaDownloadRequest(
     val refererUrl: String?,
     val container: String,
     val incognito: Boolean = false,
-    val subtitles: List<MediaSubtitle> = emptyList()
+    val subtitles: List<MediaSubtitle> = emptyList(),
+    /** Only a stand-in is known as [title]; the video tools find out the real one. */
+    val isTitleUnknown: Boolean = false
 )

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -205,14 +206,15 @@ fun MediaFinderSheet(
     cookies: String?,
     userAgent: String?,
     onDismiss: () -> Unit,
-    onQueued: (title: String) -> Unit,
+    // startNow is false for a video that is kept for later.
+    onQueued: (title: String, startNow: Boolean) -> Unit,
     // From an Incognito tab: lookups and downloads use only [cookies], never the normal browser's.
     isIncognito: Boolean = false,
     // Opened from a page in Getter's browser, not with a pasted link.
     inBrowser: Boolean = true
 ) {
     val context = LocalContext.current
-    var duplicate by remember { mutableStateOf<Pair<DuplicateMatch, MediaDownloadRequest>?>(null) }
+    var duplicate by remember { mutableStateOf<Triple<DuplicateMatch, MediaDownloadRequest, Boolean>?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var runNonce by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
@@ -235,6 +237,50 @@ fun MediaFinderSheet(
     var loadMoreFrom by remember { mutableStateOf<Int?>(null) }
     var addingPlaylist by remember { mutableStateOf(false) }
     val targetUrl = focusUrl ?: pageUrl
+    // Starts the preferred quality by itself, once. Not while a link is refreshed: that needs the old choice.
+    var withoutAsking by remember {
+        MediaPreferences.init(context)
+        mutableStateOf(MediaPreferences.quickDownload.value && DownloadManagerCore.refreshingTaskId.value == null)
+    }
+    val preferredQuality by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
+    val refreshingId by DownloadManagerCore.refreshingTaskId.collectAsStateWithLifecycle()
+    var isPreferredMissing by remember { mutableStateOf(false) }
+
+    fun download(
+        item: MediaItem,
+        format: MediaFormat,
+        title: String,
+        container: String,
+        subtitles: List<MediaSubtitle>,
+        startNow: Boolean = true
+    ) {
+        val req = MediaDownloadRequest(
+            title = title,
+            format = format,
+            item = item,
+            cookies = cookies,
+            userAgent = userAgent,
+            refererUrl = null,
+            container = container,
+            incognito = isIncognito,
+            subtitles = subtitles
+        )
+        // A video download whose link is being refreshed takes this pick instead of a
+        // second download being added.
+        val refreshId = DownloadManagerCore.refreshingTaskId.value
+        val refreshed = refreshId != null && runCatching {
+            DownloadManagerCore.refreshMediaTaskFromPicker(context, refreshId, req)
+        }.getOrDefault(false)
+        if (refreshed) {
+            Toast.makeText(context, tr("Link refreshed & resumed"), Toast.LENGTH_SHORT).show()
+            onDismiss()
+            return
+        }
+        val existing = if (UserPreferencesManager.smartDuplicateDetection.value) {
+            DownloadManagerCore.findExistingMediaDuplicate(req)
+        } else null
+        if (existing != null) duplicate = Triple(existing, req, startNow) else queueVideo(context, req, startNow, onQueued)
+    }
 
     LaunchedEffect(targetUrl, runNonce) {
         val cacheKey = "$targetUrl|$runNonce"
@@ -265,11 +311,13 @@ fun MediaFinderSheet(
                 ),
                 onStage = { msg -> stage = msg },
                 onPartial = { early ->
-                    items = early.items
-                    notes = early.notes
-                    selectedItem = 0
-                    loading = false
-                    refining = true
+                    if (!withoutAsking) {
+                        items = early.items
+                        notes = early.notes
+                        selectedItem = 0
+                        loading = false
+                        refining = true
+                    }
                 }
             )
         } catch (e: CancellationException) {
@@ -296,6 +344,22 @@ fun MediaFinderSheet(
         }
         loading = false
         refining = false
+        if (withoutAsking && isPage) {
+            withoutAsking = false
+            val item = outcome.items.singleOrNull()?.takeIf { outcome.playlist == null && it.formats.isNotEmpty() && !it.isLive }
+            val choice = item?.let { MediaExtractor.preferredChoice(it) }
+            val title = item?.let { cleanMediaTitle(it.title) }.orEmpty()
+            if (item != null && choice != null && title.isNotBlank()) {
+                val subtitles = if (choice.isAudioOnly) emptyList() else MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages)
+                val (format, container) = resolveChoice(
+                    choice, MediaPreferences.container.value, MediaPreferences.audioFormat.value == AudioOutputFormat.MP3, subtitles.isNotEmpty()
+                )
+                download(item, format, title, container, subtitles)
+            } else {
+                // "Pick another one" would be no help for a copy-protected video.
+                isPreferredMissing = item != null && choice == null && !item.drmProtected
+            }
+        }
     }
 
     LaunchedEffect(loadMoreFrom) {
@@ -358,13 +422,13 @@ fun MediaFinderSheet(
         openingPlaylistUrl = null
     }
 
-    duplicate?.let { (match, request) ->
+    duplicate?.let { (match, request, startNow) ->
         DuplicateDownloadConfirmDialog(
             duplicateMatch = match,
             onDismiss = { duplicate = null },
             onDownloadAnyway = {
                 duplicate = null
-                queueVideo(context, request, onQueued)
+                queueVideo(context, request, startNow, onQueued)
             }
         )
     }
@@ -428,6 +492,16 @@ fun MediaFinderSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        if (withoutAsking) {
+                            Text(
+                                tr("The download starts by itself in your preferred quality ({0}).", preferredQuality.shortLabel),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(onClick = { withoutAsking = false }, contentPadding = PaddingValues(vertical = 8.dp)) {
+                                Text(tr("Let me choose this time"))
+                            }
+                        }
                     }
                 }
 
@@ -453,7 +527,7 @@ fun MediaFinderSheet(
                         focusUrl = entry.url
                         showPlaylist = false
                     },
-                    onDownload = { entries, options ->
+                    onDownload = { entries, options, startNow ->
                         val shown = playlist ?: return@PlaylistPanel
                         if (addingPlaylist) return@PlaylistPanel
                         addingPlaylist = true
@@ -462,13 +536,17 @@ fun MediaFinderSheet(
                             val added = withContext(Dispatchers.IO) {
                                 runCatching {
                                     DownloadManagerCore.enqueueMediaPlaylist(
-                                        context, shown, entries, options, cookies, isIncognito
+                                        context, shown, entries, options, cookies, isIncognito, startNow
                                     )
                                 }.getOrDefault(0)
                             }
                             addingPlaylist = false
                             if (added > 0) {
-                                val msg = if (added == 1) tr("1 video added to downloads") else tr("{0} videos added to downloads", added)
+                                val msg = when {
+                                    !startNow -> tr("Added to queue (Download Later)")
+                                    added == 1 -> tr("1 video added to downloads")
+                                    else -> tr("{0} videos added to downloads", added)
+                                }
                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 onDismiss()
                             } else {
@@ -568,38 +646,22 @@ fun MediaFinderSheet(
                     }
                     val itemIndex = selectedItem.coerceIn(0, items.lastIndex)
                     val item = items[itemIndex]
+                    if (isPreferredMissing && focusUrl == null) {
+                        Text(
+                            tr("This video isn't offered in your preferred quality ({0}). Pick another one.", preferredQuality.shortLabel),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
                     // With a phone on its side there isn't room for all of it.
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         MediaItemChooser(
                             item = item,
                             stateKey = "${item.pageUrl}|$itemIndex",
-                            onDownload = { format, title, container, subtitles ->
-                                val req = MediaDownloadRequest(
-                                    title = title,
-                                    format = format,
-                                    item = item,
-                                    cookies = cookies,
-                                    userAgent = userAgent,
-                                    refererUrl = null,
-                                    container = container,
-                                    incognito = isIncognito,
-                                    subtitles = subtitles
-                                )
-                                // A video download whose link is being refreshed takes this pick instead of a
-                                // second download being added.
-                                val refreshingId = DownloadManagerCore.refreshingTaskId.value
-                                val refreshed = refreshingId != null && runCatching {
-                                    DownloadManagerCore.refreshMediaTaskFromPicker(context, refreshingId, req)
-                                }.getOrDefault(false)
-                                if (refreshed) {
-                                    Toast.makeText(context, tr("Link refreshed & resumed"), Toast.LENGTH_SHORT).show()
-                                    onDismiss()
-                                    return@MediaItemChooser
-                                }
-                                val existing = if (UserPreferencesManager.smartDuplicateDetection.value) {
-                                    DownloadManagerCore.findExistingMediaDuplicate(req)
-                                } else null
-                                if (existing != null) duplicate = existing to req else queueVideo(context, req, onQueued)
+                            canWait = refreshingId == null,
+                            onDownload = { format, title, container, subtitles, startNow ->
+                                download(item, format, title, container, subtitles, startNow)
                             }
                         )
                     }
@@ -609,9 +671,18 @@ fun MediaFinderSheet(
     }
 }
 
-private fun queueVideo(context: Context, request: MediaDownloadRequest, onQueued: (title: String) -> Unit) {
-    runCatching { DownloadManagerCore.enqueueMediaDownload(context, request) }
-        .onSuccess { onQueued(request.title) }
+/** What to say after a video was added. */
+internal fun videoAddedText(title: String, startNow: Boolean): String =
+    if (startNow) tr("Downloading \u201C{0}\u201D", title) else tr("Added to queue (Download Later)")
+
+private fun queueVideo(
+    context: Context,
+    request: MediaDownloadRequest,
+    startNow: Boolean,
+    onQueued: (title: String, startNow: Boolean) -> Unit
+) {
+    runCatching { DownloadManagerCore.enqueueMediaDownload(context, request, startImmediately = startNow) }
+        .onSuccess { onQueued(request.title, startNow) }
         .onFailure { e ->
             val message = if (e.message == DownloadManagerCore.LIVE_BROADCAST_MESSAGE) {
                 tr(DownloadManagerCore.LIVE_BROADCAST_MESSAGE)
@@ -674,7 +745,9 @@ private fun NothingFound(
 private fun MediaItemChooser(
     item: MediaItem,
     stateKey: String,
-    onDownload: (MediaFormat, String, String, List<MediaSubtitle>) -> Unit
+    // Not while the link of a download is refreshed: that goes on right away.
+    canWait: Boolean,
+    onDownload: (MediaFormat, String, String, List<MediaSubtitle>, startNow: Boolean) -> Unit
 ) {
     if (item.drmProtected && item.formats.isEmpty()) {
         Card(
@@ -805,22 +878,57 @@ private fun MediaItemChooser(
         }
         Spacer(Modifier.height(10.dp))
     }
-    Button(
+    fun add(startNow: Boolean) {
+        val f = sel ?: return
+        val picked = if (f.isAudioOnly) emptyList() else subtitles
+        val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty())
+        onDownload(format, title.trim(), container, picked, startNow)
+    }
+    val label = sel?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
+    VideoDownloadButtons(
+        label = if (label.isBlank()) tr("Download") else tr("Download {0}", label),
         enabled = sel != null && title.isNotBlank(),
-        onClick = {
-            val f = sel ?: return@Button
-            val picked = if (f.isAudioOnly) emptyList() else subtitles
-            val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty())
-            onDownload(format, title.trim(), container, picked)
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-    ) {
-        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        val label = sel?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
-        Text(if (label.isBlank()) tr("Download") else tr("Download {0}", label), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        canWait = canWait,
+        onAdd = ::add
+    )
+}
+
+/** "Later" and "Download". */
+@Composable
+internal fun VideoDownloadButtons(
+    label: String,
+    enabled: Boolean,
+    canWait: Boolean = true,
+    isBusy: Boolean = false,
+    onAdd: (startNow: Boolean) -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        if (canWait) {
+            OutlinedButton(
+                enabled = enabled,
+                onClick = { onAdd(false) },
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.height(52.dp)
+            ) {
+                Text(tr("Later"), maxLines = 1, softWrap = false)
+            }
+        }
+        Button(
+            enabled = enabled,
+            onClick = { onAdd(true) },
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            modifier = Modifier
+                .weight(1f)
+                .height(52.dp)
+        ) {
+            if (isBusy) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            AutoFitText(label)
+        }
     }
 }
 
@@ -908,6 +1016,7 @@ fun MediaSettingsPanel() {
     val autoUpdate by MediaPreferences.autoUpdateYtdlp.collectAsStateWithLifecycle()
     val channel by MediaPreferences.channel.collectAsStateWithLifecycle()
     val quality by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
+    val quick by MediaPreferences.quickDownload.collectAsStateWithLifecycle()
     val container by MediaPreferences.container.collectAsStateWithLifecycle()
     val audioFormat by MediaPreferences.audioFormat.collectAsStateWithLifecycle()
     val connections by MediaPreferences.segmentConnections.collectAsStateWithLifecycle()
@@ -1049,6 +1158,12 @@ fun MediaSettingsPanel() {
                 }
             }
         }
+
+        SettingSwitch(
+            tr("Download without asking"),
+            tr("Starts your preferred quality right away. If a video doesn't have it, you pick one as usual"),
+            quick
+        ) { MediaPreferences.setQuickDownload(it) }
 
         Text(tr("Video file type"), style = MaterialTheme.typography.titleSmall)
         Text(

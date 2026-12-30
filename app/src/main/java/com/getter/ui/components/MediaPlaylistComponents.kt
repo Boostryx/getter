@@ -29,6 +29,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,17 +58,17 @@ import com.getter.media.MediaPlaylistEntry
 import com.getter.media.MediaPlaylistOptions
 import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
+import com.getter.media.PreferredQuality
 import java.util.Locale
 
 // Adding this many downloads at once asks first.
-private const val CONFIRM_ABOVE = 50
 
 /** What was picked in one playlist; kept while the sheet is open, so opening a video and coming back keeps it. */
 @Stable
-class PlaylistPicks(selected: Set<String>, maxHeight: Int, videoContainer: String, audioMp3: Boolean) {
+class PlaylistPicks(selected: Set<String>, maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioMp3: Boolean) {
     var selected by mutableStateOf(selected)
     var maxHeight by mutableIntStateOf(maxHeight)
-    var audioOnly by mutableStateOf(false)
+    var audioOnly by mutableStateOf(audioOnly)
     var videoContainer by mutableStateOf(videoContainer)
     var audioMp3 by mutableStateOf(audioMp3)
     var useFolder by mutableStateOf(true)
@@ -133,18 +134,17 @@ fun PlaylistPanel(
     onBack: () -> Unit,
     onOpenList: (MediaPlaylistEntry) -> Unit,
     onOpenVideo: (MediaPlaylistEntry) -> Unit,
-    onDownload: (List<MediaPlaylistEntry>, MediaPlaylistOptions) -> Unit
+    onDownload: (List<MediaPlaylistEntry>, MediaPlaylistOptions, startNow: Boolean) -> Unit
 ) {
     val prefContainer by MediaPreferences.container.collectAsStateWithLifecycle()
     val prefAudio by MediaPreferences.audioFormat.collectAsStateWithLifecycle()
     val prefQuality by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
-    val heights = listOf(0, 1080, 720, 480, 360)
-
     val picks = remember(playlist) {
         picksStore.getOrPut(playlist.pageUrl) {
             PlaylistPicks(
                 selected = playlist.downloadable.map { it.url }.toSet(),
-                maxHeight = prefQuality.maxHeight.takeIf { it in heights } ?: 0,
+                maxHeight = prefQuality.maxHeight.coerceAtLeast(0),
+                audioOnly = prefQuality == PreferredQuality.AUDIO,
                 videoContainer = prefContainer,
                 audioMp3 = prefAudio == AudioOutputFormat.MP3
             )
@@ -158,18 +158,13 @@ fun PlaylistPanel(
     var useFolder by picks::useFolder
     var numberFiles by picks::numberFiles
     var confirmCount by remember(playlist) { mutableStateOf<Int?>(null) }
+    var confirmStartNow by remember(playlist) { mutableStateOf(true) }
 
     val videos = playlist.videos
     val pickable = playlist.downloadable
     val pickedEntries = pickable.filter { it.url in selected }
 
-    fun options() = MediaPlaylistOptions(
-        maxHeight = if (audioOnly) 0 else maxHeight,
-        audioOnly = audioOnly,
-        container = if (audioOnly) (if (audioMp3) "mp3" else "m4a") else videoContainer,
-        useFolder = useFolder,
-        numberFiles = numberFiles
-    )
+    fun options() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioMp3, useFolder, numberFiles)
 
     // The options and button sit below the list; on short screens the panel scrolls so they stay reachable.
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -329,77 +324,36 @@ fun PlaylistPanel(
             }
         } else {
             Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                heights.forEach { h ->
-                    FilterChip(
-                        selected = !audioOnly && maxHeight == h,
-                        onClick = { audioOnly = false; maxHeight = h },
-                        label = { Text(if (h == 0) tr("Best") else "${h}p", maxLines = 1) }
-                    )
-                }
-                FilterChip(
-                    selected = audioOnly,
-                    onClick = { audioOnly = true },
-                    label = { Text(tr("Audio only"), maxLines = 1) }
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (audioOnly) tr("Save as") else tr("Format"),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.width(72.dp)
-                )
-                if (audioOnly) {
-                    val choices = listOf(false to tr("Original"), true to "MP3")
-                    SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                        choices.forEachIndexed { i, (mp3, label) ->
-                            SegmentedButton(
-                                selected = audioMp3 == mp3,
-                                onClick = { audioMp3 = mp3 },
-                                shape = SegmentedButtonDefaults.itemShape(i, choices.size),
-                                label = { AutoFitText(label) }
-                            )
-                        }
-                    }
-                } else {
-                    val choices = listOf("mp4" to "MP4", "mkv" to "MKV")
-                    SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                        choices.forEachIndexed { i, (c, label) ->
-                            SegmentedButton(
-                                selected = videoContainer == c,
-                                onClick = { videoContainer = c },
-                                shape = SegmentedButtonDefaults.itemShape(i, choices.size),
-                                label = { Text(label, maxLines = 1) }
-                            )
-                        }
-                    }
-                }
-            }
+            QualityPicker(
+                maxHeight = maxHeight,
+                audioOnly = audioOnly,
+                videoContainer = videoContainer,
+                audioMp3 = audioMp3,
+                onQuality = { height, audio ->
+                    audioOnly = audio
+                    if (!audio) maxHeight = height
+                },
+                onVideoContainer = { videoContainer = it },
+                onAudioMp3 = { audioMp3 = it }
+            )
             CheckRow(tr("Save in a folder named after the playlist"), useFolder) { useFolder = it }
             CheckRow(tr("Number files in playlist order"), numberFiles) { numberFiles = it }
             Spacer(Modifier.height(6.dp))
-            Button(
-                enabled = pickedEntries.isNotEmpty() && !adding,
-                onClick = {
-                    if (pickedEntries.size > CONFIRM_ABOVE) confirmCount = pickedEntries.size
-                    else onDownload(pickedEntries, options())
+            VideoDownloadButtons(
+                label = when {
+                    adding -> tr("Adding downloads…")
+                    pickedEntries.size == 1 -> tr("Download 1 video")
+                    else -> tr("Download {0} videos", pickedEntries.size)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                if (adding) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                enabled = pickedEntries.isNotEmpty() && !adding,
+                isBusy = adding
+            ) { startNow ->
+                if (pickedEntries.size > MediaPlaylists.MANY_ENTRIES) {
+                    confirmStartNow = startNow
+                    confirmCount = pickedEntries.size
                 } else {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                    onDownload(pickedEntries, options(), startNow)
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (adding) tr("Adding downloads…") else if (pickedEntries.size == 1) tr("Download 1 video") else tr("Download {0} videos", pickedEntries.size),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
@@ -408,15 +362,73 @@ fun PlaylistPanel(
         AlertDialog(
             onDismissRequest = { confirmCount = null },
             title = { Text(tr("Add {0} downloads?", n)) },
-            text = { Text(tr("They wait in the download queue and run a few at a time.")) },
+            text = if (confirmStartNow) ({ Text(tr("They wait in the download queue and run a few at a time.")) }) else null,
             confirmButton = {
                 TextButton(onClick = {
                     confirmCount = null
-                    onDownload(pickedEntries, options())
+                    onDownload(pickedEntries, options(), confirmStartNow)
                 }) { Text(tr("Add")) }
             },
             dismissButton = { TextButton(onClick = { confirmCount = null }) { Text(tr("Cancel")) } }
         )
+    }
+}
+
+/** One quality and format for several videos. */
+@Composable
+internal fun QualityPicker(
+    maxHeight: Int,
+    audioOnly: Boolean,
+    videoContainer: String,
+    audioMp3: Boolean,
+    onQuality: (maxHeight: Int, audioOnly: Boolean) -> Unit,
+    onVideoContainer: (String) -> Unit,
+    onAudioMp3: (Boolean) -> Unit
+) {
+    val preferred by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
+    val heights = remember(preferred) {
+        (listOf(1080, 720, 480, 360) + preferred.maxHeight).filter { it > 0 }.distinct().sortedDescending()
+    }
+    // The usual color of a chosen chip can hardly be seen in a window.
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        (listOf(0) + heights).forEach { h ->
+            FilterChip(
+                selected = !audioOnly && maxHeight == h,
+                onClick = { onQuality(h, false) },
+                colors = chipColors,
+                label = { Text(if (h == 0) tr("Best") else "${h}p", maxLines = 1) }
+            )
+        }
+        FilterChip(
+            selected = audioOnly,
+            onClick = { onQuality(maxHeight, true) },
+            colors = chipColors,
+            label = { Text(tr("Audio only"), maxLines = 1) }
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (audioOnly) tr("Save as") else tr("Format"),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.width(72.dp)
+        )
+        val choices = if (audioOnly) listOf(tr("Original"), "MP3") else listOf("MP4", "MKV")
+        val selected = if (audioOnly) (if (audioMp3) 1 else 0) else (if (videoContainer == "mkv") 1 else 0)
+        SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+            choices.forEachIndexed { i, label ->
+                SegmentedButton(
+                    selected = selected == i,
+                    onClick = { if (audioOnly) onAudioMp3(i == 1) else onVideoContainer(if (i == 1) "mkv" else "mp4") },
+                    shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                    label = { AutoFitText(label) }
+                )
+            }
+        }
     }
 }
 

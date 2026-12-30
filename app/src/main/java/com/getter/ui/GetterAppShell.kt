@@ -106,6 +106,7 @@ import com.getter.torrent.parseTorrentSource
 import com.getter.torrent.scheduleTorrentStart
 import com.getter.torrent.setTorrentSpeedLimits
 import com.getter.torrent.streamOrOpenTorrentFile
+import com.getter.ui.browser.BrowserDownload
 import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.components.AddDownloadUrlDialog
 import com.getter.ui.components.AddTorrentPreFlightDialog
@@ -131,6 +132,7 @@ import com.getter.ui.components.TorrentDetailsBottomSheet
 import com.getter.ui.components.TorrentVlcStreamingTipDialog
 import com.getter.ui.components.VLC_PACKAGE_NAME
 import com.getter.ui.components.buildFirstRunSetupSteps
+import com.getter.ui.components.videoAddedText
 import com.getter.ui.navigation.AppDestination
 import com.getter.ui.screens.BrowserNavigationRequest
 import com.getter.ui.screens.BrowserScreen
@@ -152,7 +154,9 @@ data class PreFlightRequest(
     val cookies: String? = null,
     val userAgent: String? = null,
     val refererUrl: String? = null,
-    val fromBrowser: Boolean = false
+    val fromBrowser: Boolean = false,
+    // Set for links from the browser.
+    val browserLink: BrowserDownload? = null
 )
 
 data class IncomingTorrentRequest(
@@ -185,6 +189,8 @@ fun GetterAppShell(
     var browserInitialized by rememberSaveable { mutableStateOf(false) }
     var showAddDownloadDialog by rememberSaveable { mutableStateOf(false) }
     var mediaFinderUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    // Not saved: it can come from an Incognito tab.
+    var linkWithVideo by remember { mutableStateOf<BrowserDownload?>(null) }
     var showAddTorrentSourceDialog by rememberSaveable { mutableStateOf(false) }
     var showBatchImportDialog by rememberSaveable { mutableStateOf(false) }
     var batchImportInitialInput by rememberSaveable { mutableStateOf("") }
@@ -727,7 +733,9 @@ fun GetterAppShell(
                                     userAgent = userAgent.ifBlank { null }
                                 )
                             },
-                            onStartDownload = { title, url, _, cookies, userAgent, refererUrl ->
+                            onFindVideo = { linkWithVideo = it },
+                            onStartDownload = { link ->
+                                val (url, title, cookies, userAgent, refererUrl) = link
                                 val matchedExisting = DownloadManagerCore.tryRefreshOrMatchExpiredTask(
                                     explicitTaskId = refreshingTaskId,
                                     capturedFileName = title,
@@ -750,7 +758,8 @@ fun GetterAppShell(
                                         cookies = cookies.ifBlank { null },
                                         userAgent = userAgent.ifBlank { null },
                                         refererUrl = refererUrl.ifBlank { null },
-                                        fromBrowser = true
+                                        fromBrowser = true,
+                                        browserLink = link
                                     )
                                 }
                             }
@@ -962,6 +971,8 @@ fun GetterAppShell(
         )
     }
 
+    linkWithVideo?.let { link -> BrowserLinkVideoSheet(link, onDismiss = { linkWithVideo = null }) }
+
     mediaFinderUrl?.let { findUrl ->
         val findCookies = remember(findUrl) {
             runCatching { android.webkit.CookieManager.getInstance().getCookie(findUrl) }.getOrNull()
@@ -977,9 +988,9 @@ fun GetterAppShell(
             cookies = findCookies,
             userAgent = findUa,
             onDismiss = { mediaFinderUrl = null },
-            onQueued = { title ->
+            onQueued = { title, startNow ->
                 mediaFinderUrl = null
-                Toast.makeText(context, tr("Downloading \u201C{0}\u201D", title), Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1136,13 +1147,14 @@ fun GetterAppShell(
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
             },
-            onConfirmBatch = { urls, overrideCat, threads, startNow ->
+            onConfirmBatch = { urls, overrideCat, threads, startNow, videoOptions ->
                 val count = DownloadManagerCore.enqueueBatch(
                     urls = urls,
                     overrideCategory = overrideCat,
                     threads = threads,
                     startImmediately = startNow,
-                    context = context
+                    context = context,
+                    videoOptions = videoOptions
                 )
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
@@ -1152,8 +1164,10 @@ fun GetterAppShell(
                         if (startNow) tr("Added {0} downloads", count) else tr("Queued {0} downloads for later", count),
                         Toast.LENGTH_SHORT
                     ).show()
-                    currentDestination = AppDestination.DOWNLOADS
+                } else {
+                    Toast.makeText(context, tr("Reading the playlist…"), Toast.LENGTH_SHORT).show()
                 }
+                currentDestination = AppDestination.DOWNLOADS
             }
         )
     }
@@ -1196,7 +1210,12 @@ fun GetterAppShell(
             refererUrl = req.refererUrl,
             defaultThreads = maxConnections,
             showFilePreviews = showFilePreviews,
+            browserGotFile = req.browserLink?.gotFile == true,
             onDismiss = { pendingPreFlight = null },
+            onFindVideo = { page ->
+                pendingPreFlight = null
+                if (req.browserLink != null) linkWithVideo = req.browserLink.copy(url = page) else mediaFinderUrl = page
+            },
             onOpenPage = { page ->
                 pendingPreFlight = null
                 openUrlInBrowser(page, inNewTab = true, fromOpenTab = req.fromBrowser)

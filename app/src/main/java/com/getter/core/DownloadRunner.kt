@@ -216,9 +216,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
 
             val isHtmlTarget = activeTask.title.endsWith(".html", ignoreCase = true) ||
                 activeTask.title.endsWith(".htm", ignoreCase = true)
-            if ((probe.detectedHtmlPage || probe.mimeType?.startsWith("text/html", ignoreCase = true) == true) &&
-                !isHtmlTarget
-            ) {
+            if (probe.detectedHtmlPage && !isHtmlTarget) {
                 throw IllegalStateException(
                     "URL returned an HTML webpage instead of a downloadable file. Open it in the Browser and start the download from the page."
                 )

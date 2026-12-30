@@ -23,7 +23,7 @@ class BackupFileTest {
         category = "ARCHIVE", mimeType = "application/zip", destinationPath = "/storage/emulated/0/Download/Getter/a.zip",
         cookies = "session=secret-cookie", userAgent = "agent", requestedThreads = 8, supportsRanges = true, errorCode = 5,
         errorMessage = "old error", rawResponseHeaders = "Set-Cookie: secret-answer", scheduledStartTime = 9,
-        customHeadersJson = """{"Authorization":"secret-header","Origin":"https://example.com"}""", createdAt = 1, updatedAt = 2
+        customHeadersJson = """{"Authorization":"secret-header","Origin":"https://example.com"}""", createdAt = 1, updatedAt = 2, groupId = "g", groupName = "My playlist"
     )
 
     private fun torrent(infoHash: String = hash, status: String = "SEEDING", magnet: String? = "magnet:?xt=urn:btih:$hash") = TorrentTaskEntity(

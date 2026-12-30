@@ -97,11 +97,11 @@ internal fun probeRemoteResource(
         val eTag = connection.getHeaderField("ETag")?.trim()
 
         var detectedManifestKind: String? = null
-        var detectedHtmlPage = contentType?.startsWith("text/html", ignoreCase = true) == true
+        var head = ByteArray(0)
 
         if (!usedHeadFallback && code in 200..299 && detectedManifestKind == null) {
             runCatching {
-                val buf = ByteArray(512)
+                val buf = ByteArray(PageCheck.HEAD_BYTES)
                 val input = connection.inputStream
                 var totalRead = 0
                 while (totalRead < buf.size) {
@@ -109,6 +109,7 @@ internal fun probeRemoteResource(
                     if (n <= 0) break
                     totalRead += n
                 }
+                head = buf.copyOf(totalRead)
                 if (totalRead > 0) {
                     val headText = String(buf, 0, totalRead, Charsets.UTF_8)
                         .removePrefix("\uFEFF")
@@ -126,26 +127,19 @@ internal fun probeRemoteResource(
                             (headUpper.contains("<MPD") && headLower.contains("urn:mpeg:dash")) -> {
                             detectedManifestKind = "DASH"
                         }
-                        headLower.startsWith("<!doctype html") ||
-                            headLower.startsWith("<html") ||
-                            headLower.startsWith("<head") ||
-                            headLower.startsWith("<body") ||
-                            headLower.startsWith("<script") ||
-                            headLower.contains("just a moment...") ||
-                            headLower.contains("attention required! | cloudflare") ||
-                            headLower.contains("cf-browser-verification") -> {
-                            detectedHtmlPage = true
-                        }
                     }
                 }
             }
         }
 
+        val isPage = PageCheck.isPage(finalUrlStr, contentType, connection.contentEncoding, dispositionName, head)
+
         return RemoteResourceProbe(
             responseCode = code,
             contentLength = totalLength,
             supportsRanges = supportsRange,
-            mimeType = contentType,
+            // The label of a file that was called a page is wrong; its name says more.
+            mimeType = contentType.takeIf { isPage || code !in 200..299 || !PageCheck.saysPage(it) },
             dispositionFileName = dispositionName,
             latencyMs = latencyMs,
             detectedCdn = detectedCdn,
@@ -153,7 +147,7 @@ internal fun probeRemoteResource(
             rawHeaders = formattedHeaders,
             eTag = eTag,
             detectedManifestKind = detectedManifestKind,
-            detectedHtmlPage = detectedHtmlPage,
+            detectedHtmlPage = isPage,
             loginSite = LoginNeeded.siteOf(connection)
         )
     } finally {

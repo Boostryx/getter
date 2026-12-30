@@ -142,7 +142,7 @@ internal object BackupFile {
         .put("extractorSourceUrl", it.extractorSourceUrl).put("downloadMode", it.downloadMode)
         .put("thumbnailUrl", it.thumbnailUrl).put("destinationTreeUri", it.destinationTreeUri)
         .put("customHeadersJson", it.customHeadersJson).put("createdAt", it.createdAt).put("updatedAt", it.updatedAt)
-        .put("priority", it.priority)
+        .put("priority", it.priority).put("groupId", it.groupId).put("groupName", it.groupName)
 
     /** Unfinished downloads come back paused and start over, as their partial files are not in the backup. */
     private fun downloadFromJson(json: JSONObject): DownloadTaskEntity {
@@ -174,7 +174,9 @@ internal object BackupFile {
             customHeadersJson = json.text("customHeadersJson"),
             createdAt = json.getLong("createdAt"),
             updatedAt = json.getLong("updatedAt"),
-            priority = json.optInt("priority", 1)
+            priority = json.optInt("priority", 1),
+            groupId = json.text("groupId"),
+            groupName = json.text("groupName")
         )
     }
 

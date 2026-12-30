@@ -1,6 +1,7 @@
 package com.getter.core
 
 import com.getter.data.DownloadSegmentEntity
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -213,12 +214,23 @@ private suspend fun DownloadManagerCore.executeSingleStreamOnce(
                         throw IllegalStateException("HTTP $responseCode while downloading")
                     }
 
-                    val contentType = connection.contentType?.lowercase(Locale.ROOT).orEmpty()
-                    if (contentType.startsWith("text/html") && !isWebPageName(stagingFile.name.removeSuffix(".part"))) {
+                    val isPartialResponse = responseCode == HttpURLConnection.HTTP_PARTIAL
+                    val body = BufferedInputStream(connection.inputStream)
+                    // The middle of a file doesn't show what it is, but its beginning was checked before.
+                    val isBeginning = !isPartialResponse || currentOffset == 0L
+                    if (isBeginning && PageCheck.saysPage(connection.contentType) &&
+                        !isWebPageName(stagingFile.name.removeSuffix(".part")) &&
+                        PageCheck.isPage(
+                            url = NetworkConnectionFactory.finalUrlOf(connection) ?: task.url,
+                            contentType = connection.contentType,
+                            contentEncoding = connection.contentEncoding,
+                            fileName = MdmFileUtils.parseContentDispositionFileName(connection.getHeaderField("Content-Disposition")),
+                            head = PageCheck.peek(body)
+                        )
+                    ) {
                         throw IllegalStateException("Server returned HTML webpage instead of file")
                     }
 
-                    val isPartialResponse = responseCode == HttpURLConnection.HTTP_PARTIAL
                     if (isPartialResponse) {
                         val crHeader = connection.getHeaderField("Content-Range")?.trim()
                         if (!crHeader.isNullOrBlank()) {
@@ -244,7 +256,7 @@ private suspend fun DownloadManagerCore.executeSingleStreamOnce(
                     }
 
                     raf.seek(currentOffset)
-                    connection.inputStream.use { input ->
+                    body.use { input ->
                         var bytesRead: Int
                         while (isActive) {
                             val globalCap = globalTokenBucket.getRateKbps()

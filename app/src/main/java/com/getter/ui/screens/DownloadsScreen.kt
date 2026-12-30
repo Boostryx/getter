@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Deselect
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EnergySavingsLeaf
+import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -97,6 +100,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -107,6 +112,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.getter.core.DownloadCategory
+import com.getter.core.DownloadGroup
+import com.getter.core.DownloadListItem
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadScheduler
 import com.getter.core.DownloadStatus
@@ -117,11 +124,19 @@ import com.getter.core.MdmFileUtils
 import com.getter.core.NetworkSnapshot
 import com.getter.core.SegmentSnapshot
 import com.getter.core.SystemFileIntegration
+import com.getter.core.TaskGroup
+import com.getter.core.downloadGroups
+import com.getter.core.groupedList
 import com.getter.core.scheduleTasks
+import com.getter.core.setTaskGroup
 import com.getter.core.tr
 import com.getter.ui.components.BatteryOptimizationTipBanner
 import com.getter.ui.components.ClipboardGrabberBanner
+import com.getter.ui.components.DownloadGroupActions
+import com.getter.ui.components.DownloadGroupCard
 import com.getter.ui.components.DownloadTaskCard
+import com.getter.ui.components.GroupNameDialog
+import com.getter.ui.components.InDownloadGroup
 import com.getter.ui.components.MultiDeleteConfirmDialog
 import com.getter.ui.components.NerdModeToggleButton
 import com.getter.ui.components.PriorityPickerDialog
@@ -132,6 +147,7 @@ import com.getter.ui.components.ScheduleStatusBanner
 import com.getter.ui.components.ShowNewItemAtTop
 import com.getter.ui.components.menuMaxHeight
 import com.getter.ui.theme.LocalTransferCardSize
+import java.util.UUID
 
 enum class DownloadSortOrder(private val labelSource: String) {
     NEWEST("Newest first"),
@@ -201,6 +217,11 @@ internal fun DownloadsScreen(
     var showScheduleConfirm by remember { mutableStateOf(false) }
     var showPriorityPicker by remember { mutableStateOf(false) }
 
+    var openGroups by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var groupToRename by remember { mutableStateOf<DownloadGroup?>(null) }
+    var groupToDelete by remember { mutableStateOf<DownloadGroup?>(null) }
+    var showNewGroupDialog by remember { mutableStateOf(false) }
+
     LaunchedEffect(downloads) {
         val existingIds = downloads.map { it.id }.toSet()
         val validSelected = selectedIds.filter { it in existingIds }.toSet()
@@ -252,6 +273,17 @@ internal fun DownloadsScreen(
             DownloadSortOrder.PRIORITY_LOW_FIRST ->
                 base.sortedWith(compareBy<DownloadTask> { it.priority.code }.thenByDescending { it.createdAt })
         }
+    }
+
+    val groups = remember(downloads) { downloadGroups(downloads) }
+    val listItems = remember(filteredDownloads, groups, openGroups, searchQuery, sortOrder) {
+        // A search shows what it found right away.
+        groupedList(
+            filteredDownloads,
+            if (searchQuery.isBlank()) groups else emptyMap(),
+            openGroups,
+            inAddedOrder = sortOrder == DownloadSortOrder.NEWEST
+        )
     }
 
     val totalSpeedBytes = downloads
@@ -475,6 +507,29 @@ internal fun DownloadsScreen(
                                 )
 
                                 HorizontalDivider()
+
+                                if (selectedTasks.size > 1) {
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Group together")) },
+                                        leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                                        onClick = {
+                                            multiSelectMenuExpanded = false
+                                            showNewGroupDialog = true
+                                        }
+                                    )
+                                }
+
+                                if (selectedTasks.any { it.groupId in groups }) {
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Remove from group")) },
+                                        leadingIcon = { Icon(Icons.Filled.FolderOff, contentDescription = null) },
+                                        onClick = {
+                                            multiSelectMenuExpanded = false
+                                            DownloadManagerCore.setTaskGroup(selectedIds, null)
+                                            selectedIds = emptySet()
+                                        }
+                                    )
+                                }
 
                                 DropdownMenuItem(
                                     text = { Text(tr("Redownload")) },
@@ -898,6 +953,9 @@ internal fun DownloadsScreen(
         }
 
         AnimatedVisibility(visible = searchVisible) {
+            val focus = remember { FocusRequester() }
+            // Not again after the phone was turned, when something may be typed in already.
+            LaunchedEffect(Unit) { if (searchQuery.isEmpty()) runCatching { focus.requestFocus() } }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -915,6 +973,7 @@ internal fun DownloadsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
+                    .focusRequester(focus)
             )
         }
 
@@ -974,6 +1033,64 @@ internal fun DownloadsScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+
+        val listItem: @Composable (DownloadListItem) -> Unit = { line ->
+            when (line) {
+                is DownloadListItem.Group -> {
+                    val group = line.group
+                    val ids = group.tasks.map { it.id }.toSet()
+                    val isSelected = selectedIds.containsAll(ids)
+                    DownloadGroupCard(
+                        group = group,
+                        isOpen = group.id in openGroups,
+                        isSelected = isSelected,
+                        isInMultiSelectMode = isMultiSelectMode,
+                        actions = DownloadGroupActions(
+                            onToggleOpen = { openGroups = if (group.id in openGroups) openGroups - group.id else openGroups + group.id },
+                            onToggleSelect = { selectedIds = if (isSelected) selectedIds - ids else selectedIds + ids },
+                            onPause = { group.running.forEach { DownloadManagerCore.pauseDownload(it.id) } },
+                            onResume = { group.stopped.forEach { DownloadManagerCore.resumeDownload(it.id) } },
+                            onRename = { groupToRename = group },
+                            onUngroup = { DownloadManagerCore.setTaskGroup(ids, null) },
+                            onDelete = { groupToDelete = group }
+                        )
+                    )
+                }
+                is DownloadListItem.Single -> InDownloadGroup(line.isInGroup) {
+                    val item = line.task
+                val isSelected = item.id in selectedIds
+                DownloadTaskCard(
+                    item = item,
+                    nerdModeEnabled = nerdModeEnabled,
+                    safetyReport = safetyReports[FileSafetyScanner.downloadKey(item.id)],
+                    onClickSafetyBadge = { onClickSafetyBadge(item) },
+                    showFilePreviews = showFilePreviews,
+                    segments = liveSegmentsMap[item.id].orEmpty(),
+                    isSelected = isSelected,
+                    isInMultiSelectMode = isMultiSelectMode,
+                    onToggleSelect = {
+                        selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                    },
+                    onLongClick = {
+                        if (!isMultiSelectMode) {
+                            selectedIds = setOf(item.id)
+                        } else {
+                            selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                        }
+                    },
+                    onTogglePauseResume = { onTogglePauseResume(item.id) },
+                    onDelete = { onRequestDeleteTask(item) },
+                    onRefreshAddress = { onRefreshExpiredTask(item) },
+                    onOpenFile = { onOpenFile(item) },
+                    onShareFile = { onShareFile(item) },
+                    onOpenFolder = { onOpenFolder(item) },
+                    onOpenDetails = { onOpenDetails(item) },
+                    onViewHeaders = { onViewHeaders(item) },
+                    onStreamMedia = { onStreamMedia(item) }
+                )
+                }
+            }
+        }
 
         if (filteredDownloads.isEmpty()) {
             Box(
@@ -1169,38 +1286,11 @@ internal fun DownloadsScreen(
                 contentPadding = PaddingValues(bottom = if (configuration.screenHeightDp >= 480) 28.dp else 96.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                staggeredItems(filteredDownloads, key = { it.id }) { item ->
-                    val isSelected = item.id in selectedIds
-                    DownloadTaskCard(
-                        item = item,
-                        nerdModeEnabled = nerdModeEnabled,
-                        safetyReport = safetyReports[FileSafetyScanner.downloadKey(item.id)],
-                        onClickSafetyBadge = { onClickSafetyBadge(item) },
-                        showFilePreviews = showFilePreviews,
-                        segments = liveSegmentsMap[item.id].orEmpty(),
-                        isSelected = isSelected,
-                        isInMultiSelectMode = isMultiSelectMode,
-                        onToggleSelect = {
-                            selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
-                        },
-                        onLongClick = {
-                            if (!isMultiSelectMode) {
-                                selectedIds = setOf(item.id)
-                            } else {
-                                selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
-                            }
-                        },
-                        onTogglePauseResume = { onTogglePauseResume(item.id) },
-                        onDelete = { onRequestDeleteTask(item) },
-                        onRefreshAddress = { onRefreshExpiredTask(item) },
-                        onOpenFile = { onOpenFile(item) },
-                        onShareFile = { onShareFile(item) },
-                        onOpenFolder = { onOpenFolder(item) },
-                        onOpenDetails = { onOpenDetails(item) },
-                        onViewHeaders = { onViewHeaders(item) },
-                        onStreamMedia = { onStreamMedia(item) }
-                    )
-                }
+                staggeredItems(
+                    listItems,
+                    key = { it.key },
+                    span = { if (it is DownloadListItem.Group) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane }
+                ) { listItem(it) }
             }
         } else {
             val listState = rememberLazyListState()
@@ -1211,38 +1301,7 @@ internal fun DownloadsScreen(
                 contentPadding = PaddingValues(bottom = 96.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(filteredDownloads, key = { it.id }) { item ->
-                    val isSelected = item.id in selectedIds
-                    DownloadTaskCard(
-                        item = item,
-                        nerdModeEnabled = nerdModeEnabled,
-                        safetyReport = safetyReports[FileSafetyScanner.downloadKey(item.id)],
-                        onClickSafetyBadge = { onClickSafetyBadge(item) },
-                        showFilePreviews = showFilePreviews,
-                        segments = liveSegmentsMap[item.id].orEmpty(),
-                        isSelected = isSelected,
-                        isInMultiSelectMode = isMultiSelectMode,
-                        onToggleSelect = {
-                            selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
-                        },
-                        onLongClick = {
-                            if (!isMultiSelectMode) {
-                                selectedIds = setOf(item.id)
-                            } else {
-                                selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
-                            }
-                        },
-                        onTogglePauseResume = { onTogglePauseResume(item.id) },
-                        onDelete = { onRequestDeleteTask(item) },
-                        onRefreshAddress = { onRefreshExpiredTask(item) },
-                        onOpenFile = { onOpenFile(item) },
-                        onShareFile = { onShareFile(item) },
-                        onOpenFolder = { onOpenFolder(item) },
-                        onOpenDetails = { onOpenDetails(item) },
-                        onViewHeaders = { onViewHeaders(item) },
-                        onStreamMedia = { onStreamMedia(item) }
-                    )
-                }
+                items(listItems, key = { it.key }) { listItem(it) }
             }
         }
 
@@ -1272,6 +1331,34 @@ internal fun DownloadsScreen(
                     showMultiDeleteConfirm = false
                     selectedIds = emptySet()
                     Toast.makeText(context, tr("Deleted {0} download(s)", toDelete.size), Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        groupToRename?.let { group ->
+            GroupNameDialog(group.name, onDismiss = { groupToRename = null }) { name ->
+                groupToRename = null
+                DownloadManagerCore.setTaskGroup(group.tasks.map { it.id }, TaskGroup(group.id, name))
+            }
+        }
+
+        if (showNewGroupDialog) {
+            GroupNameDialog("", onDismiss = { showNewGroupDialog = false }) { name ->
+                showNewGroupDialog = false
+                DownloadManagerCore.setTaskGroup(selectedIds, TaskGroup(UUID.randomUUID().toString(), name))
+                selectedIds = emptySet()
+            }
+        }
+
+        groupToDelete?.let { group ->
+            MultiDeleteConfirmDialog(
+                count = group.tasks.size,
+                onDismiss = { groupToDelete = null },
+                onConfirm = { deleteFromStorage ->
+                    groupToDelete = null
+                    group.tasks.forEach { DownloadManagerCore.deleteDownload(it.id, deleteFromStorage) }
+                    selectedIds = selectedIds - group.tasks.map { it.id }.toSet()
+                    Toast.makeText(context, tr("Deleted {0} download(s)", group.tasks.size), Toast.LENGTH_SHORT).show()
                 }
             )
         }

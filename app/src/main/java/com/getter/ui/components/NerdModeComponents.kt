@@ -1,5 +1,6 @@
 package com.getter.ui.components
 
+import com.getter.core.PageCheck
 import com.getter.core.isWebPageName
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.animation.AnimatedVisibility
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -89,9 +92,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.DialogProperties
 import com.getter.core.DownloadCategory
+import com.getter.media.MediaPreferences
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadStatus
 import com.getter.core.MdmFileUtils
@@ -639,6 +644,42 @@ fun RawHeadersDialog(
     )
 }
 
+/** Why the link doesn't lead to the file, or null when it does. */
+private fun linkProblem(result: PreFlightProbeResult, browserGotFile: Boolean): String? {
+    val code = result.responseCode
+    return when {
+        !result.isHtmlWarning && !result.isRefused -> null
+        code == 404 || code == 410 -> tr("The file isn't there anymore (error {0}).", code)
+        browserGotFile -> tr("The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.") +
+            if (result.isRefused) " (HTTP $code)" else ""
+        result.isHtmlWarning -> tr("This link leads to a web page, not to a file.")
+        code in 500..599 -> tr("The site has a problem and can't send this file right now (error {0}).", code)
+        else -> tr("The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.", code)
+    }
+}
+
+@Composable
+private fun PreFlightButton(
+    text: String,
+    icon: ImageVector?,
+    enabled: Boolean = true,
+    isMain: Boolean = true,
+    onClick: () -> Unit
+) {
+    val content: @Composable RowScope.() -> Unit = {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Text(text = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+    }
+    if (isMain) {
+        Button(onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), content = content)
+    } else {
+        OutlinedButton(onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp), content = content)
+    }
+}
+
 @Composable
 fun PreFlightDownloadDialog(
     url: String,
@@ -649,8 +690,11 @@ fun PreFlightDownloadDialog(
     refererUrl: String?,
     defaultThreads: Int,
     showFilePreviews: Boolean = true,
+    // The browser was about to save a file from this link.
+    browserGotFile: Boolean = false,
     onDismiss: () -> Unit,
     onOpenPage: (url: String) -> Unit,
+    onFindVideo: (url: String) -> Unit,
     onConfirm: (
         url: String,
         fileName: String,
@@ -700,8 +744,15 @@ fun PreFlightDownloadDialog(
     var showRawHeadersDialog by remember { mutableStateOf(false) }
 
     // With another referer, the server may send the file after all.
-    val isPageInstead = probeResult?.isHtmlWarning == true && !isWebPageName(fileName.trim()) &&
-        refererDraft.trim() == refererUrl.orEmpty().trim()
+    val isSameReferer = refererDraft.trim() == refererUrl.orEmpty().trim()
+    val isPageInstead = probeResult?.isHtmlWarning == true && !isWebPageName(fileName.trim()) && isSameReferer
+    val isRefused = probeResult?.isRefused == true && isSameReferer
+    // The page behind a link is often one with a video.
+    val useYtdlp by MediaPreferences.useYtdlp.collectAsState()
+    // One with an address like "film.html" can be saved as a file as well.
+    val isPageFile = isWebPageName(fileName.trim()) && !isRefused && PageCheck.saysPage(probeResult?.mimeType)
+    val canFindVideo = (isPageInstead || isPageFile) && !browserGotFile && useYtdlp &&
+        MdmFileUtils.extractMatchedMdmExtension(url) == null
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -746,6 +797,22 @@ fun PreFlightDownloadDialog(
     val isUsingCustomFolder = !customDirectoryPath.isNullOrBlank() || !customTreeUri.isNullOrBlank()
     val displayedFolderPath = customDirectoryPath ?: defaultDirectory
     val displayedTreeUri = customTreeUri ?: defaultTreeUri
+
+    fun addDownload(startImmediately: Boolean) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onConfirm(
+            probeResult?.url ?: url,
+            fileName.trim(),
+            selectedCategory,
+            threads,
+            refererDraft.trim(),
+            startImmediately,
+            probeResult,
+            customDirectoryPath,
+            customTreeUri,
+            userEditedName
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -877,7 +944,8 @@ fun PreFlightDownloadDialog(
 
                         res.loginSite?.let { site -> key(res) { LoginNeededCard(site, onSignedIn = { probeAttempt++ }) } }
 
-                        if (res.isHtmlWarning) {
+                        val problem = linkProblem(res, browserGotFile)
+                        if (problem != null) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
@@ -898,7 +966,7 @@ fun PreFlightDownloadDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = tr("Server returned a webpage instead of a direct binary."),
+                                            text = problem,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer
                                         )
@@ -1088,77 +1156,29 @@ fun PreFlightDownloadDialog(
             }
         },
         confirmButton = {
-            // Downloading it would only fail: the server sends a page, and the name says it's something else.
-            if (isPageInstead) {
-                Button(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    onClick = { onOpenPage(probeResult?.url ?: url) }
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = tr("Open page"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-            } else Button(
-                enabled = fileName.isNotBlank(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onConfirm(
-                        probeResult?.url ?: url,
-                        fileName.trim(),
-                        selectedCategory,
-                        threads,
-                        refererDraft.trim(),
-                        true,
-                        probeResult,
-                        customDirectoryPath,
-                        customTreeUri,
-                        userEditedName
-                    )
-                }
-            ) {
-                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = tr("Download Now"),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
+            // Downloading a page would only fail: its name says it's something else.
+            when {
+                (isPageInstead || isRefused) && browserGotFile ->
+                    PreFlightButton(tr("Retry"), Icons.Filled.Refresh, enabled = !isProbing) { probeAttempt++ }
+                canFindVideo -> PreFlightButton(tr("Find Video"), Icons.Filled.VideoLibrary) { onFindVideo(probeResult?.url ?: url) }
+                isPageInstead || isRefused ->
+                    PreFlightButton(tr("Open page"), Icons.AutoMirrored.Filled.OpenInNew) { onOpenPage(probeResult?.url ?: url) }
+                else -> PreFlightButton(tr("Download Now"), Icons.Filled.Download, enabled = fileName.isNotBlank()) { addDownload(true) }
             }
         },
         dismissButton = {
-            if (isPageInstead) {
-                OutlinedButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(text = tr("Cancel"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            when {
+                canFindVideo && isPageFile -> PreFlightButton(tr("Download Now"), Icons.Filled.Download, isMain = false) { addDownload(true) }
+                canFindVideo -> PreFlightButton(tr("Open page"), Icons.AutoMirrored.Filled.OpenInNew, isMain = false) {
+                    onOpenPage(probeResult?.url ?: url)
                 }
-            } else OutlinedButton(
-                enabled = fileName.isNotBlank(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onConfirm(
-                        probeResult?.url ?: url,
-                        fileName.trim(),
-                        selectedCategory,
-                        threads,
-                        refererDraft.trim(),
-                        false,
-                        probeResult,
-                        customDirectoryPath,
-                        customTreeUri,
-                        userEditedName
-                    )
+                isPageInstead -> PreFlightButton(tr("Cancel"), icon = null, isMain = false, onClick = onDismiss)
+                isRefused -> PreFlightButton(tr("Download Anyway"), icon = null, enabled = fileName.isNotBlank(), isMain = false) {
+                    addDownload(true)
                 }
-            ) {
-                Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = tr("Later"),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
+                else -> PreFlightButton(tr("Later"), Icons.Filled.Schedule, enabled = fileName.isNotBlank(), isMain = false) {
+                    addDownload(false)
+                }
             }
         }
     )

@@ -44,7 +44,8 @@ object MediaHttp {
             extraHeaders = session.headers.filterKeys {
                 val k = it.lowercase(Locale.ROOT)
                 k != "referer" && k != "user-agent" && k != "cookie" && k != "range"
-            }
+            },
+            sendOrigin = true
         )
         if (taskId != null) NetworkConnectionFactory.registerTaskConnection(taskId, conn)
         return conn

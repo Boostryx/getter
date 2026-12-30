@@ -4,6 +4,22 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Getter shows up in Firefox and other apps that can hand downloads to another app. In Firefox, turn on "External download manager" in its settings.
+- When a link you share or paste leads to a web page, Getter offers to look for a video on it, whatever the site.
+- Download without asking: pick your preferred quality, or audio only, in Settings > Media Downloads and videos start in it right away. If a video doesn't have it, you choose as usual.
+- Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
+- "Later" for videos and playlists: add them to your downloads now and start them when you want.
+- Batch downloads take links to videos, playlists and YouTube channels too, all in one quality you pick. Links you already have are left unticked.
+
+### Fixed
+- APKs and other files are no longer taken for web pages when a server labels them wrongly.
+- When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.
+- Holding a link to a video in the browser and tapping "Download with Getter" finds the video instead of calling it a web page.
+- "Open page" no longer leads back to the same window again and again.
+- Some servers refused downloads started in Getter's browser.
+- When a download is passed on to another server of the same site, Getter no longer sends it logins and cookies that belong to the first one.
+
 ## [1.1.0] - 2026-12-28
 
 Everything from 1.1.0-beta.1 below, and:

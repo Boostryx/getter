@@ -164,6 +164,7 @@ fun DownloadManagerCore.streamMediaDownload(
                 if (!launchedTargeted) {
                     val chooser = Intent.createChooser(viewIntent, tr("Stream {0}", target.title)).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(SystemFileIntegration.downloadEntry(appCtx)))
                     }
                     val opened = runCatching { context.startActivity(chooser) }.isSuccess
                     if (!opened) {

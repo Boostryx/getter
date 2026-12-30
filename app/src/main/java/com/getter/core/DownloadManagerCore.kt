@@ -8,6 +8,8 @@ import com.getter.data.AppDatabase
 import com.getter.data.DownloadDao
 import com.getter.data.DownloadSegmentEntity
 import com.getter.data.DownloadTaskEntity
+import com.getter.media.MediaPlaylistOptions
+import com.getter.media.MediaPlaylists
 import com.getter.service.DownloadForegroundService
 import com.getter.service.ForegroundServiceLauncher
 import kotlinx.coroutines.CancellationException
@@ -35,6 +37,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -360,12 +364,7 @@ object DownloadManagerCore {
                             entity.downloadedBytes
                         }
 
-                        DownloadTask(
-                            id = entity.id,
-                            title = entity.title,
-                            url = entity.url,
-                            refererUrl = entity.refererUrl,
-                            totalBytes = entity.totalBytes,
+                        entity.toDomainTask().copy(
                             downloadedBytes = if (entity.totalBytes > 0L) {
                                 max(entity.downloadedBytes, liveBytes).coerceAtMost(entity.totalBytes)
                             } else {
@@ -382,31 +381,7 @@ object DownloadManagerCore {
                                 0
                             },
                             status = effectiveStatus,
-                            category = DownloadCategory.fromName(entity.category),
-                            mimeType = entity.mimeType,
-                            destinationPath = entity.destinationPath,
-                            cookies = entity.cookies,
-                            userAgent = entity.userAgent,
-                            requestedThreads = entity.requestedThreads,
-                            supportsRanges = entity.supportsRanges,
-                            speedLimitKbps = entity.speedLimitKbps,
-                            errorCode = entity.errorCode,
-                            errorMessage = transientStageMessages[entity.id] ?: entity.errorMessage,
-                            serverLatencyMs = entity.serverLatencyMs,
-                            detectedCdn = entity.detectedCdn,
-                            httpStatusLine = entity.httpStatusLine,
-                            rawResponseHeaders = entity.rawResponseHeaders,
-                            serverETag = entity.serverETag,
-                            companionAudioUrl = entity.companionAudioUrl,
-                            mergeContainer = entity.mergeContainer,
-                            extractorSourceUrl = entity.extractorSourceUrl,
-                            downloadMode = entity.downloadMode,
-                            thumbnailUrl = entity.thumbnailUrl,
-                            destinationTreeUri = entity.destinationTreeUri,
-                            scheduledStartTime = entity.scheduledStartTime,
-                            customHeadersJson = entity.customHeadersJson,
-                            createdAt = entity.createdAt,
-                            priority = TransferPriority.fromCode(entity.priority)
+                            errorMessage = transientStageMessages[entity.id] ?: entity.errorMessage
                         )
                     }
                     val savedAt = entities.associate { it.id to it.updatedAt }
@@ -463,15 +438,15 @@ object DownloadManagerCore {
                     ?: debridResult?.fileName?.takeIf { it.isNotBlank() }
                     ?: fallbackName
             )
-            val rawMime = probe.mimeType?.takeIf { it.isNotBlank() && probe.loginSite == null }
+            // Without the file, the answer only describes the error.
+            val hasFile = probe.responseCode in 200..299 && probe.loginSite == null
+            val rawMime = probe.mimeType?.takeIf { it.isNotBlank() && hasFile }
                 ?: inferMimeType(resolvedName, effectiveUrl)
-            val isHtml = rawMime.startsWith("text/html", ignoreCase = true) &&
-                !resolvedName.endsWith(".html", ignoreCase = true) &&
-                !resolvedName.endsWith(".htm", ignoreCase = true)
+            val isHtml = hasFile && probe.detectedHtmlPage && !isWebPageName(resolvedName)
             val ext = resolvedName.substringAfterLast('.', "").uppercase(Locale.ROOT)
                 .ifBlank { MdmFileUtils.extractMatchedMdmExtension(effectiveUrl)?.uppercase(Locale.ROOT) ?: "FILE" }
             val suggestedCat = MdmFileUtils.classifyCategory(resolvedName, effectiveUrl, rawMime)
-            val resolvedLength = if (probe.contentLength > 0L && probe.loginSite == null) {
+            val resolvedLength = if (probe.contentLength > 0L && hasFile) {
                 probe.contentLength
             } else {
                 debridResult?.fileSize ?: -1L
@@ -687,14 +662,29 @@ object DownloadManagerCore {
         overrideCategory: DownloadCategory?,
         threads: Int,
         startImmediately: Boolean,
-        context: Context? = null
+        context: Context? = null,
+        // How to save the videos behind links to video pages. Without it, every link is taken for a file.
+        videoOptions: MediaPlaylistOptions? = null
     ): Int {
         context?.let { init(it) }
-        val cleanUrls = urls
+        val (videoUrls, cleanUrls) = urls
             .map { it.trim() }
             .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
             .distinct()
-        if (cleanUrls.isEmpty()) return 0
+            .partition { context != null && videoOptions != null && isVideoLink(it) }
+        // A playlist gets a group of its own.
+        val group = if (cleanUrls.size + videoUrls.count { !MediaPlaylists.isPlaylistOnly(it) } > 1) {
+            val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date())
+            TaskGroup(UUID.randomUUID().toString(), tr("Batch, {0}", date))
+        } else {
+            null
+        }
+        val videoCount = if (context == null || videoOptions == null || videoUrls.isEmpty()) {
+            0
+        } else {
+            enqueueVideoLinks(context, videoUrls, videoOptions, overrideCategory, startImmediately, group)
+        }
+        if (cleanUrls.isEmpty()) return videoCount
 
         val sanitizedThreads = threads.coerceIn(1, 32)
         val newTasks = mutableListOf<DownloadTask>()
@@ -735,7 +725,9 @@ object DownloadManagerCore {
                 supportsRanges = false,
                 errorMessage = initialMessage,
                 destinationTreeUri = treeUri,
-                createdAt = taskTime
+                createdAt = taskTime,
+                groupId = group?.id,
+                groupName = group?.name
             )
             taskByteCounters[taskId] = AtomicLong(0L)
             runtimeOverlays[taskId] = RuntimeTaskOverlay(
@@ -758,7 +750,7 @@ object DownloadManagerCore {
                 notifyServiceStateChanged()
             }
         }
-        return newTasks.size
+        return newTasks.size + videoCount
     }
 
     fun hasActiveDirectDownloads(): Boolean =

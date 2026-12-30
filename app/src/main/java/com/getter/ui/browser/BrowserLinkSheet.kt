@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.getter.browser.BrowserTab
 import com.getter.browser.TabManager
 import com.getter.core.DownloadManagerCore
+import com.getter.core.isVideoLink
 import com.getter.core.SystemFileIntegration
 import com.getter.core.browserFileName
 import com.getter.core.tr
@@ -57,14 +58,8 @@ internal fun BrowserLinkSheet(
     tabManager: TabManager,
     currentWebView: () -> WebView?,
     defaultMobileUa: String,
-    onStartDownload: (
-        title: String,
-        url: String,
-        mimeType: String,
-        cookies: String,
-        userAgent: String,
-        refererUrl: String
-    ) -> Unit,
+    onStartDownload: (BrowserDownload) -> Unit,
+    onFindVideo: (BrowserDownload) -> Unit,
     saveDataDownload: (runner: WebView, url: String, contentDispositionName: String?, pageUrl: String) -> Unit,
     saveBlobDownload: (
         runnerTabId: String,
@@ -82,13 +77,15 @@ internal fun BrowserLinkSheet(
     val imageUrl = target.imageUrl
     val imageIsWeb = imageUrl != null && isHttpUrl(imageUrl)
 
-    fun downloadWithPreFlight(url: String) {
+    fun download(url: String) {
         val cookieStr = cookieManagerForTab(activeTab.isIncognito, currentWebView())
             .getCookie(url).orEmpty()
         val mime = guessMimeFromUrl(url)
         val guessedName = browserFileName(url, null, mime)
         val ua = currentWebView()?.settings?.userAgentString ?: defaultMobileUa
-        onStartDownload(guessedName, url, mime, cookieStr, ua, activeTab.url)
+        val link = BrowserDownload(url, guessedName, cookieStr, ua, activeTab.url, activeTab.isIncognito)
+        // The page of a video isn't a file, so its videos are looked up right away.
+        if (DownloadManagerCore.isVideoLink(url)) onFindVideo(link) else onStartDownload(link)
     }
 
     fun openInNewTab(url: String, incognito: Boolean) {
@@ -185,7 +182,7 @@ internal fun BrowserLinkSheet(
                 Button(
                     onClick = {
                         onDismiss()
-                        downloadWithPreFlight(linkUrl)
+                        download(linkUrl)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -288,7 +285,7 @@ internal fun BrowserLinkSheet(
                     OutlinedButton(
                         onClick = {
                             onDismiss()
-                            downloadWithPreFlight(imageUrl)
+                            download(imageUrl)
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

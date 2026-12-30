@@ -919,7 +919,38 @@ object NetworkConnectionFactory {
         return conn
     }
 
-    // Decides whether cookies and Authorization may follow a redirect. Hosts on shared
+    /** The same host and port. Moving on from http to https is fine, but not back. */
+    internal fun isSameServer(from: URL, to: URL): Boolean {
+        fun isDefaultPort(url: URL) = url.port < 0 || url.port == url.defaultPort
+        fun portOf(url: URL) = if (url.port < 0) url.defaultPort else url.port
+        if (!from.host.equals(to.host, ignoreCase = true)) return false
+        if (from.protocol.equals("https", ignoreCase = true) && !to.protocol.equals("https", ignoreCase = true)) return false
+        return (isDefaultPort(from) && isDefaultPort(to)) || portOf(from) == portOf(to)
+    }
+
+    private fun browserCookies(url: String): String? =
+        runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull()
+
+    private fun cookieNames(header: String?): Set<String> =
+        header.orEmpty().split(';').map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }.toSet()
+
+    /**
+     * The [cookies] of one host that may go to another host of the same site, or null for none. Cookies don't say
+     * whether they are for the whole site, but the browser knows: [atOrigin] and [atTarget] is what it would send
+     * to each. When it doesn't know them, such as those of an Incognito tab, only cookies marked as belonging to
+     * one host are held back.
+     */
+    internal fun cookiesForOtherHost(cookies: String, atOrigin: String?, atTarget: String?): String? {
+        val pairs = cookies.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        val known = cookieNames(atOrigin)
+        val shared = cookieNames(atTarget)
+        return pairs.filter { pair ->
+            val name = pair.substringBefore('=').trim()
+            !name.startsWith("__Host-") && (name !in known || name in shared)
+        }.joinToString("; ").ifEmpty { null }
+    }
+
+    // Decides whether cookies may follow a redirect. Hosts on shared
     // platforms (alice.github.io vs bob.github.io) and under country suffixes (a.co.in vs
     // b.co.in) belong to different owners, so they don't count as the same site.
     internal fun isSameRegistrableDomain(hostA: String, hostB: String): Boolean {
@@ -952,7 +983,10 @@ object NetworkConnectionFactory {
         readTimeoutMs: Int,
         maxRedirects: Int = 6,
         extraHeaders: Map<String, String> = emptyMap(),
-        redirectCache: RedirectCache = RedirectCache.OFF
+        redirectCache: RedirectCache = RedirectCache.OFF,
+        // Browsers say where a request comes from when a player on the page asks, but not for a download.
+        // Some servers refuse a download that does.
+        sendOrigin: Boolean = false
     ): HttpURLConnection {
         val cacheKey = resolvedTargetKey(rawUrl, cookies)
         if (redirectCache == RedirectCache.USE) {
@@ -963,7 +997,8 @@ object NetworkConnectionFactory {
                     walkRedirects(
                         originUrl = rawUrl, startUrl = cached.url, method = method, rangeHeader = rangeHeader,
                         cookies = cookies, userAgent = userAgent, refererUrl = refererUrl,
-                        readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders
+                        readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders,
+                        sendOrigin = sendOrigin
                     )
                 }.getOrNull()
                 if (viaCache != null) {
@@ -979,7 +1014,8 @@ object NetworkConnectionFactory {
         val conn = walkRedirects(
             originUrl = rawUrl, startUrl = rawUrl, method = method, rangeHeader = rangeHeader,
             cookies = cookies, userAgent = userAgent, refererUrl = refererUrl,
-            readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders
+            readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders,
+            sendOrigin = sendOrigin
         )
         if (redirectCache != RedirectCache.OFF) {
             val finalUrl = finalUrlOf(conn).orEmpty()
@@ -1004,7 +1040,8 @@ object NetworkConnectionFactory {
         refererUrl: String?,
         readTimeoutMs: Int,
         maxRedirects: Int,
-        extraHeaders: Map<String, String>
+        extraHeaders: Map<String, String>,
+        sendOrigin: Boolean
     ): HttpURLConnection {
         var currentUrl = startUrl
         var redirects = 0
@@ -1020,6 +1057,9 @@ object NetworkConnectionFactory {
             val downgradedToHttp = originIsHttps && parsedCurrent?.protocol.equals("http", ignoreCase = true)
             val keepCookies = !downgradedToHttp &&
                 (initialHost.isEmpty() || currentHost.isEmpty() || isSameRegistrableDomain(initialHost, currentHost))
+            // A login only belongs to the server it was given for, not to others of the same site.
+            val keepLogin = parsedOrigin == null || parsedCurrent == null || isSameServer(parsedOrigin, parsedCurrent)
+            val isOtherHost = initialHost.isNotEmpty() && currentHost.isNotEmpty() && !initialHost.equals(currentHost, ignoreCase = true)
             val loginHeader = if (hasOwnLogin) null else logins.headerFor(currentUrl, method)
             val conn = openConnection(currentUrl).apply {
                 requestMethod = method
@@ -1033,12 +1073,14 @@ object NetworkConnectionFactory {
                     setRequestProperty("Range", rangeHeader)
                 }
                 if (keepCookies) {
-                    cookies?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                    val allowed = cookies?.takeIf { it.isNotBlank() }
+                        ?.let { if (isOtherHost) cookiesForOtherHost(it, browserCookies(originUrl), browserCookies(currentUrl)) else it }
+                    allowed?.let { setRequestProperty("Cookie", it) }
                 }
                 setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent(currentHost))
                 refererUrl?.takeIf { it.isNotBlank() }?.let { ref ->
                     setRequestProperty("Referer", ref)
-                    runCatching {
+                    if (sendOrigin) runCatching {
                         val parsedRef = URL(ref)
                         val refPort = if (parsedRef.port > 0 && parsedRef.port != parsedRef.defaultPort) ":${parsedRef.port}" else ""
                         if (parsedRef.protocol.equals("http", true) || parsedRef.protocol.equals("https", true)) {
@@ -1049,7 +1091,7 @@ object NetworkConnectionFactory {
                 extraHeaders.forEach { (k, v) ->
                     val lower = k.lowercase(Locale.ROOT)
                     val blockedHeader = lower in setOf("host", "content-length", "connection", "accept-encoding") ||
-                        (!keepCookies && (lower == "cookie" || lower == "authorization"))
+                        (lower == "cookie" && (!keepCookies || isOtherHost)) || (lower == "authorization" && !keepLogin)
                     if (!blockedHeader && k.isNotBlank() && v.isNotBlank()) {
                         setRequestProperty(k, v)
                     }
