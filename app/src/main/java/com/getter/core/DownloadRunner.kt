@@ -639,14 +639,14 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
 
 /**
  * Moves [files], which are named after [mainFile], to where that file went. They take the name it got there:
- * players only find them if it is the same, and a taken name gets a number.
+ * players only find them if it is the same, and a taken name gets a number. Returns whether all of them got there.
  */
-internal suspend fun exportSideFiles(ctx: Context, task: DownloadTask, mainFile: File, files: List<File>) {
-    val exportedTo = task.destinationPath.takeIf { it.startsWith("content://") } ?: return
-    withContext(Dispatchers.IO) {
+internal suspend fun exportSideFiles(ctx: Context, task: DownloadTask, mainFile: File, files: List<File>): Boolean {
+    val exportedTo = task.destinationPath.takeIf { it.startsWith("content://") } ?: return true
+    return withContext(Dispatchers.IO) {
         val finalName = SystemFileIntegration.displayNameOf(ctx, exportedTo) ?: mainFile.name
         val treeUri = task.destinationTreeUri?.takeIf { it.isNotBlank() }
-        for (file in files) {
+        files.map { file ->
             val name = sideFileName(file.name, mainFile.name, finalName)
             val mime = com.getter.core.MdmFileUtils.guessMimeTypeFromExtension(file.extension)
             val exported = if (treeUri != null) {
@@ -654,8 +654,10 @@ internal suspend fun exportSideFiles(ctx: Context, task: DownloadTask, mainFile:
             } else {
                 SystemFileIntegration.exportFileToPublicDownloads(ctx, file, name, mime)
             }
-            if (exported != null) runCatching { file.delete() }
-        }
+            // Without its video it would only take up space where nobody finds it.
+            runCatching { file.delete() }
+            exported != null
+        }.all { it }
     }
 }
 

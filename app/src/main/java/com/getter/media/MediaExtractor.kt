@@ -104,7 +104,7 @@ object MediaExtractor {
         val yt = ytdlpJob?.await()
         yt?.error?.let { notes += it }
 
-        val ytItems = yt?.items.orEmpty().filter { it.formats.isNotEmpty() || it.drmProtected }
+        val ytItems = withoutNumber(yt?.items.orEmpty().filter { it.formats.isNotEmpty() || it.drmProtected })
         val ytIsGeneric = ytItems.isNotEmpty() && ytItems.all { it.extractor.equals("generic", true) }
         val merged = mergeSniffed(sniffedItems, req)
         val items = when {
@@ -127,6 +127,12 @@ object MediaExtractor {
             notes += "The page's video stream was found but couldn't be read yet. Let the video play for a few seconds, then tap Search again."
         }
         Outcome(items, if (items.isEmpty() && playlist != null) emptyList() else notes.distinct(), playlist)
+    }
+
+    /** The video tools number the videos written into a page, even when there is only one. */
+    internal fun withoutNumber(items: List<MediaItem>): List<MediaItem> {
+        val video = items.singleOrNull()?.takeIf { it.extractor.startsWith("html5", ignoreCase = true) } ?: return items
+        return listOf(video.copy(title = video.title.removeSuffix(" (1)")))
     }
 
     /** What the video tools call their lookup when they don't know the site and read its page. */
@@ -595,7 +601,7 @@ object MediaExtractor {
             val langPref = o.optInt("language_preference", 0)
             val note = o.optString("format_note").takeIf { it.isNotBlank() && it != "null" }
             val sound = MediaSound(
-                lang = o.optString("language").takeIf { it.isNotBlank() && it != "null" },
+                lang = o.optString("language").takeIf { it.isNotBlank() && it != "null" }?.let(StreamSubtitles::shortCode),
                 // For people who can't see the picture; everything else the note says is about the quality.
                 name = "Descriptive".takeIf { note?.contains("descriptive", true) == true },
                 url = o.optString("url").takeIf { it.startsWith("http") },

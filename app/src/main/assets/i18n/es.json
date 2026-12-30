@@ -1683,5 +1683,6 @@
  "Plays first": "Suena primero",
  "In the video": "En el vídeo",
  "As files": "Como archivos",
- "They are saved next to the video with the same name, so most players and TVs find them.": "Se guardan junto al vídeo con el mismo nombre, así la mayoría de reproductores y televisores los encuentran."
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Se guardan junto al vídeo con el mismo nombre, así la mayoría de reproductores y televisores los encuentran.",
+ "Subtitles as files: {0}": "Subtítulos como archivos: {0}"
 }

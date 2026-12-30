@@ -1696,5 +1696,6 @@
  "Plays first": "Играет первым",
  "In the video": "В видео",
  "As files": "Файлами",
- "They are saved next to the video with the same name, so most players and TVs find them.": "Они сохраняются рядом с видео под тем же именем, поэтому большинство плееров и телевизоров их находят."
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Они сохраняются рядом с видео под тем же именем, поэтому большинство плееров и телевизоров их находят.",
+ "Subtitles as files: {0}": "Субтитры файлами: {0}"
 }

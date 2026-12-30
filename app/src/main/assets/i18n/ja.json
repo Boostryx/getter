@@ -1698,5 +1698,6 @@
  "Plays first": "最初に再生",
  "In the video": "動画の中",
  "As files": "別ファイル",
- "They are saved next to the video with the same name, so most players and TVs find them.": "動画と同じ名前で隣に保存されるため、ほとんどのプレーヤーやテレビで見つけられます。"
+ "They are saved next to the video with the same name, so most players and TVs find them.": "動画と同じ名前で隣に保存されるため、ほとんどのプレーヤーやテレビで見つけられます。",
+ "Subtitles as files: {0}": "字幕（別ファイル）: {0}"
 }

@@ -116,7 +116,8 @@ object StreamSubtitles {
     private val languages: Map<String, String> by lazy {
         buildMap {
             putAll(olderCodes)
-            for (code in Locale.getISOLanguages()) {
+            // "iw", "in" and "ji" are the former codes of "he", "id" and "yi".
+            for (code in Locale.getISOLanguages().filter { it !in setOf("iw", "in", "ji") }) {
                 val locale = Locale.forLanguageTag(code)
                 put(code, code)
                 runCatching { locale.isO3Language }.getOrNull()?.takeIf { it.length == 3 }?.let { put(it, code) }
@@ -129,6 +130,12 @@ object StreamSubtitles {
         if (!url.startsWith("http", ignoreCase = true)) return null
         val file = url.substringBefore('#').substringBefore('?').substringAfterLast('/')
         return file.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it in fileTypes && !notSubtitles.containsMatchIn(file) }
+    }
+
+    /** "ger" and "deu" become "de", so that a language is the same wherever it comes from. Others stay as they are. */
+    fun shortCode(lang: String): String {
+        val language = lang.trim().substringBefore('-')
+        return (languages[language.lowercase(Locale.ROOT)] ?: return lang) + lang.trim().removePrefix(language)
     }
 
     /** The language that a file name such as "film.eng.vtt" or "German.srt" ends or starts with. */
@@ -144,7 +151,7 @@ object StreamSubtitles {
         val pieces = files.filter { it.isGuess }.groupingBy { pattern(it.url) }.eachCount().filterValues { it > 3 }.keys
         return withOwnCodes(
             files.filterNot { it.isGuess && pattern(it.url) in pieces }.sortedBy { it.isGuess }.distinctBy { it.url }.map { file ->
-                val lang = file.lang?.takeIf { it.isNotBlank() } ?: languageIn(file.url)
+                val lang = file.lang?.takeIf { it.isNotBlank() }?.let(::shortCode) ?: languageIn(file.url)
                 val name = file.name?.takeIf { it.isNotBlank() } ?: if (lang == null) file.url.substringBefore('?').substringAfterLast('/') else null
                 MediaSubtitle(lang ?: "und", name, url = file.url, ext = typeOf(file.url) ?: "vtt")
             }

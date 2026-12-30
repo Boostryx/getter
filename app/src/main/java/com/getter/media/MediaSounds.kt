@@ -66,7 +66,9 @@ object MediaSounds {
     fun remembered(offered: List<MediaSound>, languages: List<String>): List<MediaSound> {
         fun base(lang: String?) = lang.orEmpty().substringBefore('-').lowercase(Locale.ROOT)
         return languages.mapNotNull { wanted ->
-            offered.filter { base(it.lang) == base(wanted) }.minByOrNull { if (it.name.isNullOrBlank()) 0 else 1 }
+            // The same country first: "pt-BR" is not "pt-PT".
+            offered.filter { base(it.lang) == base(wanted) }
+                .minWithOrNull(compareBy({ !it.lang.equals(wanted, ignoreCase = true) }, { !it.name.isNullOrBlank() }))
         }.distinctBy { it.key }
     }
 

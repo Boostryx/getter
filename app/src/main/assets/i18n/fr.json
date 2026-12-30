@@ -1673,5 +1673,6 @@
  "Plays first": "Lue en premier",
  "In the video": "Dans la vidéo",
  "As files": "En fichiers",
- "They are saved next to the video with the same name, so most players and TVs find them.": "Ils sont enregistrés à côté de la vidéo sous le même nom, pour que la plupart des lecteurs et téléviseurs les trouvent."
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Ils sont enregistrés à côté de la vidéo sous le même nom, pour que la plupart des lecteurs et téléviseurs les trouvent.",
+ "Subtitles as files: {0}": "Sous-titres en fichiers : {0}"
 }

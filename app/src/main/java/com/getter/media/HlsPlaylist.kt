@@ -146,7 +146,7 @@ object HlsParser {
                         type = a["TYPE"].orEmpty().uppercase(Locale.ROOT),
                         groupId = a["GROUP-ID"].orEmpty(),
                         name = a["NAME"].orEmpty(),
-                        language = a["LANGUAGE"],
+                        language = a["LANGUAGE"]?.let(StreamSubtitles::shortCode),
                         uri = a["URI"]?.let { resolve(baseUrl, it) },
                         isDefault = a["DEFAULT"].equals("YES", ignoreCase = true),
                         channels = a["CHANNELS"]

@@ -172,7 +172,7 @@ object MediaSniffer {
         }
         if (url.length > 4096 || (!url.startsWith("http://", true) && !url.startsWith("https://", true))) return
         if (kindRaw == "subtitle") {
-            if (StreamSubtitles.typeOf(url) == null && ".vtt" !in url && ".srt" !in url) return
+            if (StreamSubtitles.typeOf(url) == null && !url.contains(".vtt", true) && !url.contains(".srt", true)) return
             addSubtitle(tabId, PageSubtitle(url, o.optString("lang").take(20), o.optString("label").take(80), pageUrl, isGuess = false))
             return
         }

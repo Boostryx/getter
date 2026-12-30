@@ -54,7 +54,11 @@ internal fun SubtitleButton(
         Icon(Icons.Default.Subtitles, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-            if (picked.isEmpty()) tr("Add subtitles") else tr("Subtitles: {0}", picked.joinToString { it.label(locale) }),
+            when {
+                picked.isEmpty() -> tr("Add subtitles")
+                asFiles -> tr("Subtitles as files: {0}", picked.joinToString { it.label(locale) })
+                else -> tr("Subtitles: {0}", picked.joinToString { it.label(locale) })
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

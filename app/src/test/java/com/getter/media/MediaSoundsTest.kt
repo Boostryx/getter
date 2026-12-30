@@ -61,6 +61,41 @@ class MediaSoundsTest {
         assertEquals("Hindi (Descriptive)", offered.last().label(Locale.ENGLISH))
     }
 
+    @Test
+    fun `the remembered country is used before another one of the same language`() {
+        val offered = listOf(MediaSound("en"), MediaSound("pt-PT"), MediaSound("pt-BR", "Descriptive"), MediaSound("pt-BR"))
+        fun again(vararg languages: String) = MediaSounds.remembered(offered, languages.toList()).map { it.lang to it.name }
+        assertEquals(listOf("pt-BR" to null), again("pt-BR"))
+        assertEquals(listOf("pt-PT" to null), again("pt-PT"))
+        assertEquals(listOf("pt-PT" to null), again("pt"))
+        assertEquals(listOf("en" to null), again("en-GB"))
+    }
+
+    @Test
+    fun `the remembered language is offered for sound without any video`() {
+        fun audio(lang: String) = MediaFormat(lang, "https://s.example/$lang", mode = null, acodec = "mp4a", isAudioOnly = true, sound = MediaSound(lang))
+        val item = MediaItem("t", "https://p.example/", null, 1.0, listOf(audio("en"), audio("de")), "x")
+        assertEquals(listOf("de"), MediaSounds.remembered(MediaSounds.offered(item, null), listOf("de")).map { it.lang })
+    }
+
+    @Test
+    fun `older and longer language codes become the short ones`() {
+        assertEquals(
+            listOf("de", "de", "de-AT", "en", "he", "id", "pt-BR", "fil", "en-orig", "xx1"),
+            listOf("ger", "DEU", "ger-AT", "English", "heb", "ind", "pt-BR", "fil", "en-orig", "xx1").map(StreamSubtitles::shortCode)
+        )
+        val found = StreamSubtitles.ofPage(listOf(PageSubtitle("https://p.example/x1.vtt", "ger", "", "https://p.example/", false)))
+        assertEquals(listOf("de"), found.map { it.lang })
+    }
+
+    @Test
+    fun `the only video of a page has no number in its name`() {
+        val item = MediaItem("Film (1)", "https://p.example/", null, 1.0, listOf(video), "HTML5MediaEmbed")
+        assertEquals("Film", MediaExtractor.withoutNumber(listOf(item)).single().title)
+        assertEquals("Film (1)", MediaExtractor.withoutNumber(listOf(item, item)).first().title)
+        assertEquals("Film (1)", MediaExtractor.withoutNumber(listOf(item.copy(extractor = "Youtube"))).single().title)
+    }
+
     private val master = HlsParser.parseMaster(
         """#EXTM3U
 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",LANGUAGE="en",DEFAULT=YES

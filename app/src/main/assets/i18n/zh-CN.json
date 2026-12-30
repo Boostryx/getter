@@ -1699,5 +1699,6 @@
  "Plays first": "优先播放",
  "In the video": "在视频中",
  "As files": "单独文件",
- "They are saved next to the video with the same name, so most players and TVs find them.": "它们以相同的名称保存在视频旁边，大多数播放器和电视都能找到。"
+ "They are saved next to the video with the same name, so most players and TVs find them.": "它们以相同的名称保存在视频旁边，大多数播放器和电视都能找到。",
+ "Subtitles as files: {0}": "字幕（单独文件）：{0}"
 }

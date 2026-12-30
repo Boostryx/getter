@@ -1698,5 +1698,6 @@
  "Plays first": "पहले चलेगी",
  "In the video": "वीडियो में",
  "As files": "अलग फ़ाइलें",
- "They are saved next to the video with the same name, so most players and TVs find them.": "ये वीडियो के साथ उसी नाम से सेव होते हैं, ताकि ज़्यादातर प्लेयर और टीवी इन्हें ढूँढ सकें।"
+ "They are saved next to the video with the same name, so most players and TVs find them.": "ये वीडियो के साथ उसी नाम से सेव होते हैं, ताकि ज़्यादातर प्लेयर और टीवी इन्हें ढूँढ सकें।",
+ "Subtitles as files: {0}": "सबटाइटल अलग फ़ाइलों में: {0}"
 }

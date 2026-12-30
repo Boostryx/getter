@@ -139,7 +139,7 @@ object MediaSubtitles {
     /** Puts [subtitles] next to [video], named after it so that players find them. */
     internal suspend fun saveNextTo(context: Context, video: File, subtitles: List<SubtitleFile>): List<File> = subtitles.mapNotNull { file ->
         try {
-            val code = file.subtitle.language.replace(notInCode, "_")
+            val code = StreamSubtitles.shortCode(file.subtitle.language).replace(notInCode, "_")
             // Most players and TVs only read .srt.
             val converted = if (file.file.extension == "vtt") MediaMuxer.toSrt(context, file.file) else null
             val source = converted ?: file.file

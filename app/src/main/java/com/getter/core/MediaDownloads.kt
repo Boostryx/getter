@@ -225,7 +225,9 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         errorMessage = null
     )
     val savedTask = onTaskCompletedCleanly(ctx, completedTask, result, resolvedMime)
-    exportSideFiles(ctx, savedTask, result, subtitleFiles)
+    if (!exportSideFiles(ctx, savedTask, result, subtitleFiles)) {
+        toastOnMain(tr("Some subtitles couldn't be added to {0}", savedTask.title))
+    }
 }
 
 fun DownloadManagerCore.enqueueMediaDownload(
