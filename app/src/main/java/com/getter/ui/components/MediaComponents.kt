@@ -3,6 +3,7 @@ package com.getter.ui.components
 import android.content.Context
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -211,7 +212,9 @@ fun MediaFinderSheet(
     // From an Incognito tab: lookups and downloads use only [cookies], never the normal browser's.
     isIncognito: Boolean = false,
     // Opened from a page in Getter's browser, not with a pasted link.
-    inBrowser: Boolean = true
+    inBrowser: Boolean = true,
+    // Shows a page in Getter's browser, where a video is found once it plays.
+    onOpenPage: ((url: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var duplicate by remember { mutableStateOf<Triple<DuplicateMatch, MediaDownloadRequest, Boolean>?>(null) }
@@ -577,6 +580,7 @@ fun MediaFinderSheet(
                     NothingFound(
                         notes = notes,
                         inBrowser = inBrowser,
+                        onOpenPage = onOpenPage?.let { open -> { open(targetUrl) } },
                         updating = updatingTools,
                         canUpdate = MediaPreferences.useYtdlp.collectAsStateWithLifecycle().value,
                         onUpdateAndRetry = {
@@ -697,6 +701,7 @@ private fun queueVideo(
 private fun NothingFound(
     notes: List<String>,
     inBrowser: Boolean,
+    onOpenPage: (() -> Unit)?,
     updating: Boolean,
     canUpdate: Boolean,
     onUpdateAndRetry: () -> Unit
@@ -718,6 +723,13 @@ private fun NothingFound(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (onOpenPage != null) {
+                Button(onClick = onOpenPage) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr("Open page"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (canUpdate) {
                 Text(

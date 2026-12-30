@@ -19,6 +19,11 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - "Open page" no longer leads back to the same window again and again.
 - Some servers refused downloads started in Getter's browser.
 - When a download is passed on to another server of the same site, Getter no longer sends it logins and cookies that belong to the first one.
+- Videos with ad breaks or other changes in the middle are saved whole instead of being cut at the first one.
+- Finished videos that a site doesn't mark as finished can be downloaded instead of being called live broadcasts.
+- Videos that a page loads in the background are found in the browser.
+- Sound files are saved as sound, whatever their link looks like, and MP3s are no longer converted again.
+- When no video is found behind a link, a button opens the page in Getter's browser, where most videos are found once they play.
 
 ## [1.1.0] - 2026-12-28
 

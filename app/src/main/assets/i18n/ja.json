@@ -1689,5 +1689,7 @@
  "Batch, {0}": "一括、{0}",
  "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "ファイル、動画、再生リストのリンク、またはリンクを含むテキストを貼り付けてください。Getter が自動で見つけます。",
  "Already in your downloads": "すでにダウンロードにあります",
- "Reading the playlist…": "再生リストを読み込んでいます…"
+ "Reading the playlist…": "再生リストを読み込んでいます…",
+ "Checking whether this is still live…": "まだライブ配信中か確認しています…",
+ "Couldn't put the pieces of this video together. Try another quality": "この動画のパーツを結合できませんでした。別の画質をお試しください"
 }

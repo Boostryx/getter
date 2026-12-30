@@ -1690,5 +1690,7 @@
  "Batch, {0}": "批量，{0}",
  "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "粘贴文件、视频或播放列表的链接，或任何包含链接的文本。Getter 会自动找到它们。",
  "Already in your downloads": "已在您的下载中",
- "Reading the playlist…": "正在读取播放列表…"
+ "Reading the playlist…": "正在读取播放列表…",
+ "Checking whether this is still live…": "正在检查是否仍在直播…",
+ "Couldn't put the pieces of this video together. Try another quality": "无法拼接此视频的各个部分。请尝试其他画质"
 }

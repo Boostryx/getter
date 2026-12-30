@@ -70,6 +70,33 @@ data class HlsMediaPlaylist(
 ) {
     val durationSec: Double get() = segments.sumOf { it.durationSec }
     val isLive: Boolean get() = !isEnded && !playlistType.equals("VOD", ignoreCase = true)
+
+    /** Live, and older parts were already dropped. Without that, the end marker may just be missing. */
+    val isSurelyLive: Boolean get() = isLive && (segments.firstOrNull()?.sequence ?: 0L) > 1L
+
+    /** Whether nothing was added since [earlier]. Addresses may be signed anew each time, so they don't count. */
+    fun hasSameEndAs(earlier: HlsMediaPlaylist): Boolean =
+        segments.size == earlier.segments.size &&
+            segments.lastOrNull()?.sequence == earlier.segments.lastOrNull()?.sequence &&
+            segments.lastOrNull()?.durationSec == earlier.segments.lastOrNull()?.durationSec
+
+    /**
+     * The pieces in runs that share a start block, which [contentOf] reads. After an ad break a stream often goes
+     * on with another one, and a video file can only have one.
+     */
+    fun runsWithOneInit(contentOf: (HlsInit) -> Any): List<List<HlsSegment>> {
+        val known = HashMap<HlsInit, Any>()
+        val runs = ArrayList<MutableList<HlsSegment>>()
+        var current: Any? = null
+        for (segment in segments) {
+            val content = segment.init?.let { known.getOrPut(it) { contentOf(it) } }
+            if (runs.isEmpty() || content != current) runs += ArrayList<HlsSegment>()
+            current = content
+            runs.last() += segment
+        }
+        return runs
+    }
+
     val hasDrm: Boolean get() = segments.any { it.key?.isDrm == true }
     val isFragmentedMp4: Boolean get() = segments.any { it.init != null }
 }

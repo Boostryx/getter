@@ -1689,5 +1689,7 @@
  "Batch, {0}": "बैच, {0}",
  "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "फ़ाइलों, वीडियो या प्लेलिस्ट के लिंक पेस्ट करें, या लिंक वाला कोई भी टेक्स्ट। Getter उन्हें खुद ढूँढ लेता है।",
  "Already in your downloads": "पहले से आपके डाउनलोड में है",
- "Reading the playlist…": "प्लेलिस्ट पढ़ी जा रही है…"
+ "Reading the playlist…": "प्लेलिस्ट पढ़ी जा रही है…",
+ "Checking whether this is still live…": "जाँच हो रही है कि यह अब भी लाइव है या नहीं…",
+ "Couldn't put the pieces of this video together. Try another quality": "इस वीडियो के हिस्से जोड़े नहीं जा सके। कोई दूसरी क्वालिटी आज़माएँ"
 }

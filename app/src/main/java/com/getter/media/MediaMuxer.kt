@@ -19,6 +19,7 @@ object MediaMuxer {
         "ts" -> "mpegts"
         "aac" -> "adts"
         "flac" -> "flac"
+        "wav" -> "wav"
         else -> "mp4"
     }
 
@@ -83,6 +84,10 @@ object MediaMuxer {
             tmp.delete()
             lastError = log
             Log.w(TAG, "mux attempt $label failed ($code): ${log.takeLast(400)}")
+            // A sound file that neither its address nor the server called one.
+            if (audio == null && "matches no streams" in log) {
+                return audioOnly(context, video, uniqueTarget(File(output.parentFile, output.nameWithoutExtension + "." + guessAudioExt(video))))
+            }
         }
         if (isMp4Family) {
             val mkv = File(output.parentFile, output.nameWithoutExtension + ".mkv")
@@ -149,12 +154,54 @@ object MediaMuxer {
         return (if (format == "mp4") listOf(fixedSound, copy, newSound) else listOf(copy, newSound)).map { base + it + codec + names + end }
     }
 
+    /** One part of a stream whose parts can't simply be put behind each other. */
+    class StreamPart(val file: File, val durationSec: Double)
+
+    // MPEG-TS repeats the start block inside the video, so parts with different ones fit into one file. It can't
+    // hold these; they are joined as they are, which works when the parts were made alike.
+    private val notForTs = listOf("vp08", "vp09", "av01", "fLaC", "alac")
+
+    fun fitsIntoTs(init: ByteArray): Boolean {
+        val text = String(init, Charsets.ISO_8859_1)
+        return notForTs.none { it in text }
+    }
+
+    suspend fun toTs(context: Context, part: File, out: File) {
+        runPieces(context, listOf("-i", part.absolutePath, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mpegts", out.absolutePath), out)
+    }
+
+    /** Joins [parts] in their order. Their times may start over in each; [list] is a scratch file. */
+    suspend fun joinParts(context: Context, parts: List<StreamPart>, list: File, out: File) {
+        list.writeText(partList(parts))
+        val format = if (out.extension == "ts") "mpegts" else "matroska"
+        val args = listOf("-f", "concat", "-safe", "0", "-i", list.absolutePath, "-map", "0", "-c", "copy", "-f", format, out.absolutePath)
+        runPieces(context, args, out)
+        list.delete()
+    }
+
+    /** The length of each part keeps video and sound, which are joined on their own, in step. */
+    internal fun partList(parts: List<StreamPart>): String = parts.joinToString("") { part ->
+        val name = part.file.absolutePath.replace("'", "'\\''")
+        "file '$name'\n" + if (part.durationSec > 0) "duration %.6f\n".format(Locale.ROOT, part.durationSec) else ""
+    }
+
+    private suspend fun runPieces(context: Context, args: List<String>, out: File) {
+        val (code, log) = runIntoTemp(context, out, baseArgs() + args)
+        if (code == 0 && out.length() > 0L) return
+        out.delete()
+        Log.w(TAG, "Couldn't join the parts of a stream ($code): ${log.takeLast(400)}")
+        throw MediaFailure("Couldn't put the pieces of this video together. Try another quality")
+    }
+
     private suspend fun audioOnly(context: Context, input: File, output: File): File {
         val ext = output.extension.lowercase(Locale.ROOT)
         val attempts = mutableListOf<List<String>>()
         val inArgs = listOf("-i", input.absolutePath, "-map", "0:a:0", "-vn", "-dn", "-sn")
         when (ext) {
-            "mp3" -> attempts += inArgs + listOf("-c:a", "libmp3lame", "-q:a", "2")
+            "mp3" -> {
+                if (guessAudioExt(input) == "mp3") attempts += inArgs + listOf("-c:a", "copy")
+                attempts += inArgs + listOf("-c:a", "libmp3lame", "-q:a", "2")
+            }
             "m4a" -> {
                 attempts += inArgs + listOf("-c:a", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart")
                 attempts += inArgs + listOf("-c:a", "copy", "-movflags", "+faststart")
@@ -190,14 +237,27 @@ object MediaMuxer {
     private fun guessAudioExt(f: File): String {
         val head = ByteArray(12)
         val n = runCatching { f.inputStream().use { it.read(head) } }.getOrDefault(0)
-        return when {
-            n >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) == "ftyp" -> "m4a"
-            n >= 4 && String(head, 0, 4, Charsets.ISO_8859_1) == "OggS" -> "ogg"
+        return soundTypeOf(head.copyOf(maxOf(n, 0))) ?: when {
             n >= 4 && head[0] == 0x1A.toByte() && head[1] == 0x45.toByte() && head[2] == 0xDF.toByte() && head[3] == 0xA3.toByte() -> "webm"
-            n >= 3 && String(head, 0, 3, Charsets.ISO_8859_1) == "ID3" -> "mp3"
             n >= 1 && head[0] == 0x47.toByte() -> "ts"
-            n >= 2 && head[0] == 0xFF.toByte() && (head[1].toInt() and 0xF6) == 0xF0 -> "aac"
             else -> "m4a"
+        }
+    }
+
+    /** The kind of sound file that starts with [head] (12 bytes are enough), or null when it isn't surely one. */
+    fun soundTypeOf(head: ByteArray): String? {
+        fun text(from: Int, length: Int) = if (head.size >= from + length) String(head, from, length, Charsets.ISO_8859_1) else ""
+        val second = if (head.size >= 2 && head[0] == 0xFF.toByte()) head[1].toInt() else 0
+        return when {
+            text(4, 8) == "ftypM4A " -> "m4a"
+            text(0, 4) == "OggS" -> "ogg"
+            text(0, 4) == "fLaC" -> "flac"
+            text(0, 4) == "RIFF" && text(8, 4) == "WAVE" -> "wav"
+            text(0, 3) == "ID3" -> "mp3"
+            second and 0xF6 == 0xF0 -> "aac"
+            // Layer 3; without an ID3 tag it starts right with the sound.
+            second and 0xE6 == 0xE2 -> "mp3"
+            else -> null
         }
     }
 

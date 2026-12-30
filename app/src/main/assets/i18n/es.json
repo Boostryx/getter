@@ -1674,5 +1674,7 @@
  "Batch, {0}": "Lote, {0}",
  "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "Pega enlaces a archivos, vídeos o listas, o cualquier texto con enlaces. Getter los encuentra solo.",
  "Already in your downloads": "Ya está en tus descargas",
- "Reading the playlist…": "Leyendo la lista de reproducción…"
+ "Reading the playlist…": "Leyendo la lista de reproducción…",
+ "Checking whether this is still live…": "Comprobando si sigue en directo…",
+ "Couldn't put the pieces of this video together. Try another quality": "No se pudieron unir las partes de este vídeo. Prueba otra calidad"
 }

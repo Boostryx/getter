@@ -24,6 +24,9 @@ class MediaCoreTest {
         assertEquals("mp4", MediaExtractor.extensionOf("https://example.com/video.php?id=1", "video/mp4"))
         assertEquals("mp3", MediaExtractor.extensionOf("https://example.com/listen.aspx", "audio/mpeg"))
         assertEquals("mp4", MediaExtractor.extensionOf("https://example.com/v1.2", null))
+        fun sound(type: String) = MediaExtractor.extensionOf("https://example.com/listen?id=1", type)
+        assertEquals(listOf("aac", "ogg", "m4a", "flac", "wav", "opus"),
+            listOf("audio/aac", "application/ogg", "audio/x-m4a", "audio/flac", "audio/x-wav", "audio/webm").map(::sound))
     }
 
     @Test
@@ -409,5 +412,62 @@ class MediaCoreTest {
         assertTrue(MediaExtractor.isSoundCloud("https://on.soundcloud.com/x"))
         assertFalse(MediaExtractor.isSoundCloud("https://notsoundcloud.com/a"))
         assertFalse(MediaExtractor.isSoundCloud("not a link"))
+    }
+
+    private fun playlist(text: String) = HlsParser.parseMedia("#EXTM3U\n#EXT-X-TARGETDURATION:4\n$text", "https://h.example/a/p.m3u8")
+
+    @Test
+    fun aStreamIsOnlySplitWhereItsStartBlockReallyChanges() {
+        val p = playlist(
+            "#EXT-X-MAP:URI=\"film.mp4\"\n#EXTINF:4,\n1.m4s\n#EXTINF:4,\n2.m4s\n" +
+                "#EXT-X-MAP:URI=\"copy.mp4\"\n#EXTINF:4,\n3.m4s\n" +
+                "#EXT-X-MAP:URI=\"ad.mp4\"\n#EXTINF:4,\n4.m4s\n#EXT-X-MAP:URI=\"film.mp4\"\n#EXTINF:4,\n5.m4s\n"
+        )
+        val runs = p.runsWithOneInit { if (it.uri.endsWith("ad.mp4")) "ad" else "film" }
+        assertEquals(listOf(listOf(0, 1, 2), listOf(3), listOf(4)), runs.map { run -> run.map { it.index } })
+        assertEquals(1, playlist("#EXTINF:4,\n1.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:4,\n2.ts\n").runsWithOneInit { it }.size)
+    }
+
+    @Test
+    fun aPlaylistThatStoppedGrowingHasEnded() {
+        val first = playlist("#EXTINF:4,\n1.ts?token=a\n#EXTINF:3,\n2.ts?token=a\n")
+        assertTrue(playlist("#EXTINF:4,\n1.ts?token=b\n#EXTINF:3,\n2.ts?token=b\n").hasSameEndAs(first))
+        assertFalse(playlist("#EXTINF:4,\n1.ts\n#EXTINF:3,\n2.ts\n#EXTINF:4,\n3.ts\n").hasSameEndAs(first))
+        assertFalse("moved on", playlist("#EXT-X-MEDIA-SEQUENCE:1\n#EXTINF:3,\n2.ts\n#EXTINF:3,\n3.ts\n").hasSameEndAs(first))
+        assertFalse(first.isSurelyLive)
+        assertTrue(playlist("#EXT-X-MEDIA-SEQUENCE:900\n#EXTINF:4,\n1.ts\n").isSurelyLive)
+    }
+
+    @Test
+    fun aFileWithoutATypeIsKnownByItsFirstBytes() {
+        fun type(vararg bytes: Int) = MediaMuxer.soundTypeOf(ByteArray(bytes.size) { bytes[it].toByte() })
+        fun type(text: String) = MediaMuxer.soundTypeOf(text.toByteArray(Charsets.ISO_8859_1))
+        assertEquals("mp3", type(0xFF, 0xFB, 0x90, 0x00))
+        assertEquals("aac", type(0xFF, 0xF1, 0x50, 0x80))
+        assertEquals(listOf("mp3", "ogg", "flac", "wav", "m4a"), listOf("ID3.........", "OggS........", "fLaC........", "RIFF....WAVE", "....ftypM4A ").map { type(it) })
+        assertNull("a video", type("....ftypisom"))
+        assertNull(type(""))
+        assertTrue(MediaExtractor.isKindUnknown("https://example.com/listen?id=1", "application/octet-stream"))
+        assertFalse(MediaExtractor.isKindUnknown("https://example.com/a.mp4", "application/octet-stream"))
+        assertFalse(MediaExtractor.isKindUnknown("https://example.com/listen?id=1", "video/mp4"))
+    }
+
+    @Test
+    fun partsAreListedWithTheirLength() {
+        val parts = listOf(MediaMuxer.StreamPart(java.io.File("/w/a.ts"), 6.0), MediaMuxer.StreamPart(java.io.File("/w/it's.ts"), 0.0))
+        assertEquals("file '/w/a.ts'\nduration 6.000000\nfile '/w/it'\\''s.ts'\n", MediaMuxer.partList(parts))
+        assertTrue(MediaMuxer.fitsIntoTs("....avc1....mp4a".toByteArray()))
+        assertFalse(MediaMuxer.fitsIntoTs("....av01....".toByteArray()))
+    }
+
+    @Test
+    fun aBackgroundRequestBelongsToATabOfItsSite() {
+        val tabs = listOf("a" to "https://film.example/1", "b" to "https://news.example/", "c" to "https://film.example/2")
+        fun tab(referer: String?, active: String) =
+            MediaSniffer.tabOfBackgroundRequest(referer?.let { mapOf("referer" to it) }.orEmpty(), tabs, active)
+        assertEquals("a", tab("https://film.example/sw.js", active = "a"))
+        assertEquals("c", tab("https://film.example/sw.js", active = "b"))
+        assertEquals("b", tab(null, active = "b"))
+        assertNull(tab("https://other.example/", active = "b"))
     }
 }

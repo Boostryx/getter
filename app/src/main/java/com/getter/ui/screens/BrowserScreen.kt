@@ -291,6 +291,7 @@ import com.getter.ui.browser.parseHostName
 import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.browser.setWebSqlEnabled
 import com.getter.ui.browser.sslErrorReason
+import com.getter.ui.browser.watchBackgroundRequests
 import com.getter.ui.components.AutoFitText
 import com.getter.ui.components.GrabbedLinkItem
 import com.getter.ui.components.MediaDetectedButton
@@ -1464,6 +1465,7 @@ fun BrowserScreen(
             if (tab.isIncognito && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                 runCatching { WebViewCompat.setProfile(this, INCOGNITO_WEBVIEW_PROFILE) }
             }
+            watchBackgroundRequests(this, tabManager, tab.isIncognito)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
