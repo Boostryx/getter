@@ -166,8 +166,20 @@ object MediaMuxer {
         return notForTs.none { it in text }
     }
 
-    suspend fun toTs(context: Context, part: File, out: File) {
-        runPieces(context, listOf("-i", part.absolutePath, "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "mpegts", out.absolutePath), out)
+    /** The kind, channels and sample rate of the sound in a start block, or null without one. */
+    fun soundFormatOf(init: ByteArray): String? {
+        val text = String(init, Charsets.ISO_8859_1)
+        val kind = listOf("mp4a", "ac-3", "ec-3", "Opus").firstOrNull { it in text } ?: return null
+        val at = text.indexOf(kind) + 4
+        fun number(offset: Int) = if (init.size < at + offset + 2) 0 else (init[at + offset].toInt() and 0xFF shl 8) or (init[at + offset + 1].toInt() and 0xFF)
+        return "$kind ${number(16)} ${number(24)}"
+    }
+
+    /** With [oneSound], the sound is converted to a format that is the same for all parts. */
+    suspend fun toTs(context: Context, part: File, out: File, oneSound: Boolean) {
+        val sound = if (oneSound) listOf("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2") else emptyList()
+        val args = listOf("-i", part.absolutePath, "-map", "0:v?", "-map", "0:a?", "-c", "copy") + sound + listOf("-f", "mpegts", out.absolutePath)
+        runPieces(context, args, out)
     }
 
     /** Joins [parts] in their order. Their times may start over in each; [list] is a scratch file. */

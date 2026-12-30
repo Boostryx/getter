@@ -29,7 +29,9 @@ internal fun watchBackgroundRequests(webView: WebView, tabManager: TabManager, i
                     // Without profiles, all tabs share one.
                     val tabs = tabManager.tabs.value.filter { !hasProfiles || it.isIncognito == isIncognito }
                     val headers = request.requestHeaders.orEmpty()
-                    val tabId = MediaSniffer.tabOfBackgroundRequest(headers, tabs.map { it.id to it.url }, tabManager.activeTab.value.id)
+                    // A request that doesn't say where it is from could then be from the other kind of tab.
+                    val activeId = tabManager.activeTab.value.id.takeIf { tabs.distinctBy { it.isIncognito }.size == 1 }
+                    val tabId = MediaSniffer.tabOfBackgroundRequest(headers, tabs.map { it.id to it.url }, activeId)
                     tabs.firstOrNull { it.id == tabId }?.let { tab ->
                         MediaSniffer.onNetworkRequest(tab.id, request.url.toString(), headers, tab.url, tab.title)
                     }

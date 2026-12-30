@@ -453,6 +453,15 @@ class MediaCoreTest {
     }
 
     @Test
+    fun aChangeOfTheSoundFormatIsSeenInTheStartBlock() {
+        fun init(channels: Int, rate: Int) = "....avc1....mp4a".toByteArray() + ByteArray(17) + channels.toByte() + ByteArray(6) +
+            byteArrayOf((rate shr 8).toByte(), rate.toByte(), 0, 0)
+        assertEquals("mp4a 2 44100", MediaMuxer.soundFormatOf(init(2, 44_100)))
+        assertEquals("mp4a 1 48000", MediaMuxer.soundFormatOf(init(1, 48_000)))
+        assertNull(MediaMuxer.soundFormatOf("....avc1....".toByteArray()))
+    }
+
+    @Test
     fun partsAreListedWithTheirLength() {
         val parts = listOf(MediaMuxer.StreamPart(java.io.File("/w/a.ts"), 6.0), MediaMuxer.StreamPart(java.io.File("/w/it's.ts"), 0.0))
         assertEquals("file '/w/a.ts'\nduration 6.000000\nfile '/w/it'\\''s.ts'\n", MediaMuxer.partList(parts))
@@ -469,5 +478,6 @@ class MediaCoreTest {
         assertEquals("c", tab("https://film.example/sw.js", active = "b"))
         assertEquals("b", tab(null, active = "b"))
         assertNull(tab("https://other.example/", active = "b"))
+        assertNull(MediaSniffer.tabOfBackgroundRequest(emptyMap(), tabs, activeId = null))
     }
 }

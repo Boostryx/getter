@@ -1,11 +1,14 @@
 package com.getter.media
 
 import android.content.Context
+import android.os.StatFs
 import android.util.Base64
 import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -185,7 +188,13 @@ object MediaDownloader {
             }
             if (tracks.any { it.playlist.isLive }) {
                 host.setStage("Checking whether this is still live…")
-                if (!hasEnded(videoPl, job.url, job, host) || (audioPl != null && !hasEnded(audioPl, audioUrl, job, host))) {
+                val ended = coroutineScope {
+                    listOfNotNull(
+                        async { hasEnded(videoPl, job.url, job, host) },
+                        audioPl?.let { async { hasEnded(it, audioUrl, job, host) } }
+                    ).awaitAll()
+                }
+                if (false in ended) {
                     throw MediaFailure("This is a live broadcast; only finished (recorded) streams can be downloaded")
                 }
             }
@@ -210,7 +219,7 @@ object MediaDownloader {
     private suspend fun hasEnded(playlist: HlsMediaPlaylist, url: String, job: MediaJob, host: MediaTransferHost): Boolean {
         if (!playlist.isLive) return true
         val longest = maxOf(playlist.targetDurationSec, playlist.segments.maxOf { it.durationSec })
-        delay((longest * 1_600).toLong().coerceIn(4_000L, 20_000L))
+        delay((longest * 1_600).toLong().coerceIn(4_000L, 60_000L))
         val now = try {
             loadMedia(url, job.session, host.taskId, allowStored = false).first
         } catch (e: CancellationException) {
@@ -518,6 +527,11 @@ object MediaDownloader {
     ): File {
         Log.i(TAG, "Joining ${runs.size} parts of a stream")
         val useTs = inits.indices.all { MediaMuxer.fitsIntoTs(initFile(work, track, it).readBytes()) }
+        // One sound track can't change its format midway: players would play the rest too slow or too fast.
+        val oneSound = inits.indices.mapNotNull { MediaMuxer.soundFormatOf(initFile(work, track, it).readBytes()) }.distinct().size > 1
+        // With enough room the pieces stay until all are joined, so trying again doesn't load them again.
+        val size = track.playlist.segments.sumOf { segFile(work, track, it.index).length() }
+        val keepPieces = runCatching { StatFs(work.path).availableBytes }.getOrDefault(0L) > size * 3
         val parts = ArrayList<MediaMuxer.StreamPart>()
         runs.forEachIndexed { n, run ->
             coroutineContext.ensureActive()
@@ -528,15 +542,16 @@ object MediaDownloader {
                 run.first().init?.let { init -> initFile(work, track, inits.indexOf(init)).inputStream().use { it.copyTo(os) } }
                 files.forEach { f -> f.inputStream().use { it.copyTo(os, 512 * 1024) } }
             }
-            val part = if (useTs) File(work, "${track.name}_part$n.ts").also { MediaMuxer.toTs(host.context, plain, it) } else plain
+            val part = if (useTs) File(work, "${track.name}_part$n.ts").also { MediaMuxer.toTs(host.context, plain, it, oneSound) } else plain
             if (useTs) plain.delete()
-            files.forEach { it.delete() }
+            if (!keepPieces) files.forEach { it.delete() }
             parts += MediaMuxer.StreamPart(part, run.sumOf { it.durationSec })
         }
         if (parts.isEmpty()) throw MediaFailure("The server sent no video data for this stream. Try another quality")
         val out = File(work, (if (track.name == "v") "video" else "audio") + if (useTs) ".ts" else ".mkv")
         MediaMuxer.joinParts(host.context, parts, File(work, "${track.name}_parts.txt"), out)
         parts.forEach { it.file.delete() }
+        for (segment in track.playlist.segments) segFile(work, track, segment.index).delete()
         return out
     }
 

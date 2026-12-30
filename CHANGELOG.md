@@ -22,6 +22,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Videos with ad breaks or other changes in the middle are saved whole instead of being cut at the first one.
 - Finished videos that a site doesn't mark as finished can be downloaded instead of being called live broadcasts.
 - Videos that a page loads in the background are found in the browser.
+- Tapping the address bar in the browser selects the whole address, so typing replaces it.
 - Sound files are saved as sound, whatever their link looks like, and MP3s are no longer converted again.
 - When no video is found behind a link, a button opens the page in Getter's browser, where most videos are found once they play.
 

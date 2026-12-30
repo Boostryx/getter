@@ -850,7 +850,7 @@ private fun MediaItemChooser(
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.width(72.dp)
             )
-            if (isAudio) {
+            if (isAudio && !isPlainMp3(sel)) {
                 val options = listOf(false to tr("Original"), true to "MP3")
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                     options.forEachIndexed { i, (mp3, label) ->
@@ -944,9 +944,12 @@ internal fun VideoDownloadButtons(
     }
 }
 
+/** Already what "MP3" would make of it. */
+private fun isPlainMp3(f: MediaFormat): Boolean = f.mode == null && f.ext.equals("mp3", ignoreCase = true)
+
 private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Boolean, withSubtitles: Boolean): Pair<MediaFormat, String> {
     if (f.isAudioOnly) {
-        if (audioMp3) {
+        if (audioMp3 && !isPlainMp3(f)) {
             val mode = f.mode ?: MediaDownloadMode.HTTP
             return f.copy(mode = mode) to "mp3"
         }
