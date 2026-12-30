@@ -50,6 +50,8 @@ interface MediaTransferHost {
     fun onTitle(title: String)
     /** The video is fine, but not all the subtitles that were picked are in it. */
     fun onSubtitlesMissing()
+    /** Subtitles that were saved next to the video. */
+    fun onSubtitleFiles(files: List<File>)
     fun setConnections(count: Int)
     fun onFinalizing(message: String)
     fun currentLimitKbps(): Int
@@ -127,13 +129,20 @@ object MediaDownloader {
             val wanted = job.source?.subtitles.orEmpty().size
             if (wanted > 0) host.setStage("Getting subtitles…")
             val subtitles = MediaSubtitles.fetch(host.context, job, work)
+            val asFiles = job.source?.subtitleFiles == true
+            val inside = if (asFiles) emptyList() else subtitles
             var added = subtitles.size
             val onLeftOut = { added = 0 }
             val saved = when (job.mode) {
-                MediaDownloadMode.HLS -> runHls(job, host, work, subtitles, onLeftOut)
-                MediaDownloadMode.HTTP -> runHttp(job, host, work, subtitles, onLeftOut)
-                MediaDownloadMode.YTDLP -> runYtdlp(job, host, work, subtitles, onLeftOut)
+                MediaDownloadMode.HLS -> runHls(job, host, work, inside, onLeftOut)
+                MediaDownloadMode.HTTP -> runHttp(job, host, work, inside, onLeftOut)
+                MediaDownloadMode.YTDLP -> runYtdlp(job, host, work, inside, onLeftOut)
                 else -> throw IllegalArgumentException("Unknown media mode ${job.mode}")
+            }
+            if (asFiles && subtitles.isNotEmpty()) {
+                val files = MediaSubtitles.saveNextTo(host.context, saved, subtitles)
+                added = files.size
+                host.onSubtitleFiles(files)
             }
             cleanup(host.context, host.taskId)
             if (added < wanted) host.onSubtitlesMissing()
@@ -145,6 +154,7 @@ object MediaDownloader {
 
     private data class Track(val name: String, val playlist: HlsMediaPlaylist) {
         val dir: String get() = name
+        val fileName: String get() = if (name == "v") "video" else "audio" + name.drop(1)
         val isFmp4: Boolean get() = playlist.isFragmentedMp4
     }
 
@@ -171,17 +181,24 @@ object MediaDownloader {
         val assembled = File(work, "assembled.json")
         val joined = runCatching {
             val o = JSONObject(assembled.readText())
-            File(o.getString("v")) to o.optString("a").takeIf { it.isNotBlank() }?.let { File(it) }
-        }.getOrNull()?.takeIf { (v, a) -> v.length() > 0L && (a == null || a.length() > 0L) }
+            val more = o.optJSONArray("more")
+            listOf(o.getString("v"), o.optString("a")).plus((0 until (more?.length() ?: 0)).map { more!!.getString(it) })
+                .filter { it.isNotBlank() }.map { File(it) }
+        }.getOrNull()?.takeIf { files -> files.all { it.length() > 0L } }
         if (joined == null) assembled.delete()
-        val (videoOut, audioOut) = if (joined != null) {
+        val picked = job.source?.sounds.orEmpty()
+        val outs = if (joined != null) {
             joined
         } else {
             host.setStage("Reading video details…")
             val (videoPl, master) = loadMedia(job.url, job.session, host.taskId)
-            val audioUrl = job.audioUrl ?: master?.let { m -> m.audioFor(m.variants.first())?.uri }
-            val audioPl = audioUrl?.let { loadMedia(it, job.session, host.taskId).first }
-            val tracks = listOfNotNull(Track("v", videoPl), audioPl?.let { Track("a", it) })
+            val soundUrls = if (picked.isNotEmpty()) {
+                picked.mapNotNull { it.url }
+            } else {
+                listOfNotNull(job.audioUrl ?: master?.let { m -> m.audioFor(m.variants.first())?.uri })
+            }
+            val sounds = soundUrls.mapIndexed { i, url -> Track(if (i == 0) "a" else "a${i + 1}", loadMedia(url, job.session, host.taskId).first) }
+            val tracks = listOf(Track("v", videoPl)) + sounds
             for (t in tracks) {
                 if (t.playlist.hasDrm) throw MediaFailure("This video is copy-protected and can't be downloaded")
                 if (t.playlist.segments.isEmpty()) throw MediaFailure("This stream has no video data to download")
@@ -189,10 +206,9 @@ object MediaDownloader {
             if (tracks.any { it.playlist.isLive }) {
                 host.setStage("Checking whether this is still live…")
                 val ended = coroutineScope {
-                    listOfNotNull(
-                        async { hasEnded(videoPl, job.url, job, host) },
-                        audioPl?.let { async { hasEnded(it, audioUrl, job, host) } }
-                    ).awaitAll()
+                    tracks.zip(listOf(job.url) + soundUrls).map { (track, url) ->
+                        async { hasEnded(track.playlist, url, job, host) }
+                    }.awaitAll()
                 }
                 if (false in ended) {
                     throw MediaFailure("This is a live broadcast; only finished (recorded) streams can be downloaded")
@@ -201,15 +217,29 @@ object MediaDownloader {
             discardMismatchedPieces(work, tracks)
             downloadSegments(job, host, work, tracks)
             host.onFinalizing("Putting the video pieces together…")
-            val outs = tracks.map { assemble(host, work, it) }
+            val files = tracks.map { assemble(host, work, it) }
             assembled.writeText(JSONObject().apply {
-                put("v", outs[0].absolutePath)
-                outs.getOrNull(1)?.let { put("a", it.absolutePath) }
+                put("v", files[0].absolutePath)
+                files.getOrNull(1)?.let { put("a", it.absolutePath) }
+                if (files.size > 2) put("more", JSONArray(files.drop(2).map { it.absolutePath }))
             }.toString())
-            outs[0] to outs.getOrNull(1)
+            files
         }
-        host.onFinalizing(if (audioOut != null) "Merging video and audio…" else "Saving video…")
-        return MediaMuxer.mux(host.context, videoOut, audioOut, job.output, subtitles, onSubtitlesLeftOut)
+        host.onFinalizing(if (outs.size > 1) "Merging video and audio…" else "Saving video…")
+        return MediaMuxer.mux(host.context, outs[0], soundTracks(picked, outs.drop(1)), job.output, subtitles, onSubtitlesLeftOut)
+    }
+
+    /** The loaded [files] with their languages. A sound that is part of the video has no file. */
+    private fun soundTracks(picked: List<MediaSound>, files: List<File>): List<SoundTrack> {
+        if (picked.isEmpty()) return files.map { SoundTrack(it) }
+        val left = files.iterator()
+        return picked.mapNotNull { sound ->
+            when {
+                sound.url == null -> SoundTrack(null, sound)
+                left.hasNext() -> SoundTrack(left.next(), sound)
+                else -> null
+            }
+        }
     }
 
     /**
@@ -231,6 +261,8 @@ object MediaDownloader {
         return !now.isLive || now.hasSameEndAs(playlist)
     }
 
+    private val trackDir = Regex("v|a\\d*")
+
     // Pieces from an earlier try are kept only if they came from the same stream (see HlsResumeCheck).
     // Work folders from before this check have no fingerprint and are kept as they are.
     private fun discardMismatchedPieces(work: File, tracks: List<Track>) {
@@ -239,7 +271,7 @@ object MediaDownloader {
         val before = runCatching { if (mark.exists()) mark.readText().trim() else null }.getOrNull()
         if (before != null && before != now) {
             Log.i(TAG, "Stream changed since the last try; downloading its pieces again")
-            for (dir in listOf("v", "a")) File(work, dir).deleteRecursively()
+            work.listFiles()?.filter { it.isDirectory && trackDir.matches(it.name) }?.forEach { it.deleteRecursively() }
         }
         if (before != now) writeAtomically(mark, now.toByteArray(Charsets.UTF_8))
     }
@@ -497,7 +529,7 @@ object MediaDownloader {
             java.nio.ByteBuffer.wrap(initFile(work, track, allInits.indexOf(init)).readBytes())
         }
         if (runs.size > 1) return assembleRuns(host, work, track, allInits, runs)
-        val out = File(work, if (track.name == "v") "video.${if (track.isFmp4) "mp4" else "ts"}" else "audio.${if (track.isFmp4) "m4a" else "stream"}")
+        val out = File(work, track.fileName + if (track.name == "v") ".${if (track.isFmp4) "mp4" else "ts"}" else ".${if (track.isFmp4) "m4a" else "stream"}")
         val inits = track.playlist.segments.mapNotNull { it.init }.distinct()
         FileOutputStream(out).use { os ->
             var lastInit: HlsInit? = null
@@ -548,7 +580,7 @@ object MediaDownloader {
             parts += MediaMuxer.StreamPart(part, run.sumOf { it.durationSec })
         }
         if (parts.isEmpty()) throw MediaFailure("The server sent no video data for this stream. Try another quality")
-        val out = File(work, (if (track.name == "v") "video" else "audio") + if (useTs) ".ts" else ".mkv")
+        val out = File(work, track.fileName + if (useTs) ".ts" else ".mkv")
         MediaMuxer.joinParts(host.context, parts, File(work, "${track.name}_parts.txt"), out)
         parts.forEach { it.file.delete() }
         for (segment in track.playlist.segments) segFile(work, track, segment.index).delete()
@@ -573,20 +605,22 @@ object MediaDownloader {
         subtitles: List<SubtitleFile>,
         onSubtitlesLeftOut: () -> Unit
     ): File {
-        val parts = listOfNotNull(
-            RangedFile("video", job.url, File(work, "video.bin"), File(work, "video.chunks")),
-            job.audioUrl?.let { RangedFile("audio", it, File(work, "audio.bin"), File(work, "audio.chunks")) }
-        )
+        val picked = job.source?.sounds.orEmpty()
+        val sounds = if (picked.isNotEmpty()) picked.mapNotNull { it.url } else listOfNotNull(job.audioUrl)
+        val parts = listOf(RangedFile("video", job.url, File(work, "video.bin"), File(work, "video.chunks"))) + sounds.mapIndexed { i, url ->
+            val name = if (i == 0) "audio" else "audio${i + 1}"
+            RangedFile(name, url, File(work, "$name.bin"), File(work, "$name.chunks"))
+        }
         host.setStage("Connecting…")
         downloadRanged(job, host, parts)
         val outExt = job.output.extension.lowercase(Locale.ROOT)
         host.onFinalizing(if (parts.size > 1) "Merging video and audio…" else "Saving…")
         return if (parts.size > 1) {
-            MediaMuxer.mux(host.context, parts[0].file, parts[1].file, job.output, subtitles, onSubtitlesLeftOut)
+            MediaMuxer.mux(host.context, parts[0].file, soundTracks(picked, parts.drop(1).map { it.file }), job.output, subtitles, onSubtitlesLeftOut)
         } else if (outExt in setOf("mp3", "m4a", "opus", "ogg")) {
-            MediaMuxer.mux(host.context, null, parts[0].file, job.output)
+            MediaMuxer.mux(host.context, null, listOf(SoundTrack(parts[0].file)), job.output)
         } else {
-            MediaMuxer.mux(host.context, parts[0].file, null, job.output, subtitles, onSubtitlesLeftOut)
+            MediaMuxer.mux(host.context, parts[0].file, emptyList(), job.output, subtitles, onSubtitlesLeftOut)
         }
     }
 
@@ -844,6 +878,13 @@ object MediaDownloader {
         request.addOption("--progress-template", "download:[getter] %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s")
         if (!audioTarget) {
             request.addOption("--merge-output-format", if (outExt == "mkv") "mkv" else "mp4")
+            if (src?.sounds.orEmpty().size > 1) {
+                request.addOption("--audio-multistreams")
+                // Writes the language of each sound into the video.
+                request.addOption("--embed-metadata")
+                request.addOption("--no-embed-chapters")
+                request.addOption("--no-embed-info-json")
+            }
         }
         // Someone may have given it a name in the meantime; that one stays.
         val titleFile = File(work, "title.txt")
@@ -943,7 +984,7 @@ object MediaDownloader {
             MediaMuxer.moveFile(produced, target)
             target
         } else {
-            MediaMuxer.mux(ctx, produced, null, target, subtitles, onSubtitlesLeftOut)
+            MediaMuxer.mux(ctx, produced, emptyList(), target, subtitles, onSubtitlesLeftOut)
         }
     }
 

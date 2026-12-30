@@ -1668,8 +1668,6 @@
  "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "Сайт отклонил эту загрузку (ошибка {0}). Откройте страницу: возможно, нужно войти или подтвердить, что вы человек.",
  "Download without asking": "Скачивать без вопросов",
  "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "Сразу начинает в предпочитаемом качестве. Если у видео его нет, вы выбираете как обычно",
- "The download starts by itself in your preferred quality ({0}).": "Загрузка начнётся сама в предпочитаемом качестве ({0}).",
- "Let me choose this time": "Выбрать самому в этот раз",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "У этого видео нет предпочитаемого качества ({0}). Выберите другое.",
  "Quality of the videos": "Качество видео",
  "Videos that don't have it are saved in the next lower quality.": "Видео, у которых его нет, сохраняются в ближайшем более низком качестве.",
@@ -1689,5 +1687,16 @@
  "Already in your downloads": "Уже есть в загрузках",
  "Reading the playlist…": "Чтение плейлиста…",
  "Checking whether this is still live…": "Проверка, идёт ли ещё трансляция…",
- "Couldn't put the pieces of this video together. Try another quality": "Не удалось соединить части этого видео. Попробуйте другое качество"
+ "Couldn't put the pieces of this video together. Try another quality": "Не удалось соединить части этого видео. Попробуйте другое качество",
+ "Sound: {0}": "Звук: {0}",
+ "Sound language": "Язык звука",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "Отметьте несколько, чтобы сохранить все в видео. Переключаться между ними можно в плеерах вроде VLC.",
+ "Plays first": "Играет первым",
+ "In the video": "В видео",
+ "As files": "Файлами",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Они сохраняются рядом с видео под тем же именем, поэтому большинство плееров и телевизоров их находят.",
+ "Subtitles as files: {0}": "Субтитры файлами: {0}",
+ "Choose": "Выбрать",
+ "Pick what to download": "Выберите, что скачать",
+ "Not offered in your preferred quality ({0})": "Нет в предпочитаемом качестве ({0})"
 }

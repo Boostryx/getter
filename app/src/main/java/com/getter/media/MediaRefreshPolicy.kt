@@ -39,7 +39,9 @@ object MediaRefreshPolicy {
             (source?.selector != null && format.ytdlpSelector == source.selector)
         val sameContainer = taskContainer.isNullOrBlank() ||
             taskContainer.equals(pickedContainer.ifBlank { format.ext }, ignoreCase = true)
-        return if (sameMode && sameKind && sameHeight && sameSelector && sameContainer) Action.RESUME else Action.RESTART
+        val sameSounds = source == null || (source.sounds.map { it.key } == format.pickedSounds.map { it.key } &&
+            (source.soundKey == null || source.soundKey == format.sound?.key))
+        return if (sameSounds && sameMode && sameKind && sameHeight && sameSelector && sameContainer) Action.RESUME else Action.RESTART
     }
 
     /** Same site, ignoring "www." and "m." and allowing a subdomain of the other (video.site.com, site.com). */

@@ -95,6 +95,16 @@ object MediaPreferences {
         get() = prefs?.getString("subtitle_languages", null).orEmpty().split(',').filter { it.isNotBlank() }
         set(value) { prefs?.edit()?.putString("subtitle_languages", value.joinToString(","))?.apply() }
 
+    /** The languages picked last time for the sound. Empty for the one a video usually has. */
+    var soundLanguages: List<String>
+        get() = prefs?.getString("sound_languages", null).orEmpty().split(',').filter { it.isNotBlank() }
+        set(value) { prefs?.edit()?.putString("sound_languages", value.joinToString(","))?.apply() }
+
+    /** Saves subtitles next to the video instead of inside it. */
+    var subtitleFiles: Boolean
+        get() = prefs?.getBoolean("subtitle_files", false) ?: false
+        set(value) { prefs?.edit()?.putBoolean("subtitle_files", value)?.apply() }
+
     var lastAutoUpdateCheckMs: Long
         get() = prefs?.getLong("last_auto_update_ms", 0L) ?: 0L
         set(value) { prefs?.edit()?.putLong("last_auto_update_ms", value)?.apply() }

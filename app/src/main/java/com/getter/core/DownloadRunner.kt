@@ -637,12 +637,43 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
     job.start()
 }
 
+/**
+ * Moves [files], which are named after [mainFile], to where that file went. They take the name it got there:
+ * players only find them if it is the same, and a taken name gets a number. Returns whether all of them got there.
+ */
+internal suspend fun exportSideFiles(ctx: Context, task: DownloadTask, mainFile: File, files: List<File>): Boolean {
+    val exportedTo = task.destinationPath.takeIf { it.startsWith("content://") } ?: return true
+    return withContext(Dispatchers.IO) {
+        val finalName = SystemFileIntegration.displayNameOf(ctx, exportedTo) ?: mainFile.name
+        val treeUri = task.destinationTreeUri?.takeIf { it.isNotBlank() }
+        files.map { file ->
+            val name = sideFileName(file.name, mainFile.name, finalName)
+            val mime = com.getter.core.MdmFileUtils.guessMimeTypeFromExtension(file.extension)
+            val exported = if (treeUri != null) {
+                SystemFileIntegration.exportFileToSafTree(ctx, file, treeUri, name, mime)
+            } else {
+                SystemFileIntegration.exportFileToPublicDownloads(ctx, file, name, mime)
+            }
+            // Without its video it would only take up space where nobody finds it.
+            runCatching { file.delete() }
+            exported != null
+        }.all { it }
+    }
+}
+
+/** "Film.en.srt" of "Film.mp4" becomes "Film (1).en.srt" when the video was saved as "Film (1).mp4". */
+internal fun sideFileName(name: String, mainName: String, finalMainName: String): String {
+    val base = mainName.substringBeforeLast('.')
+    return if (name.startsWith("$base.")) finalMainName.substringBeforeLast('.') + name.removePrefix(base) else name
+}
+
+/** Returns the task with the place its file ended up in. */
 internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
     ctx: Context,
     completedTask: DownloadTask,
     finalFile: File,
     resolvedMime: String
-) {
+): DownloadTask {
     autoResumeReasons.remove(completedTask.id)
     bypassDataLimitsTaskIds.remove(completedTask.id)
     autoRefreshAttemptsByTaskId.remove(completedTask.id)
@@ -739,6 +770,7 @@ internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
     }
 
     DownloadForegroundService.postCompletionNotification(ctx, updatedTaskForNotify)
+    return updatedTaskForNotify
 }
 
 private suspend fun DownloadManagerCore.probeRemoteResourceWithRetry(

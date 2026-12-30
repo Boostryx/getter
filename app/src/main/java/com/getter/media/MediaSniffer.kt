@@ -9,12 +9,14 @@ import java.util.Locale
 
 object MediaSniffer {
     private const val MAX_PER_TAB = 40
+    private const val MAX_SUBTITLES = 80
     private const val MAX_PLAYLIST_REPORT = 6 * 1024 * 1024
 
     data class TabMedia(
         val pageUrl: String = "",
         val items: List<SniffedMedia> = emptyList(),
-        val hasPlayer: Boolean = false
+        val hasPlayer: Boolean = false,
+        val subtitles: List<PageSubtitle> = emptyList()
     )
 
     private val _tabs = MutableStateFlow<Map<String, TabMedia>>(emptyMap())
@@ -42,6 +44,19 @@ object MediaSniffer {
         return all.filter { samePage(it.pageUrl, pageUrl) }.ifEmpty { all }
     }
 
+    fun subtitlesFor(tabId: String, pageUrl: String): List<MediaSubtitle> =
+        StreamSubtitles.ofPage(forTab(tabId).subtitles.filter { samePage(it.pageUrl, pageUrl) })
+
+    private fun addSubtitle(tabId: String, subtitle: PageSubtitle) {
+        _tabs.update { map ->
+            val cur = map[tabId] ?: TabMedia(pageUrl = subtitle.pageUrl)
+            val known = cur.subtitles.firstOrNull { it.url == subtitle.url }
+            // What the player says about a file beats a guess.
+            if (known != null && (subtitle.isGuess || !known.isGuess)) return@update map
+            map + (tabId to cur.copy(subtitles = (cur.subtitles - setOfNotNull(known) + subtitle).takeLast(MAX_SUBTITLES)))
+        }
+    }
+
     fun streamsForPage(pageUrl: String): List<SniffedMedia> =
         if (pageUrl.isBlank()) emptyList()
         else _tabs.value.values.flatMap { it.items }.filter { samePage(it.pageUrl, pageUrl) }.distinctBy { it.key }
@@ -49,7 +64,17 @@ object MediaSniffer {
     fun onPageStarted(tabId: String, pageUrl: String) {
         _tabs.update { map ->
             val cur = map[tabId]
-            if (cur != null && samePage(cur.pageUrl, pageUrl)) map else map + (tabId to TabMedia(pageUrl = pageUrl))
+            if (cur != null && samePage(cur.pageUrl, pageUrl)) return@update map
+            // On a busy phone, the first streams of a page can be seen before the page itself.
+            val early = cur?.items.orEmpty().filter { item ->
+                samePage(item.pageUrl, pageUrl) || item.headers.any { it.key.equals("Referer", true) && samePage(it.value, pageUrl) }
+            }
+            val earlySubtitles = cur?.subtitles.orEmpty().filter { samePage(it.pageUrl, pageUrl) || (it.referer != null && samePage(it.referer, pageUrl)) }
+            map + (tabId to TabMedia(
+                pageUrl = pageUrl,
+                items = early.map { it.copy(pageUrl = pageUrl, pageTitle = "") },
+                subtitles = earlySubtitles.map { it.copy(pageUrl = pageUrl) }
+            ))
         }
     }
 
@@ -92,9 +117,17 @@ object MediaSniffer {
         pageUrl: String,
         pageTitle: String
     ): Boolean {
+        val referer = requestHeaders.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+        // Right after a page started, the tab can still have the address and title of the one before.
+        val started = _tabs.value[tabId]?.pageUrl?.takeIf { referer != null && samePage(it, referer) && !samePage(it, pageUrl) }
+        val page = started ?: pageUrl
+        if (StreamSubtitles.typeOf(url) != null) {
+            addSubtitle(tabId, PageSubtitle(url, null, null, page, isGuess = true, referer))
+            return false
+        }
         val accept = requestHeaders.entries.firstOrNull { it.key.equals("Accept", true) }?.value
         val kind = classify(url, accept?.takeIf { "mpegurl" in it || "dash" in it }) ?: return false
-        add(tabId, url, kind, null, pickHeaders(requestHeaders), pageUrl, pageTitle, 0.0)
+        add(tabId, url, kind, null, pickHeaders(requestHeaders), page, if (started != null) "" else pageTitle, 0.0)
         return true
     }
 
@@ -138,6 +171,11 @@ object MediaSniffer {
             return
         }
         if (url.length > 4096 || (!url.startsWith("http://", true) && !url.startsWith("https://", true))) return
+        if (kindRaw == "subtitle") {
+            if (StreamSubtitles.typeOf(url) == null && !url.contains(".vtt", true) && !url.contains(".srt", true)) return
+            addSubtitle(tabId, PageSubtitle(url, o.optString("lang").take(20), o.optString("label").take(80), pageUrl, isGuess = false))
+            return
+        }
         val mime = o.optString("mime").takeIf { it.isNotBlank() }
         val kind = when (kindRaw) {
             "hls" -> StreamKind.HLS

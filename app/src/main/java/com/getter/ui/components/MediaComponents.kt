@@ -108,6 +108,7 @@ import com.getter.media.MediaPlaylist
 import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaRuntime
+import com.getter.media.MediaSounds
 import com.getter.media.PreferredQuality
 import com.getter.media.MediaSubtitle
 import com.getter.media.MediaSubtitles
@@ -118,6 +119,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import java.util.Locale
 import com.getter.core.enqueueMediaDownload
 import com.getter.core.enqueueMediaPlaylist
@@ -204,6 +207,7 @@ fun MediaFinderSheet(
     pageUrl: String,
     pageTitle: String,
     sniffed: () -> List<SniffedMedia>,
+    pageSubtitles: () -> List<MediaSubtitle> = { emptyList() },
     cookies: String?,
     userAgent: String?,
     onDismiss: () -> Unit,
@@ -214,9 +218,20 @@ fun MediaFinderSheet(
     // Opened from a page in Getter's browser, not with a pasted link.
     inBrowser: Boolean = true,
     // Shows a page in Getter's browser, where a video is found once it plays.
-    onOpenPage: ((url: String) -> Unit)? = null
+    onOpenPage: ((url: String) -> Unit)? = null,
+    // A search that "Download without asking" has begun. Without it, that begins one in place of this window.
+    running: QuickVideo? = null
 ) {
     val context = LocalContext.current
+    val isQuick = remember { running == null && QuickVideos.isOn(context) }
+    if (isQuick) {
+        LaunchedEffect(Unit) {
+            QuickVideos.start(context, VideoSearch(pageUrl, pageTitle, sniffed(), pageSubtitles(), cookies, userAgent, isIncognito, inBrowser))
+            onDismiss()
+        }
+        return
+    }
+    val answer = running?.question as? QuickVideo.Question.Pick
     var duplicate by remember { mutableStateOf<Triple<DuplicateMatch, MediaDownloadRequest, Boolean>?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var runNonce by remember { mutableIntStateOf(0) }
@@ -229,25 +244,20 @@ fun MediaFinderSheet(
     var updatingTools by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // Playlist: the list shown, the lists it was opened from, and one video opened from it to pick its quality.
-    var playlist by remember { mutableStateOf<MediaPlaylist?>(null) }
+    var playlist by remember { mutableStateOf(answer?.outcome?.playlist) }
     var playlistBack by remember { mutableStateOf<List<MediaPlaylist>>(emptyList()) }
-    var showPlaylist by remember { mutableStateOf(false) }
+    var showPlaylist by remember { mutableStateOf(answer?.outcome?.playlist != null && answer.outcome.items.isEmpty()) }
     var openingPlaylistUrl by remember { mutableStateOf<String?>(null) }
     var focusUrl by remember { mutableStateOf<String?>(null) }
     var focusTitle by remember { mutableStateOf("") }
-    val outcomes = remember { mutableMapOf<String, MediaExtractor.Outcome>() }
+    val outcomes = remember { mutableMapOf<String, MediaExtractor.Outcome>().apply { answer?.let { put("$pageUrl|0", it.outcome) } } }
     val playlistPicks = remember { mutableMapOf<String, PlaylistPicks>() }
     var loadMoreFrom by remember { mutableStateOf<Int?>(null) }
     var addingPlaylist by remember { mutableStateOf(false) }
     val targetUrl = focusUrl ?: pageUrl
-    // Starts the preferred quality by itself, once. Not while a link is refreshed: that needs the old choice.
-    var withoutAsking by remember {
-        MediaPreferences.init(context)
-        mutableStateOf(MediaPreferences.quickDownload.value && DownloadManagerCore.refreshingTaskId.value == null)
-    }
     val preferredQuality by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
     val refreshingId by DownloadManagerCore.refreshingTaskId.collectAsStateWithLifecycle()
-    var isPreferredMissing by remember { mutableStateOf(false) }
+    val isPreferredMissing = answer?.isQualityMissing == true
 
     fun download(
         item: MediaItem,
@@ -266,7 +276,8 @@ fun MediaFinderSheet(
             refererUrl = null,
             container = container,
             incognito = isIncognito,
-            subtitles = subtitles
+            subtitles = subtitles,
+            subtitleFiles = MediaPreferences.subtitleFiles
         )
         // A video download whose link is being refreshed takes this pick instead of a
         // second download being added.
@@ -299,30 +310,35 @@ fun MediaFinderSheet(
         loading = true
         refining = false
         stage = tr("Looking for videos…")
+        val showEarly = { early: MediaExtractor.Outcome ->
+            items = early.items
+            notes = early.notes
+            selectedItem = 0
+            loading = false
+            refining = true
+        }
         val outcome = try {
-            MediaExtractor.extract(
-                context,
-                MediaExtractor.Request(
-                    pageUrl = targetUrl,
-                    pageTitle = if (isPage) pageTitle else focusTitle,
-                    sniffed = if (isPage) sniffed() else emptyList(),
-                    cookies = cookies,
-                    userAgent = userAgent,
-                    referer = null,
-                    incognito = isIncognito,
-                    inBrowser = inBrowser && isPage
-                ),
-                onStage = { msg -> stage = msg },
-                onPartial = { early ->
-                    if (!withoutAsking) {
-                        items = early.items
-                        notes = early.notes
-                        selectedItem = 0
-                        loading = false
-                        refining = true
-                    }
-                }
-            )
+            if (running != null && isPage && runNonce == 0) {
+                val earlyJob = launch { showEarly(running.search.early.filterNotNull().first()) }
+                running.search.full.await().also { earlyJob.cancel() }
+            } else {
+                MediaExtractor.extract(
+                    context,
+                    MediaExtractor.Request(
+                        pageUrl = targetUrl,
+                        pageTitle = if (isPage) pageTitle else focusTitle,
+                        sniffed = if (isPage) sniffed() else emptyList(),
+                        cookies = cookies,
+                        userAgent = userAgent,
+                        referer = null,
+                        incognito = isIncognito,
+                        inBrowser = inBrowser && isPage,
+                        pageSubtitles = if (isPage) pageSubtitles() else emptyList()
+                    ),
+                    onStage = { msg -> stage = msg },
+                    onPartial = showEarly
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -347,22 +363,6 @@ fun MediaFinderSheet(
         }
         loading = false
         refining = false
-        if (withoutAsking && isPage) {
-            withoutAsking = false
-            val item = outcome.items.singleOrNull()?.takeIf { outcome.playlist == null && it.formats.isNotEmpty() && !it.isLive }
-            val choice = item?.let { MediaExtractor.preferredChoice(it) }
-            val title = item?.let { cleanMediaTitle(it.title) }.orEmpty()
-            if (item != null && choice != null && title.isNotBlank()) {
-                val subtitles = if (choice.isAudioOnly) emptyList() else MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages)
-                val (format, container) = resolveChoice(
-                    choice, MediaPreferences.container.value, MediaPreferences.audioFormat.value == AudioOutputFormat.MP3, subtitles.isNotEmpty()
-                )
-                download(item, format, title, container, subtitles)
-            } else {
-                // "Pick another one" would be no help for a copy-protected video.
-                isPreferredMissing = item != null && choice == null && !item.drmProtected
-            }
-        }
     }
 
     LaunchedEffect(loadMoreFrom) {
@@ -494,16 +494,6 @@ fun MediaFinderSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-                        if (withoutAsking) {
-                            Text(
-                                tr("The download starts by itself in your preferred quality ({0}).", preferredQuality.shortLabel),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            TextButton(onClick = { withoutAsking = false }, contentPadding = PaddingValues(vertical = 8.dp)) {
-                                Text(tr("Let me choose this time"))
-                            }
                         }
                     }
                 }
@@ -679,7 +669,7 @@ fun MediaFinderSheet(
 internal fun videoAddedText(title: String, startNow: Boolean): String =
     if (startNow) tr("Downloading \u201C{0}\u201D", title) else tr("Added to queue (Download Later)")
 
-private fun queueVideo(
+internal fun queueVideo(
     context: Context,
     request: MediaDownloadRequest,
     startNow: Boolean,
@@ -781,10 +771,13 @@ private fun MediaItemChooser(
     val prefContainer by MediaPreferences.container.collectAsStateWithLifecycle()
     val prefAudio by MediaPreferences.audioFormat.collectAsStateWithLifecycle()
     var showAll by remember(stateKey) { mutableStateOf(false) }
-    val recommended = remember(item) { MediaExtractor.recommended(item) }
-    val shown = remember(item, showAll) { (if (showAll) item.formats else recommended).distinctBy { it.id } }
+    val soundsOffered = remember(item) { (item.videoFormats + item.audioFormats.take(1)).map { MediaSounds.offered(item, it) }.maxByOrNull { it.size }.orEmpty() }
+    // Empty for the usual language.
+    var sounds by remember(stateKey, soundsOffered) { mutableStateOf(MediaSounds.remembered(soundsOffered, MediaPreferences.soundLanguages)) }
+    val recommended = remember(item, sounds) { MediaExtractor.recommended(item, sounds) }
+    val shown = remember(item, showAll, sounds) { (if (showAll) item.formats else recommended).distinctBy { it.id } }
     var pickedId by remember(stateKey) { mutableStateOf<String?>(null) }
-    val selected = remember(item, pickedId) {
+    val selected = remember(item, pickedId, sounds) {
         item.formats.firstOrNull { it.id == pickedId } ?: MediaExtractor.defaultChoice(recommended)
     }
     var title by remember(stateKey) { mutableStateOf(cleanMediaTitle(item.title)) }
@@ -796,6 +789,7 @@ private fun MediaItemChooser(
     var subtitles by remember(stateKey, item.subtitles) {
         mutableStateOf(MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages))
     }
+    var subtitleFiles by remember { mutableStateOf(MediaPreferences.subtitleFiles) }
 
     OutlinedTextField(
         value = title,
@@ -843,7 +837,7 @@ private fun MediaItemChooser(
     Spacer(Modifier.height(8.dp))
     if (sel != null) {
         val isAudio = sel.isAudioOnly
-        val needsAssembly = sel.mode != null || subtitles.isNotEmpty()
+        val needsAssembly = sel.mode != null || (subtitles.isNotEmpty() && !subtitleFiles)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (isAudio) tr("Save as") else tr("Format"),
@@ -882,8 +876,24 @@ private fun MediaItemChooser(
                 )
             }
         }
+        val languages = MediaSounds.offered(item, sel)
+        if (languages.size > 1) {
+            val current = if (isAudio) listOfNotNull(sel.sound) else MediaSounds.pick(sel, sounds).pickedSounds.ifEmpty { languages.take(1) }
+            SoundButton(languages, current, onlyOne = isAudio) { picked ->
+                sounds = picked
+                MediaPreferences.soundLanguages = MediaSounds.toRemember(languages, picked)
+                // The same kind of sound file in the new language.
+                if (isAudio) {
+                    pickedId = MediaExtractor.recommended(item, picked).filter { it.isAudioOnly }
+                        .let { files -> files.firstOrNull { it.ext == sel.ext && it.acodec == sel.acodec } ?: files.firstOrNull() }?.id
+                }
+            }
+        }
         if (!isAudio && item.subtitles.isNotEmpty()) {
-            SubtitleButton(item.subtitles, subtitles) {
+            SubtitleButton(item.subtitles, subtitles, subtitleFiles, onAsFiles = {
+                subtitleFiles = it
+                MediaPreferences.subtitleFiles = it
+            }) {
                 subtitles = it
                 MediaPreferences.subtitleLanguages = it.map { subtitle -> subtitle.language }
             }
@@ -891,12 +901,12 @@ private fun MediaItemChooser(
         Spacer(Modifier.height(10.dp))
     }
     fun add(startNow: Boolean) {
-        val f = sel ?: return
+        val f = sel?.let { MediaSounds.pick(it, sounds) } ?: return
         val picked = if (f.isAudioOnly) emptyList() else subtitles
-        val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty())
+        val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty(), subtitleFiles)
         onDownload(format, title.trim(), container, picked, startNow)
     }
-    val label = sel?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
+    val label = sel?.let { MediaSounds.pick(it, sounds) }?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
     VideoDownloadButtons(
         label = if (label.isBlank()) tr("Download") else tr("Download {0}", label),
         enabled = sel != null && title.isNotBlank(),
@@ -947,7 +957,13 @@ internal fun VideoDownloadButtons(
 /** Already what "MP3" would make of it. */
 private fun isPlainMp3(f: MediaFormat): Boolean = f.mode == null && f.ext.equals("mp3", ignoreCase = true)
 
-private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Boolean, withSubtitles: Boolean): Pair<MediaFormat, String> {
+internal fun resolveChoice(
+    f: MediaFormat,
+    videoContainer: String,
+    audioMp3: Boolean,
+    withSubtitles: Boolean,
+    subtitleFiles: Boolean
+): Pair<MediaFormat, String> {
     if (f.isAudioOnly) {
         if (audioMp3 && !isPlainMp3(f)) {
             val mode = f.mode ?: MediaDownloadMode.HTTP
@@ -963,7 +979,10 @@ private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Bool
         return f to ext
     }
     // A plain file is saved as it is, but subtitles have to be put into it.
-    if (f.mode == null && withSubtitles) return f.copy(mode = MediaDownloadMode.HTTP) to videoContainer
+    if (f.mode == null && withSubtitles) {
+        val keepsFormat = subtitleFiles && f.ext.lowercase(Locale.ROOT) in setOf("mp4", "mkv", "webm", "mov")
+        return f.copy(mode = MediaDownloadMode.HTTP) to if (keepsFormat) f.ext else videoContainer
+    }
     if (f.mode == null) return f to f.ext.ifBlank { "mp4" }
     return f to videoContainer
 }

@@ -279,6 +279,8 @@ object MdmFileUtils {
             "3gp" -> "video/3gpp"
             "ogv", "ogm" -> "video/ogg"
             "m3u8" -> "application/x-mpegURL"
+            "srt" -> "application/x-subrip"
+            "vtt" -> "text/vtt"
             "mpd" -> "application/dash+xml"
             "mp3", "mpa" -> "audio/mpeg"
             "m4a", "m4b", "aac" -> "audio/mp4"

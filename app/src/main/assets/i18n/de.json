@@ -1634,8 +1634,6 @@
  "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "Die Seite hat diesen Download abgelehnt (Fehler {0}). Öffne die Seite: Vielleicht musst du dich anmelden oder bestätigen, dass du ein Mensch bist.",
  "Download without asking": "Ohne Nachfrage herunterladen",
  "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "Startet sofort in deiner bevorzugten Qualität. Hat ein Video sie nicht, wählst du wie gewohnt",
- "The download starts by itself in your preferred quality ({0}).": "Der Download startet von selbst in deiner bevorzugten Qualität ({0}).",
- "Let me choose this time": "Diesmal selbst wählen",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "Dieses Video gibt es nicht in deiner bevorzugten Qualität ({0}). Wähle eine andere.",
  "Quality of the videos": "Qualität der Videos",
  "Videos that don't have it are saved in the next lower quality.": "Videos ohne diese Qualität werden in der nächstniedrigeren gespeichert.",
@@ -1655,5 +1653,16 @@
  "Already in your downloads": "Schon in deinen Downloads",
  "Reading the playlist…": "Playlist wird gelesen…",
  "Checking whether this is still live…": "Prüfe, ob das noch live ist…",
- "Couldn't put the pieces of this video together. Try another quality": "Die Teile dieses Videos konnten nicht zusammengefügt werden. Versuche eine andere Qualität"
+ "Couldn't put the pieces of this video together. Try another quality": "Die Teile dieses Videos konnten nicht zusammengefügt werden. Versuche eine andere Qualität",
+ "Sound: {0}": "Ton: {0}",
+ "Sound language": "Sprache des Tons",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "Hake mehrere an, um alle im Video zu behalten. In Playern wie VLC kannst du zwischen ihnen wechseln.",
+ "Plays first": "Läuft zuerst",
+ "In the video": "Im Video",
+ "As files": "Als Dateien",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Sie werden mit demselben Namen neben dem Video gespeichert, sodass die meisten Player und Fernseher sie finden.",
+ "Subtitles as files: {0}": "Untertitel als Dateien: {0}",
+ "Choose": "Wählen",
+ "Pick what to download": "Wähle, was heruntergeladen wird",
+ "Not offered in your preferred quality ({0})": "Nicht in deiner bevorzugten Qualität ({0}) verfügbar"
 }

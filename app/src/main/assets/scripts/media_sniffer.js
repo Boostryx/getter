@@ -131,10 +131,25 @@
     };
   }
 
+  // Subtitle files that the page names in its player.
+  const reportSubtitles = (el) => {
+    try {
+      el.querySelectorAll("track[src]").forEach((track) => {
+        const kind = track.kind;
+        if (kind !== "subtitles" && kind !== "captions") return;
+        const url = track.src;
+        if (!/^https?:/i.test(url) || seen.has("subtitle|" + url) || seen.size > 2000) return;
+        seen.add("subtitle|" + url);
+        send({ kind: "subtitle", url: url, lang: track.srclang || "", label: track.label || "" });
+      });
+    } catch (e) {}
+  };
+
   const onMedia = (e) => {
     try {
       const el = e.target;
       if (!el || !(el instanceof HTMLMediaElement)) return;
+      reportSubtitles(el);
       const src = el.currentSrc || el.src;
       if (!src) return;
       const lower = src.toLowerCase().split("?")[0];

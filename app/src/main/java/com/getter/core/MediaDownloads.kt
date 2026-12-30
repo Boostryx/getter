@@ -19,6 +19,7 @@ import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaRefreshPolicy
 import com.getter.media.MediaSniffer
+import com.getter.media.MediaSounds
 import com.getter.media.MediaSourceRef
 import com.getter.media.MediaTransferHost
 import java.io.File
@@ -66,6 +67,7 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
     updateInMemoryTask(task.id) { it.copy(status = DownloadStatus.DOWNLOADING, errorCode = null, errorMessage = null) }
     dao?.updateTaskStatus(taskId = task.id, status = DownloadStatus.DOWNLOADING.name, errorCode = null, errorMessage = null)
 
+    val subtitleFiles = ArrayList<File>()
     val host = object : MediaTransferHost {
         override val context: Context = ctx
         override val taskId: String = task.id
@@ -111,6 +113,10 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         }
 
         override fun onSubtitlesMissing() = toastOnMain(tr("Some subtitles couldn't be added to {0}", task.title))
+
+        override fun onSubtitleFiles(files: List<File>) {
+            subtitleFiles += files
+        }
 
         override fun setConnections(count: Int) {
             updateDownloadingOverlay(task.id) { it.copy(activeThreads = count) }
@@ -218,7 +224,10 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         errorCode = null,
         errorMessage = null
     )
-    onTaskCompletedCleanly(ctx, completedTask, result, resolvedMime)
+    val savedTask = onTaskCompletedCleanly(ctx, completedTask, result, resolvedMime)
+    if (!exportSideFiles(ctx, savedTask, result, subtitleFiles)) {
+        toastOnMain(tr("Some subtitles couldn't be added to {0}", savedTask.title))
+    }
 }
 
 fun DownloadManagerCore.enqueueMediaDownload(
@@ -476,7 +485,8 @@ fun DownloadManagerCore.findExistingMediaDuplicate(request: MediaDownloadRequest
     tasks.firstOrNull { task ->
         val earlier = MediaSourceRef.decode(task.extractorSourceUrl)
         task.url == request.format.url && earlier != null && earlier.height == source.height &&
-            earlier.audioOnly == source.audioOnly && earlier.selector == source.selector
+            earlier.audioOnly == source.audioOnly && earlier.selector == source.selector &&
+            earlier.sounds.map { it.key } == source.sounds.map { it.key }
     }?.let { return DuplicateMatch(DuplicateMatchType.SAME_URL, matchedTask = it, matchedFileName = it.title) }
     tasks.firstOrNull { it.title.equals(fileName, ignoreCase = true) }
         ?.let { return DuplicateMatch(DuplicateMatchType.SAME_FILE_NAME, matchedTask = it, matchedFileName = it.title) }
@@ -506,6 +516,9 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     streamUrl = request.format.url,
     incognito = request.incognito,
     subtitles = if (request.format.isAudioOnly) emptyList() else request.subtitles,
+    subtitleFiles = request.subtitleFiles,
+    sounds = request.format.pickedSounds,
+    soundKey = request.format.sound?.key,
     placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null
 )
 
@@ -665,12 +678,14 @@ internal suspend fun DownloadManagerCore.tryRefreshMediaTask(task: DownloadTask)
             )
         }
     }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return false
-    val formats = outcome.items.flatMap { it.formats }
+    val formats = outcome.items.flatMap { it.formats }.map { MediaSounds.pick(it, source.sounds) }
     val match = formats.firstOrNull { source.selector != null && it.ytdlpSelector == source.selector }
-        ?: formats.filter { it.isAudioOnly == source.audioOnly && it.height == source.height }
+        ?: formats.filter { it.isAudioOnly == source.audioOnly && it.height == source.height && (source.soundKey == null || it.sound?.key == source.soundKey) }
             .firstOrNull { it.mode == task.downloadMode }
         ?: return false
-    if (match.mode != task.downloadMode) return false
+    // Without its languages it would be another video than the one that was started.
+    if (match.mode != task.downloadMode || match.pickedSounds.map { it.key } != source.sounds.map { it.key }) return false
+    val newSource = source.copy(streamUrl = match.url, sounds = match.pickedSounds).encode()
     dao.updateResolvedMediaTask(
         taskId = task.id,
         title = task.title,
@@ -685,7 +700,7 @@ internal suspend fun DownloadManagerCore.tryRefreshMediaTask(task: DownloadTask)
         supportsRanges = task.supportsRanges,
         companionAudioUrl = match.audioUrl,
         mergeContainer = task.mergeContainer,
-        extractorSourceUrl = source.copy(streamUrl = match.url).encode(),
+        extractorSourceUrl = newSource,
         downloadMode = match.mode,
         errorMessage = refreshedMsg
     )
@@ -694,6 +709,7 @@ internal suspend fun DownloadManagerCore.tryRefreshMediaTask(task: DownloadTask)
         it.copy(
             url = match.url,
             companionAudioUrl = match.audioUrl,
+            extractorSourceUrl = newSource,
             status = DownloadStatus.QUEUED,
             errorCode = null,
             errorMessage = refreshedMsg

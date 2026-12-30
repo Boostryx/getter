@@ -4527,6 +4527,7 @@ fun BrowserScreen(
             pageUrl = mediaPageUrl,
             pageTitle = activeTab.title,
             sniffed = { MediaSniffer.streamsFor(activeTab.id, mediaPageUrl) },
+            pageSubtitles = { MediaSniffer.subtitlesFor(activeTab.id, mediaPageUrl) },
             cookies = mediaCookies,
             userAgent = mediaWebView?.settings?.userAgentString ?: defaultMobileUa,
             isIncognito = activeTab.isIncognito,

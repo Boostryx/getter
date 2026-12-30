@@ -1671,8 +1671,6 @@
  "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "网站拒绝了此下载（错误 {0}）。请打开页面：可能需要登录或确认您是真人。",
  "Download without asking": "下载时不再询问",
  "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "立即以首选画质开始下载。如果视频没有该画质，则照常由您选择",
- "The download starts by itself in your preferred quality ({0}).": "下载将以您的首选画质（{0}）自动开始。",
- "Let me choose this time": "这次让我选择",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "此视频没有您的首选画质（{0}）。请选择其他画质。",
  "Quality of the videos": "视频画质",
  "Videos that don't have it are saved in the next lower quality.": "没有该画质的视频将以低一档的画质保存。",
@@ -1692,5 +1690,16 @@
  "Already in your downloads": "已在您的下载中",
  "Reading the playlist…": "正在读取播放列表…",
  "Checking whether this is still live…": "正在检查是否仍在直播…",
- "Couldn't put the pieces of this video together. Try another quality": "无法拼接此视频的各个部分。请尝试其他画质"
+ "Couldn't put the pieces of this video together. Try another quality": "无法拼接此视频的各个部分。请尝试其他画质",
+ "Sound: {0}": "声音：{0}",
+ "Sound language": "声音语言",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "勾选多个即可全部保留在视频中，可在 VLC 等播放器中切换。",
+ "Plays first": "优先播放",
+ "In the video": "在视频中",
+ "As files": "单独文件",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "它们以相同的名称保存在视频旁边，大多数播放器和电视都能找到。",
+ "Subtitles as files: {0}": "字幕（单独文件）：{0}",
+ "Choose": "选择",
+ "Pick what to download": "选择要下载的内容",
+ "Not offered in your preferred quality ({0})": "不提供您偏好的画质（{0}）"
 }

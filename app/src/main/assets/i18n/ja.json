@@ -1670,8 +1670,6 @@
  "The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.": "サイトがこのダウンロードを拒否しました（エラー {0}）。ページを開いてください。ログインや、人間であることの確認が必要な場合があります。",
  "Download without asking": "確認せずにダウンロード",
  "Starts your preferred quality right away. If a video doesn't have it, you pick one as usual": "優先する画質ですぐに開始します。動画にその画質がない場合は、いつもどおり選べます",
- "The download starts by itself in your preferred quality ({0}).": "優先する画質（{0}）で自動的にダウンロードが始まります。",
- "Let me choose this time": "今回は自分で選ぶ",
  "This video isn't offered in your preferred quality ({0}). Pick another one.": "この動画には優先する画質（{0}）がありません。別の画質を選んでください。",
  "Quality of the videos": "動画の画質",
  "Videos that don't have it are saved in the next lower quality.": "その画質がない動画は、次に低い画質で保存されます。",
@@ -1691,5 +1689,16 @@
  "Already in your downloads": "すでにダウンロードにあります",
  "Reading the playlist…": "再生リストを読み込んでいます…",
  "Checking whether this is still live…": "まだライブ配信中か確認しています…",
- "Couldn't put the pieces of this video together. Try another quality": "この動画のパーツを結合できませんでした。別の画質をお試しください"
+ "Couldn't put the pieces of this video together. Try another quality": "この動画のパーツを結合できませんでした。別の画質をお試しください",
+ "Sound: {0}": "音声: {0}",
+ "Sound language": "音声の言語",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "複数選ぶと、すべて動画に保存されます。VLC などのプレーヤーで切り替えられます。",
+ "Plays first": "最初に再生",
+ "In the video": "動画の中",
+ "As files": "別ファイル",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "動画と同じ名前で隣に保存されるため、ほとんどのプレーヤーやテレビで見つけられます。",
+ "Subtitles as files: {0}": "字幕（別ファイル）: {0}",
+ "Choose": "選ぶ",
+ "Pick what to download": "ダウンロードするものを選んでください",
+ "Not offered in your preferred quality ({0})": "希望の画質（{0}）では提供されていません"
 }

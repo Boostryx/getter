@@ -18,6 +18,9 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,19 +40,30 @@ import java.util.Locale
 
 /** The button that shows which subtitles go into the video, and opens the list to pick them. */
 @Composable
-internal fun SubtitleButton(offered: List<MediaSubtitle>, picked: List<MediaSubtitle>, onPick: (List<MediaSubtitle>) -> Unit) {
+internal fun SubtitleButton(
+    offered: List<MediaSubtitle>,
+    picked: List<MediaSubtitle>,
+    // Next to the video instead of inside it.
+    asFiles: Boolean,
+    onAsFiles: (Boolean) -> Unit,
+    onPick: (List<MediaSubtitle>) -> Unit
+) {
     val locale = Locale.forLanguageTag(I18n.activeLanguage.tag)
     var open by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Default.Subtitles, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-            if (picked.isEmpty()) tr("Add subtitles") else tr("Subtitles: {0}", picked.joinToString { it.label(locale) }),
+            when {
+                picked.isEmpty() -> tr("Add subtitles")
+                asFiles -> tr("Subtitles as files: {0}", picked.joinToString { it.label(locale) })
+                else -> tr("Subtitles: {0}", picked.joinToString { it.label(locale) })
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }
-    if (open) SubtitleDialog(offered, picked, locale, onPick) { open = false }
+    if (open) SubtitleDialog(offered, picked, locale, asFiles, onAsFiles, onPick) { open = false }
 }
 
 @Composable
@@ -57,6 +71,8 @@ private fun SubtitleDialog(
     offered: List<MediaSubtitle>,
     picked: List<MediaSubtitle>,
     locale: Locale,
+    asFiles: Boolean,
+    onAsFiles: (Boolean) -> Unit,
     onPick: (List<MediaSubtitle>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -67,9 +83,24 @@ private fun SubtitleDialog(
         title = { Text(tr("Subtitles")) },
         text = {
             Column {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf(false to tr("In the video"), true to tr("As files")).forEachIndexed { i, (files, label) ->
+                        SegmentedButton(
+                            selected = asFiles == files,
+                            onClick = { onAsFiles(files) },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                            label = { AutoFitText(label) }
+                        )
+                    }
+                }
                 Text(
-                    tr("They are saved inside the video. Players such as VLC can show them and switch them off."),
-                    style = MaterialTheme.typography.bodySmall
+                    if (asFiles) {
+                        tr("They are saved next to the video with the same name, so most players and TVs find them.")
+                    } else {
+                        tr("They are saved inside the video. Players such as VLC can show them and switch them off.")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
                 LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 360.dp)) {
                     items(rows, key = { it.lang + it.isAuto }) { subtitle ->

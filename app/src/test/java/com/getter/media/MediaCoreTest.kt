@@ -470,6 +470,50 @@ class MediaCoreTest {
     }
 
     @Test
+    fun aStreamSeenBeforeItsPageStartedIsKept() {
+        val old = "https://film.example/old"
+        val new = "https://film.example/new"
+        MediaSniffer.onPageStarted("early", old)
+        MediaSniffer.onNetworkRequest("early", "https://film.example/old.m3u8", mapOf("Referer" to old), old, "Old")
+        MediaSniffer.onNetworkRequest("early", "https://film.example/new.m3u8", mapOf("Referer" to new), old, "Old")
+        MediaSniffer.onNetworkRequest("early", "https://film.example/de.vtt", mapOf("Referer" to old), old, "Old")
+        MediaSniffer.onNetworkRequest("early", "https://film.example/fr.vtt", mapOf("Referer" to new), old, "Old")
+        MediaSniffer.onPageStarted("early", new)
+        assertEquals(listOf("fr"), MediaSniffer.subtitlesFor("early", new).map { it.lang })
+        val streams = MediaSniffer.streamsFor("early", new)
+        assertEquals(listOf("https://film.example/new.m3u8" to new), streams.map { it.url to it.pageUrl })
+        assertEquals("", streams.single().pageTitle)
+        MediaSniffer.clearTab("early")
+    }
+
+    @Test
+    fun aFileSeenWithTheNewAddressBeforeThePageStartedIsKept() {
+        val old = "https://film.example/old"
+        val new = "https://film.example/new"
+        val from = mapOf("Referer" to new)
+        MediaSniffer.onPageStarted("between", old)
+        MediaSniffer.onNetworkRequest("between", "https://film.example/fr.vtt", from, new, "Old")
+        MediaSniffer.onNetworkRequest("between", "https://film.example/new.m3u8", from, new, "Old")
+        MediaSniffer.onPageStarted("between", new)
+        assertEquals(listOf("fr"), MediaSniffer.subtitlesFor("between", new).map { it.lang })
+        assertEquals(listOf("https://film.example/new.m3u8"), MediaSniffer.streamsFor("between", new).map { it.url })
+        MediaSniffer.clearTab("between")
+    }
+
+    @Test
+    fun aFileSeenWhileTheTabStillHasItsOldAddressBelongsToTheNewPage() {
+        val old = "https://film.example/old"
+        val new = "https://film.example/new"
+        MediaSniffer.onPageStarted("late", old)
+        MediaSniffer.onPageStarted("late", new)
+        MediaSniffer.onNetworkRequest("late", "https://film.example/fr.vtt", mapOf("Referer" to new), old, "Old")
+        MediaSniffer.onNetworkRequest("late", "https://film.example/new.m3u8", mapOf("Referer" to new), old, "Old")
+        assertEquals(listOf("fr"), MediaSniffer.subtitlesFor("late", new).map { it.lang })
+        assertEquals(listOf(new to ""), MediaSniffer.streamsFor("late", new).map { it.pageUrl to it.pageTitle })
+        MediaSniffer.clearTab("late")
+    }
+
+    @Test
     fun aBackgroundRequestBelongsToATabOfItsSite() {
         val tabs = listOf("a" to "https://film.example/1", "b" to "https://news.example/", "c" to "https://film.example/2")
         fun tab(referer: String?, active: String) =

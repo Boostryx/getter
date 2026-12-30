@@ -74,6 +74,8 @@ internal object BackupSettings {
         "ytdlp_channel" to SettingType.TEXT,
         "container" to SettingType.TEXT,
         "subtitle_languages" to SettingType.TEXT,
+        "sound_languages" to SettingType.TEXT,
+        "subtitle_files" to SettingType.SWITCH,
         "audio_format" to SettingType.TEXT
     )
 }
