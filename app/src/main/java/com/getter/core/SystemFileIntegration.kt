@@ -146,6 +146,13 @@ object SystemFileIntegration {
         return "Download / Getter"
     }
 
+    /** The name of the file behind a content link, or null when it can't be read. */
+    fun displayNameOf(context: Context, uri: String): String? = runCatching {
+        context.contentResolver.query(Uri.parse(uri), arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
     fun exportFileToSafTree(
         context: Context,
         sourceFile: File,

@@ -224,8 +224,8 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         errorCode = null,
         errorMessage = null
     )
-    exportSideFiles(ctx, completedTask, subtitleFiles)
-    onTaskCompletedCleanly(ctx, completedTask, result, resolvedMime)
+    val savedTask = onTaskCompletedCleanly(ctx, completedTask, result, resolvedMime)
+    exportSideFiles(ctx, savedTask, result, subtitleFiles)
 }
 
 fun DownloadManagerCore.enqueueMediaDownload(

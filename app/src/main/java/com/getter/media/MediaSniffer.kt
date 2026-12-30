@@ -67,9 +67,9 @@ object MediaSniffer {
             if (cur != null && samePage(cur.pageUrl, pageUrl)) return@update map
             // On a busy phone, the first streams of a page can be seen before the page itself.
             val early = cur?.items.orEmpty().filter { item ->
-                !samePage(item.pageUrl, pageUrl) && item.headers.any { it.key.equals("Referer", true) && samePage(it.value, pageUrl) }
+                samePage(item.pageUrl, pageUrl) || item.headers.any { it.key.equals("Referer", true) && samePage(it.value, pageUrl) }
             }
-            val earlySubtitles = cur?.subtitles.orEmpty().filter { !samePage(it.pageUrl, pageUrl) && it.referer != null && samePage(it.referer, pageUrl) }
+            val earlySubtitles = cur?.subtitles.orEmpty().filter { samePage(it.pageUrl, pageUrl) || (it.referer != null && samePage(it.referer, pageUrl)) }
             map + (tabId to TabMedia(
                 pageUrl = pageUrl,
                 items = early.map { it.copy(pageUrl = pageUrl, pageTitle = "") },
@@ -117,13 +117,17 @@ object MediaSniffer {
         pageUrl: String,
         pageTitle: String
     ): Boolean {
+        val referer = requestHeaders.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+        // Right after a page started, the tab can still have the address and title of the one before.
+        val started = _tabs.value[tabId]?.pageUrl?.takeIf { referer != null && samePage(it, referer) && !samePage(it, pageUrl) }
+        val page = started ?: pageUrl
         if (StreamSubtitles.typeOf(url) != null) {
-            addSubtitle(tabId, PageSubtitle(url, null, null, pageUrl, isGuess = true, requestHeaders.entries.firstOrNull { it.key.equals("Referer", true) }?.value))
+            addSubtitle(tabId, PageSubtitle(url, null, null, page, isGuess = true, referer))
             return false
         }
         val accept = requestHeaders.entries.firstOrNull { it.key.equals("Accept", true) }?.value
         val kind = classify(url, accept?.takeIf { "mpegurl" in it || "dash" in it }) ?: return false
-        add(tabId, url, kind, null, pickHeaders(requestHeaders), pageUrl, pageTitle, 0.0)
+        add(tabId, url, kind, null, pickHeaders(requestHeaders), page, if (started != null) "" else pageTitle, 0.0)
         return true
     }
 

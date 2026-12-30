@@ -144,5 +144,12 @@ c.m3u8
         val subtitles = listOf(MediaSubtitle("en"))
         assertEquals(subtitles, MediaExtractor.withPageSubtitles(listOf(item), subtitles).single().subtitles)
         assertTrue(MediaExtractor.withPageSubtitles(listOf(item, item), subtitles).all { it.subtitles.isEmpty() })
+
+        val german = MediaSubtitle("de", url = "https://p.example/de.vtt")
+        val seen = listOf(german.copy(name = "Deutsch"), MediaSubtitle("fr", url = "https://p.example/fr.vtt"), MediaSubtitle("de", url = "https://p.example/de2.vtt"))
+        fun codes(extractor: String) = MediaExtractor.withPageSubtitles(listOf(item.copy(extractor = extractor, subtitles = listOf(german))), seen).single().subtitles.map { it.lang }
+        assertEquals(listOf("de", "fr", "de-2"), codes("Generic"))
+        assertEquals(listOf("de", "fr", "de-2"), codes("HTML5MediaEmbed"))
+        assertEquals(listOf("de"), codes("Youtube"))
     }
 }

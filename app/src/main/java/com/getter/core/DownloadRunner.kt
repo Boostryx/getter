@@ -637,29 +637,41 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
     job.start()
 }
 
-/** Moves files that belong to [task] to where its own file goes, if that isn't the folder they are in. */
-internal suspend fun DownloadManagerCore.exportSideFiles(ctx: Context, task: DownloadTask, files: List<File>) {
-    val appFolder = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.absolutePath?.takeIf { it.isNotBlank() } ?: return
-    val treeUri = task.destinationTreeUri?.takeIf { it.isNotBlank() }
+/**
+ * Moves [files], which are named after [mainFile], to where that file went. They take the name it got there:
+ * players only find them if it is the same, and a taken name gets a number.
+ */
+internal suspend fun exportSideFiles(ctx: Context, task: DownloadTask, mainFile: File, files: List<File>) {
+    val exportedTo = task.destinationPath.takeIf { it.startsWith("content://") } ?: return
     withContext(Dispatchers.IO) {
-        for (file in files.filter { it.absolutePath.startsWith(appFolder) }) {
+        val finalName = SystemFileIntegration.displayNameOf(ctx, exportedTo) ?: mainFile.name
+        val treeUri = task.destinationTreeUri?.takeIf { it.isNotBlank() }
+        for (file in files) {
+            val name = sideFileName(file.name, mainFile.name, finalName)
             val mime = com.getter.core.MdmFileUtils.guessMimeTypeFromExtension(file.extension)
-            val exported = when {
-                treeUri != null -> SystemFileIntegration.exportFileToSafTree(ctx, file, treeUri, file.name, mime)
-                UserPreferencesManager.downloadDirectory.value.startsWith(appFolder) -> null
-                else -> SystemFileIntegration.exportFileToPublicDownloads(ctx, file, file.name, mime)
+            val exported = if (treeUri != null) {
+                SystemFileIntegration.exportFileToSafTree(ctx, file, treeUri, name, mime)
+            } else {
+                SystemFileIntegration.exportFileToPublicDownloads(ctx, file, name, mime)
             }
             if (exported != null) runCatching { file.delete() }
         }
     }
 }
 
+/** "Film.en.srt" of "Film.mp4" becomes "Film (1).en.srt" when the video was saved as "Film (1).mp4". */
+internal fun sideFileName(name: String, mainName: String, finalMainName: String): String {
+    val base = mainName.substringBeforeLast('.')
+    return if (name.startsWith("$base.")) finalMainName.substringBeforeLast('.') + name.removePrefix(base) else name
+}
+
+/** Returns the task with the place its file ended up in. */
 internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
     ctx: Context,
     completedTask: DownloadTask,
     finalFile: File,
     resolvedMime: String
-) {
+): DownloadTask {
     autoResumeReasons.remove(completedTask.id)
     bypassDataLimitsTaskIds.remove(completedTask.id)
     autoRefreshAttemptsByTaskId.remove(completedTask.id)
@@ -756,6 +768,7 @@ internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
     }
 
     DownloadForegroundService.postCompletionNotification(ctx, updatedTaskForNotify)
+    return updatedTaskForNotify
 }
 
 private suspend fun DownloadManagerCore.probeRemoteResourceWithRetry(

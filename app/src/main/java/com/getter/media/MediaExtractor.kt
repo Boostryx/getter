@@ -129,11 +129,17 @@ object MediaExtractor {
         Outcome(items, if (items.isEmpty() && playlist != null) emptyList() else notes.distinct(), playlist)
     }
 
+    /** What the video tools call their lookup when they don't know the site and read its page. */
+    private val plainPageExtractors = setOf("generic", "html5mediaembed", "html5")
+
     /** With several videos on a page, nobody knows which one its subtitles are for. */
     internal fun withPageSubtitles(items: List<MediaItem>, subtitles: List<MediaSubtitle>): List<MediaItem> {
         val video = items.singleOrNull() ?: return items
-        if (subtitles.isEmpty() || video.subtitles.isNotEmpty() || video.videoFormats.isEmpty() || video.isLive) return items
-        return listOf(video.copy(subtitles = subtitles))
+        if (subtitles.isEmpty() || video.videoFormats.isEmpty() || video.isLive) return items
+        // A stream or a known site names all of its subtitles. On other pages, only those written in the page are found.
+        if (video.subtitles.isNotEmpty() && video.extractor.lowercase(Locale.ROOT) !in plainPageExtractors) return items
+        val known = video.subtitles.mapNotNull { it.url }.toSet()
+        return listOf(video.copy(subtitles = StreamSubtitles.withOwnCodes(video.subtitles + subtitles.filterNot { it.url in known })))
     }
 
     const val NO_PLAYLIST = "No playlist was found at this link"
