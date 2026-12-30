@@ -291,6 +291,7 @@ import com.getter.ui.browser.parseHostName
 import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.browser.setWebSqlEnabled
 import com.getter.ui.browser.sslErrorReason
+import com.getter.ui.browser.watchBackgroundRequests
 import com.getter.ui.components.AutoFitText
 import com.getter.ui.components.GrabbedLinkItem
 import com.getter.ui.components.MediaDetectedButton
@@ -471,6 +472,8 @@ fun BrowserScreen(
     }
     val addressInput = addressFieldValue.text
     var omniboxFocused by remember { mutableStateOf(false) }
+    // The tap that opens the address bar also moves its cursor, which would undo the selection of the address.
+    var keepAddressSelected by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
     var pageLoading by remember { mutableStateOf(false) }
 
@@ -1464,6 +1467,7 @@ fun BrowserScreen(
             if (tab.isIncognito && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
                 runCatching { WebViewCompat.setProfile(this, INCOGNITO_WEBVIEW_PROFILE) }
             }
+            watchBackgroundRequests(this, tabManager, tab.isIncognito)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -3544,7 +3548,15 @@ fun BrowserScreen(
                                         BasicTextField(
                                             value = displayedValue,
                                             onValueChange = { updated ->
-                                                addressFieldValue = updated
+                                                // It can still have the short address that is shown while nothing is typed.
+                                                val isOnlyTheTap = keepAddressSelected && updated.selection.collapsed &&
+                                                    (updated.text == addressFieldValue.text || updated.text == formatDisplayOmnibox(activeTab.url, addressInput))
+                                                keepAddressSelected = false
+                                                addressFieldValue = if (isOnlyTheTap) {
+                                                    addressFieldValue.copy(selection = TextRange(0, addressFieldValue.text.length))
+                                                } else {
+                                                    updated
+                                                }
                                                 omniboxFocused = true
                                             },
                                             singleLine = true,
@@ -3563,6 +3575,7 @@ fun BrowserScreen(
                                                 .fillMaxWidth()
                                                 .onFocusChanged { state ->
                                                     omniboxFocused = state.isFocused
+                                                    keepAddressSelected = state.isFocused
                                                     if (state.isFocused) {
                                                         val raw = if (BrowserTab.isNewTabUrl(activeTab.url)) "" else activeTab.url
                                                         addressFieldValue = TextFieldValue(

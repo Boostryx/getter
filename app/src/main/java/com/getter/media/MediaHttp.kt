@@ -66,8 +66,8 @@ object MediaHttp {
         throw IOException("HTTP $code for $what")
     }
 
-    fun fetchText(url: String, session: Session, taskId: String? = null): Pair<String, String> {
-        val decoded = DecodedPlaylists.get(url)
+    fun fetchText(url: String, session: Session, taskId: String? = null, allowStored: Boolean = true): Pair<String, String> {
+        val decoded = if (allowStored) DecodedPlaylists.get(url) else null
         val fetched = try {
             val conn = open(url, session, taskId = taskId)
             try {
@@ -84,9 +84,26 @@ object MediaHttp {
         }
         if (HlsParser.isPlaylist(fetched.first)) return fetched
         decoded?.let { return it to url }
-        DecodedPlaylists.get(fetched.second)?.let { return it to fetched.second }
+        if (allowStored) DecodedPlaylists.get(fetched.second)?.let { return it to fetched.second }
         return fetched
     }
+
+    /** The first [count] bytes, or fewer when they can't be read. */
+    fun firstBytes(url: String, session: Session, count: Int): ByteArray = runCatching {
+        val conn = open(url, session, range = "bytes=0-${count - 1}", readTimeoutMs = 10_000)
+        try {
+            val bytes = ByteArray(count)
+            var size = 0
+            if (conn.responseCode in 200..299) while (size < count) {
+                val n = conn.inputStream.read(bytes, size, count - size)
+                if (n < 0) break
+                size += n
+            }
+            bytes.copyOf(size)
+        } finally {
+            release(conn, null)
+        }
+    }.getOrDefault(ByteArray(0))
 
     fun fetchBytes(url: String, session: Session, range: String? = null, taskId: String? = null, limit: Int = 64 * 1024 * 1024): ByteArray {
         val conn = open(url, session, range = range, taskId = taskId)

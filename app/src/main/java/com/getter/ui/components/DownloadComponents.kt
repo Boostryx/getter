@@ -823,7 +823,11 @@ fun DownloadTaskCard(
                         val percentStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                             .withTabularDigits()
                         Text(
-                            text = if (item.totalBytes > 0L) "${item.progressPercent}%" else "...",
+                            text = when {
+                                item.totalBytes > 0L -> "${item.progressPercent}%"
+                                item.status == DownloadStatus.FAILED || item.status == DownloadStatus.NEEDS_REFRESH -> ""
+                                else -> "..."
+                            },
                             style = percentStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

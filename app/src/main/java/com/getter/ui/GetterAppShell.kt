@@ -971,7 +971,9 @@ fun GetterAppShell(
         )
     }
 
-    linkWithVideo?.let { link -> BrowserLinkVideoSheet(link, onDismiss = { linkWithVideo = null }) }
+    linkWithVideo?.let { link ->
+        BrowserLinkVideoSheet(link, onDismiss = { linkWithVideo = null }) { openUrlInBrowser(it, inNewTab = true, fromOpenTab = true) }
+    }
 
     mediaFinderUrl?.let { findUrl ->
         val findCookies = remember(findUrl) {
@@ -988,6 +990,10 @@ fun GetterAppShell(
             cookies = findCookies,
             userAgent = findUa,
             onDismiss = { mediaFinderUrl = null },
+            onOpenPage = {
+                mediaFinderUrl = null
+                openUrlInBrowser(it, inNewTab = true)
+            },
             onQueued = { title, startNow ->
                 mediaFinderUrl = null
                 Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()

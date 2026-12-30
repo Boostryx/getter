@@ -227,15 +227,18 @@ object MediaExtractor {
 
     private suspend fun fromSniffed(context: Context, media: SniffedMedia, req: Request): MediaItem? {
         val session = sessionFor(media, req)
-        val title = media.pageTitle.ifBlank { req.pageTitle.orEmpty() }.ifBlank { titleFromUrl(media.url) }
+        // A stream can load before the title of its page has changed, so the title it was seen with may be the last page's.
+        val titleNow = req.pageTitle?.takeIf { !it.startsWith("http", true) && MediaSniffer.samePage(media.pageUrl, req.pageUrl) }.orEmpty()
+        val title = titleNow.ifBlank { media.pageTitle }.ifBlank { req.pageTitle.orEmpty() }.ifBlank { titleFromUrl(media.url) }
         return when (media.kind) {
             StreamKind.HLS -> fromHls(media.url, session, title, media.pageUrl.ifBlank { req.pageUrl })
             StreamKind.PROGRESSIVE -> {
                 val (size, type) = MediaHttp.probeSize(media.url, session)
                 if (type?.startsWith("text/html", true) == true) return null
                 if (size in 0..(200 * 1024L)) return null
-                val ext = extensionOf(media.url, type)
-                val isAudio = type?.startsWith("audio/", true) == true || ext in setOf("mp3", "m4a", "ogg", "opus", "wav", "flac")
+                val ext = (if (isKindUnknown(media.url, type)) MediaMuxer.soundTypeOf(MediaHttp.firstBytes(media.url, session, 12)) else null)
+                    ?: extensionOf(media.url, type)
+                val isAudio = type?.startsWith("audio/", true) == true || ext in setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac")
                 MediaItem(
                     title = title,
                     pageUrl = media.pageUrl.ifBlank { req.pageUrl },
@@ -329,7 +332,7 @@ object MediaExtractor {
                     isAudioOnly = audioOnlyVariant,
                     headers = headers,
                     note = listOfNotNull(
-                        "Live broadcast".takeIf { media?.isLive == true },
+                        "Live broadcast".takeIf { media?.isSurelyLive == true },
                         audio?.name?.takeIf { it.isNotBlank() }?.let { "Audio: $it" }
                     ).joinToString(" · ").ifBlank { null },
                     source = "hls-master"
@@ -373,7 +376,7 @@ object MediaExtractor {
                     sizeBytes = estimate,
                     bitrateKbps = if (estimate > 0 && media.durationSec > 0) estimate * 8 / media.durationSec / 1000 else 0.0,
                     headers = headers,
-                    note = if (media.isLive) "Live broadcast" else "Stream",
+                    note = if (media.isSurelyLive) "Live broadcast" else "Stream",
                     source = "hls-media"
                 )
             ),
@@ -773,13 +776,28 @@ object MediaExtractor {
         if (fromUrl in mediaExtensions) return fromUrl
         return when {
             type == null -> "mp4"
+            type.startsWith("audio/", true) || type.startsWith("application/ogg", true) -> soundExtensionOf(type.lowercase(Locale.ROOT))
             type.contains("webm") -> "webm"
             type.contains("quicktime") -> "mov"
             type.contains("matroska") -> "mkv"
-            type.contains("mpeg") && type.startsWith("audio") -> "mp3"
-            type.startsWith("audio/mp4") -> "m4a"
             else -> "mp4"
         }
+    }
+
+    /** Neither the address nor the server says what the file is. */
+    internal fun isKindUnknown(url: String, type: String?): Boolean =
+        url.substringBefore('?').substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT) !in mediaExtensions &&
+            (type.isNullOrBlank() || type.contains("octet-stream", true) || type.contains("download", true))
+
+    private fun soundExtensionOf(type: String): String = when {
+        "aac" in type -> "aac"
+        "mp4" in type || "m4a" in type -> "m4a"
+        "mpeg" in type || "mp3" in type -> "mp3"
+        "flac" in type -> "flac"
+        "wav" in type -> "wav"
+        "opus" in type || "webm" in type -> "opus"
+        "ogg" in type -> "ogg"
+        else -> "m4a"
     }
 
     private val heightPattern = Regex("(?<![0-9])(2160|1440|1080|720|540|480|360|240|144)[pP]?(?![0-9])")

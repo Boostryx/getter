@@ -1,11 +1,14 @@
 package com.getter.media
 
 import android.content.Context
+import android.os.StatFs
 import android.util.Base64
 import android.util.Log
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -145,13 +148,13 @@ object MediaDownloader {
         val isFmp4: Boolean get() = playlist.isFragmentedMp4
     }
 
-    private suspend fun loadMedia(url: String, session: MediaHttp.Session, taskId: String): Pair<HlsMediaPlaylist, HlsMaster?> {
-        val (text, finalUrl) = withContext(Dispatchers.IO) { MediaHttp.fetchText(url, session, taskId) }
+    private suspend fun loadMedia(url: String, session: MediaHttp.Session, taskId: String, allowStored: Boolean = true): Pair<HlsMediaPlaylist, HlsMaster?> {
+        val (text, finalUrl) = withContext(Dispatchers.IO) { MediaHttp.fetchText(url, session, taskId, allowStored) }
         if (!HlsParser.isPlaylist(text)) throw MediaLinkExpiredException(403, "The video link expired. Open the video's page again to refresh it")
         if (!HlsParser.isMaster(text)) return HlsParser.parseMedia(text, finalUrl) to null
         val master = HlsParser.parseMaster(text, finalUrl)
         val best = master.variants.maxByOrNull { it.bandwidth } ?: throw MediaFailure("This stream doesn't list any video quality to download")
-        val (mt, mu) = withContext(Dispatchers.IO) { MediaHttp.fetchText(best.uri, session, taskId) }
+        val (mt, mu) = withContext(Dispatchers.IO) { MediaHttp.fetchText(best.uri, session, taskId, allowStored) }
         if (!HlsParser.isPlaylist(mt)) throw MediaLinkExpiredException(403, "The video link expired. Open the video's page again to refresh it")
         return HlsParser.parseMedia(mt, mu) to master.takeIf { it.audioFor(best) != null }?.let {
             HlsMaster(listOf(best), master.renditions)
@@ -182,14 +185,23 @@ object MediaDownloader {
             for (t in tracks) {
                 if (t.playlist.hasDrm) throw MediaFailure("This video is copy-protected and can't be downloaded")
                 if (t.playlist.segments.isEmpty()) throw MediaFailure("This stream has no video data to download")
-                if (t.playlist.isLive) {
+            }
+            if (tracks.any { it.playlist.isLive }) {
+                host.setStage("Checking whether this is still live…")
+                val ended = coroutineScope {
+                    listOfNotNull(
+                        async { hasEnded(videoPl, job.url, job, host) },
+                        audioPl?.let { async { hasEnded(it, audioUrl, job, host) } }
+                    ).awaitAll()
+                }
+                if (false in ended) {
                     throw MediaFailure("This is a live broadcast; only finished (recorded) streams can be downloaded")
                 }
             }
             discardMismatchedPieces(work, tracks)
             downloadSegments(job, host, work, tracks)
             host.onFinalizing("Putting the video pieces together…")
-            val outs = tracks.map { assemble(work, it) }
+            val outs = tracks.map { assemble(host, work, it) }
             assembled.writeText(JSONObject().apply {
                 put("v", outs[0].absolutePath)
                 outs.getOrNull(1)?.let { put("a", it.absolutePath) }
@@ -198,6 +210,25 @@ object MediaDownloader {
         }
         host.onFinalizing(if (audioOut != null) "Merging video and audio…" else "Saving video…")
         return MediaMuxer.mux(host.context, videoOut, audioOut, job.output, subtitles, onSubtitlesLeftOut)
+    }
+
+    /**
+     * Many finished videos lack the mark that says so. A live playlist grows with every piece, so one that stays the
+     * same for longer than a piece lasts has ended.
+     */
+    private suspend fun hasEnded(playlist: HlsMediaPlaylist, url: String, job: MediaJob, host: MediaTransferHost): Boolean {
+        if (!playlist.isLive) return true
+        val longest = maxOf(playlist.targetDurationSec, playlist.segments.maxOf { it.durationSec })
+        delay((longest * 1_600).toLong().coerceIn(4_000L, 60_000L))
+        val now = try {
+            loadMedia(url, job.session, host.taskId, allowStored = false).first
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't check whether a stream has ended: $e")
+            return false
+        }
+        return !now.isLive || now.hasSameEndAs(playlist)
     }
 
     // Pieces from an earlier try are kept only if they came from the same stream (see HlsResumeCheck).
@@ -236,7 +267,7 @@ object MediaDownloader {
                     val bytes = withContext(Dispatchers.IO) {
                         retrying(host) { MediaHttp.fetchBytes(init.uri, job.session, init.byteRange?.header, host.taskId, 32 * 1024 * 1024) }
                     }
-                    writeAtomically(f, bytes)
+                    writeAtomically(f, unlockInit(job, host, t, init, bytes))
                 }
             }
         }
@@ -274,6 +305,25 @@ object MediaDownloader {
                     publishEstimate()
                 }
             }
+        }
+    }
+
+    /** In some encrypted streams the start block is encrypted like the pieces. */
+    private suspend fun unlockInit(job: MediaJob, host: MediaTransferHost, track: Track, init: HlsInit, bytes: ByteArray): ByteArray {
+        val segment = track.playlist.segments.first { it.init == init }
+        val key = segment.key?.takeIf { it.isAes128 } ?: return bytes
+        val boxName = if (bytes.size >= 8) String(bytes, 4, 4, Charsets.ISO_8859_1) else ""
+        if (boxName in setOf("ftyp", "styp", "moov")) return bytes
+        val iv = key.iv ?: HlsParser.sequenceIv(segment.sequence)
+        val locked = File(File(workDir(host.context, host.taskId), track.dir), "init.locked")
+        val open = File(locked.parentFile, "init.open")
+        return try {
+            locked.writeBytes(bytes)
+            decryptFile(locked, open, fetchKey(job, host, key), iv)
+            open.readBytes()
+        } finally {
+            locked.delete()
+            open.delete()
         }
     }
 
@@ -441,7 +491,12 @@ object MediaDownloader {
         }
     }
 
-    private fun assemble(work: File, track: Track): File {
+    private suspend fun assemble(host: MediaTransferHost, work: File, track: Track): File {
+        val allInits = track.playlist.segments.mapNotNull { it.init }.distinct()
+        val runs = track.playlist.runsWithOneInit { init ->
+            java.nio.ByteBuffer.wrap(initFile(work, track, allInits.indexOf(init)).readBytes())
+        }
+        if (runs.size > 1) return assembleRuns(host, work, track, allInits, runs)
         val out = File(work, if (track.name == "v") "video.${if (track.isFmp4) "mp4" else "ts"}" else "audio.${if (track.isFmp4) "m4a" else "stream"}")
         val inits = track.playlist.segments.mapNotNull { it.init }.distinct()
         FileOutputStream(out).use { os ->
@@ -460,6 +515,43 @@ object MediaDownloader {
             }
         }
         if (out.length() == 0L) throw MediaFailure("The server sent no video data for this stream. Try another quality")
+        return out
+    }
+
+    private suspend fun assembleRuns(
+        host: MediaTransferHost,
+        work: File,
+        track: Track,
+        inits: List<HlsInit>,
+        runs: List<List<HlsSegment>>
+    ): File {
+        Log.i(TAG, "Joining ${runs.size} parts of a stream")
+        val useTs = inits.indices.all { MediaMuxer.fitsIntoTs(initFile(work, track, it).readBytes()) }
+        // One sound track can't change its format midway: players would play the rest too slow or too fast.
+        val oneSound = inits.indices.mapNotNull { MediaMuxer.soundFormatOf(initFile(work, track, it).readBytes()) }.distinct().size > 1
+        // With enough room the pieces stay until all are joined, so trying again doesn't load them again.
+        val size = track.playlist.segments.sumOf { segFile(work, track, it.index).length() }
+        val keepPieces = runCatching { StatFs(work.path).availableBytes }.getOrDefault(0L) > size * 3
+        val parts = ArrayList<MediaMuxer.StreamPart>()
+        runs.forEachIndexed { n, run ->
+            coroutineContext.ensureActive()
+            val files = run.map { segFile(work, track, it.index) }.filter { it.length() > 0L }
+            if (files.isEmpty()) return@forEachIndexed
+            val plain = File(work, "${track.name}_part$n.mp4")
+            FileOutputStream(plain).use { os ->
+                run.first().init?.let { init -> initFile(work, track, inits.indexOf(init)).inputStream().use { it.copyTo(os) } }
+                files.forEach { f -> f.inputStream().use { it.copyTo(os, 512 * 1024) } }
+            }
+            val part = if (useTs) File(work, "${track.name}_part$n.ts").also { MediaMuxer.toTs(host.context, plain, it, oneSound) } else plain
+            if (useTs) plain.delete()
+            if (!keepPieces) files.forEach { it.delete() }
+            parts += MediaMuxer.StreamPart(part, run.sumOf { it.durationSec })
+        }
+        if (parts.isEmpty()) throw MediaFailure("The server sent no video data for this stream. Try another quality")
+        val out = File(work, (if (track.name == "v") "video" else "audio") + if (useTs) ".ts" else ".mkv")
+        MediaMuxer.joinParts(host.context, parts, File(work, "${track.name}_parts.txt"), out)
+        parts.forEach { it.file.delete() }
+        for (segment in track.playlist.segments) segFile(work, track, segment.index).delete()
         return out
     }
 

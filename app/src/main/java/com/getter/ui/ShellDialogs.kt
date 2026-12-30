@@ -278,7 +278,7 @@ internal fun DirectStreamPrepWindow() {
 
 /** Looks for videos behind a link in the browser, with the sign-in of its tab. */
 @Composable
-internal fun BrowserLinkVideoSheet(link: BrowserDownload, onDismiss: () -> Unit) {
+internal fun BrowserLinkVideoSheet(link: BrowserDownload, onDismiss: () -> Unit, onOpenPage: (String) -> Unit) {
     val context = LocalContext.current
     MediaFinderSheet(
         pageUrl = link.url,
@@ -292,6 +292,10 @@ internal fun BrowserLinkVideoSheet(link: BrowserDownload, onDismiss: () -> Unit)
             Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()
         },
         isIncognito = link.isIncognito,
-        inBrowser = false
+        inBrowser = false,
+        onOpenPage = {
+            onDismiss()
+            onOpenPage(it)
+        }
     )
 }

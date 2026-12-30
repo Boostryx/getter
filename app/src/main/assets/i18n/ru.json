@@ -1687,5 +1687,7 @@
  "Batch, {0}": "Пакет, {0}",
  "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "Вставьте ссылки на файлы, видео или плейлисты либо любой текст со ссылками. Getter найдёт их сам.",
  "Already in your downloads": "Уже есть в загрузках",
- "Reading the playlist…": "Чтение плейлиста…"
+ "Reading the playlist…": "Чтение плейлиста…",
+ "Checking whether this is still live…": "Проверка, идёт ли ещё трансляция…",
+ "Couldn't put the pieces of this video together. Try another quality": "Не удалось соединить части этого видео. Попробуйте другое качество"
 }

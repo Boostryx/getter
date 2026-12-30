@@ -1654,5 +1654,7 @@
  "Batch, {0}": "Batch, {0}",
  "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "Tempel tautan ke file, video, atau playlist, atau teks apa pun yang berisi tautan. Getter menemukannya sendiri.",
  "Already in your downloads": "Sudah ada di unduhan Anda",
- "Reading the playlist…": "Membaca playlist…"
+ "Reading the playlist…": "Membaca playlist…",
+ "Checking whether this is still live…": "Memeriksa apakah ini masih siaran langsung…",
+ "Couldn't put the pieces of this video together. Try another quality": "Bagian-bagian video ini tidak dapat digabungkan. Coba kualitas lain"
 }

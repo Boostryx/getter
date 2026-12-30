@@ -1653,5 +1653,7 @@
  "Batch, {0}": "Sammlung, {0}",
  "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "Füge Links zu Dateien, Videos oder Playlists ein oder einen Text mit Links. Getter findet sie selbst.",
  "Already in your downloads": "Schon in deinen Downloads",
- "Reading the playlist…": "Playlist wird gelesen…"
+ "Reading the playlist…": "Playlist wird gelesen…",
+ "Checking whether this is still live…": "Prüfe, ob das noch live ist…",
+ "Couldn't put the pieces of this video together. Try another quality": "Die Teile dieses Videos konnten nicht zusammengefügt werden. Versuche eine andere Qualität"
 }

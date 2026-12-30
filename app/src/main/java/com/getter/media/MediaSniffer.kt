@@ -98,6 +98,22 @@ object MediaSniffer {
         return true
     }
 
+    /**
+     * The tab a request of a service worker is for, or null. Only the site it comes from is known; with several
+     * tabs of that site it is most likely the one being looked at. [tabs] are the ids with their addresses.
+     */
+    internal fun tabOfBackgroundRequest(headers: Map<String, String>, tabs: List<Pair<String, String>>, activeId: String?): String? {
+        fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, true) }?.value
+        val pages = tabs.filter { it.second.startsWith("http", true) }
+        val site = MediaHttp.hostOf(header("Referer")) ?: MediaHttp.hostOf(header("Origin"))
+        val candidates = if (site == null) pages else pages.filter { MediaHttp.hostOf(it.second).equals(site, ignoreCase = true) }
+        return when {
+            candidates.any { it.first == activeId } -> activeId
+            site == null -> null
+            else -> candidates.lastOrNull()?.first
+        }
+    }
+
     fun onScriptReport(tabId: String, rawJson: String, pageUrl: String, pageTitle: String, incognito: Boolean = false) {
         val isPlaylistText = rawJson.startsWith("{\"kind\":\"hls-text\"")
         if (rawJson.length > (if (isPlaylistText) MAX_PLAYLIST_REPORT else 16_384)) return
@@ -207,6 +223,6 @@ object MediaSniffer {
         return if (ext.isEmpty() || ext == "php") noFrag else base
     }
 
-    private fun samePage(a: String, b: String): Boolean =
+    internal fun samePage(a: String, b: String): Boolean =
         a.substringBefore('#').trimEnd('/') == b.substringBefore('#').trimEnd('/')
 }
