@@ -1689,5 +1689,12 @@
  "Already in your downloads": "Уже есть в загрузках",
  "Reading the playlist…": "Чтение плейлиста…",
  "Checking whether this is still live…": "Проверка, идёт ли ещё трансляция…",
- "Couldn't put the pieces of this video together. Try another quality": "Не удалось соединить части этого видео. Попробуйте другое качество"
+ "Couldn't put the pieces of this video together. Try another quality": "Не удалось соединить части этого видео. Попробуйте другое качество",
+ "Sound: {0}": "Звук: {0}",
+ "Sound language": "Язык звука",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "Отметьте несколько, чтобы сохранить все в видео. Переключаться между ними можно в плеерах вроде VLC.",
+ "Plays first": "Играет первым",
+ "In the video": "В видео",
+ "As files": "Файлами",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Они сохраняются рядом с видео под тем же именем, поэтому большинство плееров и телевизоров их находят."
 }

@@ -35,7 +35,9 @@ object MediaExtractor {
         // From an Incognito tab: never fall back to the normal browser's cookies.
         val incognito: Boolean = false,
         // The page is open in Getter's browser, so its video can be played there and picked up.
-        val inBrowser: Boolean = true
+        val inBrowser: Boolean = true,
+        // Subtitle files the page loaded or named.
+        val pageSubtitles: List<MediaSubtitle> = emptyList()
     )
 
     data class Outcome(
@@ -109,7 +111,7 @@ object MediaExtractor {
             ytItems.isEmpty() -> merged
             ytIsGeneric && merged.isNotEmpty() -> merged + ytItems.filterNot { covers(merged, it) }
             else -> ytItems + merged.filterNot { covers(ytItems, it) }
-        }
+        }.let { withPageSubtitles(it, req.pageSubtitles) }
         val playlist = yt?.playlist
         if (items.isEmpty() && playlist != null) {
             // The playlist is the result; nothing to explain.
@@ -125,6 +127,13 @@ object MediaExtractor {
             notes += "The page's video stream was found but couldn't be read yet. Let the video play for a few seconds, then tap Search again."
         }
         Outcome(items, if (items.isEmpty() && playlist != null) emptyList() else notes.distinct(), playlist)
+    }
+
+    /** With several videos on a page, nobody knows which one its subtitles are for. */
+    internal fun withPageSubtitles(items: List<MediaItem>, subtitles: List<MediaSubtitle>): List<MediaItem> {
+        val video = items.singleOrNull() ?: return items
+        if (subtitles.isEmpty() || video.subtitles.isNotEmpty() || video.videoFormats.isEmpty() || video.isLive) return items
+        return listOf(video.copy(subtitles = subtitles))
     }
 
     const val NO_PLAYLIST = "No playlist was found at this link"
@@ -183,7 +192,8 @@ object MediaExtractor {
             .filterNot { it.source == "hls-media" && MediaSniffer.dedupeKey(it.url) in masterVariantKeys }
             .distinctBy { MediaSniffer.dedupeKey(it.url) + "|" + (it.audioUrl ?: "") }
             .distinctBy { it.id }
-        return best.copy(formats = sortFormats(formats), durationSec = items.maxOf { it.durationSec })
+        val subtitles = items.firstOrNull { it.subtitles.isNotEmpty() }?.subtitles.orEmpty()
+        return best.copy(formats = sortFormats(formats), durationSec = items.maxOf { it.durationSec }, subtitles = subtitles)
     }
 
     private fun clipLabel(sec: Double): String {
@@ -311,6 +321,7 @@ object MediaExtractor {
             }
             val formats = master.variants.map { v ->
                 val audio = master.audioFor(v)
+                val sounds = master.soundsFor(v)
                 val codecs = v.codecs?.split(',')?.map { it.trim() }.orEmpty()
                 val vcodec = codecs.firstOrNull { c -> listOf("avc", "hev", "hvc", "vp0", "vp9", "av01", "dvh").any { c.startsWith(it, true) } }
                 val acodec = codecs.firstOrNull { c -> listOf("mp4a", "opus", "ac-3", "ec-3", "flac", "mp3").any { c.startsWith(it, true) } }
@@ -333,9 +344,10 @@ object MediaExtractor {
                     headers = headers,
                     note = listOfNotNull(
                         "Live broadcast".takeIf { media?.isSurelyLive == true },
-                        audio?.name?.takeIf { it.isNotBlank() }?.let { "Audio: $it" }
+                        audio?.name?.takeIf { it.isNotBlank() && sounds.isEmpty() }?.let { "Audio: $it" }
                     ).joinToString(" · ").ifBlank { null },
-                    source = "hls-master"
+                    source = "hls-master",
+                    sounds = if (audioOnlyVariant) emptyList() else sounds
                 )
             }
             val audioFormats = master.audioRenditions.filter { it.uri != null }.distinctBy { it.uri }.map { r ->
@@ -349,10 +361,26 @@ object MediaExtractor {
                     isAudioOnly = true,
                     headers = headers,
                     note = listOfNotNull(r.name.takeIf { it.isNotBlank() }, r.language).joinToString(" · ").ifBlank { null },
-                    source = "hls-master"
+                    source = "hls-master",
+                    sound = master.soundOf(r)
                 )
             }
-            return MediaItem(title, pageUrl, null, duration, sortFormats(formats + audioFormats), "hls")
+            // Loads the picture too and leaves it out of the file; else only other languages would be offered as sound.
+            val fromVideo = master.soundOnlyInVideo()?.let { (variant, sound) ->
+                MediaFormat(
+                    id = "hls-audio-video-${tag(variant.uri)}",
+                    url = variant.uri,
+                    mode = MediaDownloadMode.HLS,
+                    acodec = "mp4a",
+                    ext = "m4a",
+                    isAudioOnly = true,
+                    headers = headers,
+                    note = sound.name ?: sound.lang,
+                    source = "hls-master",
+                    sound = sound
+                )
+            }
+            return MediaItem(title, pageUrl, null, duration, sortFormats(formats + listOfNotNull(fromVideo) + audioFormats), "hls", subtitles = StreamSubtitles.of(master))
         }
 
         val media = HlsParser.parseMedia(text, finalUrl)
@@ -560,6 +588,16 @@ object MediaExtractor {
             val drm = o.optBoolean("has_drm", false)
             val langPref = o.optInt("language_preference", 0)
             val note = o.optString("format_note").takeIf { it.isNotBlank() && it != "null" }
+            val sound = MediaSound(
+                lang = o.optString("language").takeIf { it.isNotBlank() && it != "null" },
+                // For people who can't see the picture; everything else the note says is about the quality.
+                name = "Descriptive".takeIf { note?.contains("descriptive", true) == true },
+                url = o.optString("url").takeIf { it.startsWith("http") },
+                id = id,
+                codec = acodec,
+                sizeBytes = size,
+                isOriginal = note?.contains("original", true) == true
+            )
             val needsYtdlp = protocol !in setOf("http", "https", "m3u8", "m3u8_native") ||
                 o.has("extra_param_to_segment_url") || o.has("hls_aes") || o.has("fragments")
             val isHls = protocol.startsWith("m3u8")
@@ -588,20 +626,25 @@ object MediaExtractor {
         // common for the separate sound of HLS streams. Those go from worst to best, so the best comes first here.
         val sounds = usable.filter { !it.hasVideo && it.hasAudio }
         val audios = sounds.filter { it.acodec != null }.ifEmpty { sounds.asReversed() }
-        fun bestAudioFor(video: F): F? {
-            if (audios.isEmpty()) return null
+        /** What goes with [video], best first. */
+        fun audiosFor(video: F): List<F> {
             val sameFamily = audios.filter { it.isHls == video.isHls && it.needsYtdlp == video.needsYtdlp }.ifEmpty { audios }
             val preferAac = container == "mp4"
             return sameFamily.sortedWith(
                 compareByDescending<F> { it.langPref }
                     .thenByDescending { if (preferAac && it.acodec?.startsWith("mp4a") == true) 1 else 0 }
+                    // YouTube's version with quiet and loud parts evened out.
+                    .thenBy { if (it.id.endsWith("-drc")) 1 else 0 }
                     .thenByDescending { it.abr.takeIf { a -> a > 0 } ?: it.tbr }
-            ).first()
+            )
         }
 
         val formats = ArrayList<MediaFormat>()
         for (v in usable.filter { it.hasVideo }) {
-            val audio = if (!v.hasAudio) bestAudioFor(v) else null
+            val fitting = if (!v.hasAudio) audiosFor(v) else emptyList()
+            val audio = fitting.firstOrNull()
+            // The best of each language. They have to be loaded in the same way.
+            val sounds = fitting.filter { it.isHls == audio?.isHls && it.needsYtdlp == audio.needsYtdlp }.map { it.sound }.distinctBy { it.key }
             val separateAudio = audio != null
             val selector = if (audio != null) "${v.id}+${audio.id}" else v.id
             val mode = when {
@@ -639,7 +682,8 @@ object MediaExtractor {
                 ytdlpSelector = selector,
                 headers = v.headers,
                 note = v.note,
-                source = "yt-dlp"
+                source = "yt-dlp",
+                sounds = if (isLive || sounds.size < 2) emptyList() else sounds
             )
         }
         for (a in audios) {
@@ -663,7 +707,8 @@ object MediaExtractor {
                 ytdlpSelector = a.id,
                 headers = a.headers,
                 note = a.note,
-                source = "yt-dlp"
+                source = "yt-dlp",
+                sound = a.sound
             )
         }
         return MediaItem(
@@ -690,7 +735,8 @@ object MediaExtractor {
             .thenByDescending { it.bitrateKbps }
     )
 
-    fun recommended(item: MediaItem): List<MediaFormat> {
+    /** What to show first. Of the sound without a picture, only the language in [sounds] or else the usual one. */
+    fun recommended(item: MediaItem, sounds: List<MediaSound> = emptyList()): List<MediaFormat> {
         val preferH264 = MediaPreferences.preferH264.value
         fun codecRank(f: MediaFormat): Int {
             val c = f.vcodec?.lowercase(Locale.ROOT).orEmpty()
@@ -715,13 +761,22 @@ object MediaExtractor {
                         .thenByDescending { it.bitrateKbps }
                 ).first()
             }
-        val audio = item.audioFormats
+        val offered = item.audioFormats.mapNotNull { it.sound?.key }.toSet()
+        val language = sounds.firstOrNull { it.key in offered }?.key ?: usualSound(item)?.key
+        val audio = item.audioFormats.filter { language == null || it.sound == null || it.sound.key == language }
             .groupBy { MediaFormat.prettyCodec(it.acodec) ?: it.ext }
             .values
             .map { g -> g.maxByOrNull { it.bitrateKbps }!! }
             .sortedByDescending { it.bitrateKbps }
             .take(3)
         return sortFormats(video) + audio
+    }
+
+    /** The language that sound without a picture has when nothing is picked. */
+    fun usualSound(item: MediaItem): MediaSound? {
+        val offered = item.audioFormats.mapNotNull { it.sound }
+        val withVideo = item.videoFormats.firstNotNullOfOrNull { it.sounds.firstOrNull() }
+        return offered.firstOrNull { it.key == withVideo?.key } ?: offered.firstOrNull { it.isOriginal } ?: offered.firstOrNull()
     }
 
     fun defaultChoice(formats: List<MediaFormat>): MediaFormat? {
@@ -734,9 +789,13 @@ object MediaExtractor {
     }
 
     /** What to download without asking, or null when [item] isn't offered in the preferred quality. */
-    fun preferredChoice(item: MediaItem, preferred: PreferredQuality = MediaPreferences.preferredQuality.value): MediaFormat? {
+    fun preferredChoice(
+        item: MediaItem,
+        preferred: PreferredQuality = MediaPreferences.preferredQuality.value,
+        sounds: List<MediaSound> = emptyList()
+    ): MediaFormat? {
         if (item.isLive || item.drmProtected) return null
-        val formats = recommended(item)
+        val formats = recommended(item, sounds)
         val video = formats.filterNot { it.isAudioOnly }
         return when {
             // Songs have no video quality to prefer.

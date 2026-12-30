@@ -29,24 +29,27 @@ data class MediaSubtitle(
     val language: String get() = lang.removeSuffix("-orig").lowercase(Locale.ROOT)
 
     /** The language in words, in the language of [shownIn]. */
-    fun label(shownIn: Locale): String {
-        val code = lang.removeSuffix("-orig")
-        val locale = Locale.forLanguageTag(code)
-        // Codes such as "nl-3qLcwtbWM-Y" name one of several subtitles in a language; the site's name says which.
-        val isPlain = plainCode.matches(locale.toLanguageTag()) && locale.toLanguageTag().count { it == '-' } == code.count { it == '-' }
-        val known = if (isPlain) locale.getDisplayName(shownIn) else ""
-        val text = known.takeIf { it.isNotBlank() && !it.equals(locale.toLanguageTag(), ignoreCase = true) } ?: name ?: lang
-        return text.replaceFirstChar { it.titlecase(shownIn) }
-    }
+    fun label(shownIn: Locale): String = languageLabel(lang, name, shownIn)
 
     /** The three-letter code that video files use. */
-    val fileCode: String
-        get() = runCatching { Locale.forLanguageTag(lang.removeSuffix("-orig")).isO3Language }.getOrNull()?.takeIf { it.length == 3 } ?: "und"
-
-    private companion object {
-        val plainCode = Regex("[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?")
-    }
+    val fileCode: String get() = languageFileCode(lang)
 }
+
+private val plainLanguageCode = Regex("[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?")
+
+/** The language [lang] in words, in the language of [shownIn], or the site's [name] for it. */
+internal fun languageLabel(lang: String, name: String?, shownIn: Locale): String {
+    val code = lang.removeSuffix("-orig")
+    val locale = Locale.forLanguageTag(code)
+    // Codes such as "nl-3qLcwtbWM-Y" name one of several subtitles in a language; the site's name says which.
+    val isPlain = plainLanguageCode.matches(locale.toLanguageTag()) && locale.toLanguageTag().count { it == '-' } == code.count { it == '-' }
+    val known = if (isPlain) locale.getDisplayName(shownIn) else ""
+    val text = known.takeIf { it.isNotBlank() && !it.equals(locale.toLanguageTag(), ignoreCase = true) } ?: name ?: lang
+    return text.replaceFirstChar { it.titlecase(shownIn) }
+}
+
+internal fun languageFileCode(lang: String): String =
+    runCatching { Locale.forLanguageTag(lang.removeSuffix("-orig")).isO3Language }.getOrNull()?.takeIf { it.length == 3 } ?: "und"
 
 /** A subtitle file on this phone, ready to go into a video. */
 class SubtitleFile(val file: File, val subtitle: MediaSubtitle)
@@ -94,7 +97,7 @@ object MediaSubtitles {
 
     /** The subtitles to tick for a new video: the languages picked last time. */
     fun remembered(offered: List<MediaSubtitle>, languages: List<String>): List<MediaSubtitle> =
-        languages.mapNotNull { wanted ->
+        languages.filterNot { it.startsWith("und") }.mapNotNull { wanted ->
             offered.firstOrNull { it.language == wanted } ?: offered.firstOrNull { it.language.substringBefore('-') == wanted.substringBefore('-') }
         }.distinct()
 
@@ -108,7 +111,7 @@ object MediaSubtitles {
             name = it.optString("n").takeIf { name -> name.isNotBlank() },
             isAuto = it.optBoolean("a"),
             url = it.optString("u").takeIf { url -> url.isNotBlank() },
-            ext = it.optString("x").takeIf { ext -> ext in usable } ?: "vtt"
+            ext = it.optString("x").takeIf { ext -> ext in usable || ext == StreamSubtitles.PLAYLIST } ?: "vtt"
         )
     }.filter { it.lang.isNotBlank() }
 
@@ -123,12 +126,30 @@ object MediaSubtitles {
         val missing = ArrayList<MediaSubtitle>()
         for (subtitle in wanted) {
             val file = saved(work, subtitle) ?: direct(job, work, subtitle)
-            if (file != null) found[subtitle] = file else missing += subtitle
+            if (file != null) found[subtitle] = file
+            // The video tools don't know subtitles that Getter found itself.
+            else if (subtitle.ext != StreamSubtitles.PLAYLIST) missing += subtitle
         }
         if (missing.isNotEmpty()) {
             found += withTools(context, job, work, missing)
         }
         return wanted.mapNotNull { subtitle -> found[subtitle]?.let { SubtitleFile(it, subtitle) } }
+    }
+
+    /** Puts [subtitles] next to [video], named after it so that players find them. */
+    internal suspend fun saveNextTo(context: Context, video: File, subtitles: List<SubtitleFile>): List<File> = subtitles.mapNotNull { file ->
+        try {
+            val code = file.subtitle.language.replace(notInCode, "_")
+            // Most players and TVs only read .srt.
+            val converted = if (file.file.extension == "vtt") MediaMuxer.toSrt(context, file.file) else null
+            val source = converted ?: file.file
+            val target = MediaMuxer.uniqueTarget(File(video.parentFile, "${video.nameWithoutExtension}.$code.${source.extension}"))
+            withContext(Dispatchers.IO) { MediaMuxer.moveFile(source, target) }
+            target
+        } catch (e: IOException) {
+            Log.w(TAG, "Couldn't save the subtitles ${file.subtitle.lang}: $e")
+            null
+        }
     }
 
     private fun nameOf(subtitle: MediaSubtitle) = "subtitle-" + subtitle.lang.replace(Regex("[^A-Za-z0-9-]"), "_")
@@ -139,6 +160,10 @@ object MediaSubtitles {
     private suspend fun direct(job: MediaJob, work: File, subtitle: MediaSubtitle): File? {
         val url = subtitle.url ?: return null
         return try {
+            if (subtitle.ext == StreamSubtitles.PLAYLIST) {
+                val text = withTimeoutOrNull(TOOLS_LIMIT_MS) { withContext(Dispatchers.IO) { StreamSubtitles.load(url, job.session) } }
+                return text?.let { store(work, subtitle, it.toByteArray(), "vtt") }
+            }
             val bytes = withContext(Dispatchers.IO) { MediaHttp.fetchBytes(url, job.session, limit = MOST_BYTES) }
             store(work, subtitle, bytes, subtitle.ext)
         } catch (e: CancellationException) {

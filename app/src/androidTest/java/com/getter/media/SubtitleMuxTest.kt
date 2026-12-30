@@ -42,7 +42,7 @@ class SubtitleMuxTest {
         for (ext in listOf("mp4", "mkv")) {
             var leftOut = false
             val saved = runBlocking {
-                MediaMuxer.mux(context, video, null, File(folder, "saved.$ext"), listOf(file("en", "srt", english), file("hi", "vtt", hindi))) { leftOut = true }
+                MediaMuxer.mux(context, video, emptyList(), File(folder, "saved.$ext"), listOf(file("en", "srt", english), file("hi", "vtt", hindi))) { leftOut = true }
             }
             assertEquals(false, leftOut)
             assertEquals("saved.$ext", saved.name)
@@ -55,12 +55,30 @@ class SubtitleMuxTest {
     fun brokenSubtitlesDoNotCostTheVideo() {
         var leftOut = false
         val saved = runBlocking {
-            MediaMuxer.mux(context, video, null, File(folder, "saved.mp4"), listOf(file("en", "srt", "\u0000\u0001 not subtitles"))) { leftOut = true }
+            MediaMuxer.mux(context, video, emptyList(), File(folder, "saved.mp4"), listOf(file("en", "srt", "\u0000\u0001 not subtitles"))) { leftOut = true }
         }
         assertTrue(leftOut)
         assertTrue(saved.length() > 0)
         assertEquals(0, ffmpeg("-i", saved.absolutePath, "-map", "0:v:0", "-f", "null", "-").first)
     }
+
+    @Test
+    fun allPickedLanguagesAreInTheSavedVideo() {
+        val dub = File(folder, "dub.m4a")
+        assertEquals(0, ffmpeg("-f", "lavfi", "-i", "sine=f=880:d=3", "-c:a", "aac", dub.absolutePath).first)
+        val sounds = listOf(SoundTrack(dub, MediaSound("de")), SoundTrack(null, MediaSound("en")))
+        for (ext in listOf("mp4", "mkv")) {
+            val saved = runBlocking { MediaMuxer.mux(context, video, sounds, File(folder, "two.$ext"), listOf(file("en", "srt", english))) }
+            val log = ffmpegInfo(saved)
+            val tracks = log.lines().filter { "Stream #" in it && "Audio:" in it }
+            assertEquals(log, 2, tracks.size)
+            assertTrue(log, "(ger)" in tracks[0] || "(deu)" in tracks[0])
+            assertTrue(log, "(eng)" in tracks[1])
+            assertTrue(textOf(saved, 0).contains("Hello there"))
+        }
+    }
+
+    private fun ffmpegInfo(file: File): String = runBlocking { MediaRuntime.runFfmpeg(context, listOf("-hide_banner", "-i", file.absolutePath)) }.second
 
     private fun file(lang: String, ext: String, text: String) =
         SubtitleFile(File(folder, "$lang.$ext").apply { writeText(text) }, MediaSubtitle(lang))

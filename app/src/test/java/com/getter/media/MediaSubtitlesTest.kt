@@ -90,10 +90,10 @@ class MediaSubtitlesTest {
     @Test
     fun `each subtitle becomes its own track with its language`() {
         val subtitles = listOf(MediaSubtitle("en"), MediaSubtitle("hi", isAuto = true)).map { SubtitleFile(File("/w/${it.lang}.srt"), it) }
-        val mp4 = MediaMuxer.subtitleAttempts(File("/w/v"), File("/w/a"), "mp4", subtitles).first().joinToString(" ")
+        val mp4 = MediaMuxer.subtitleAttempts(File("/w/v"), listOf(SoundTrack(File("/w/a"))), "mp4", subtitles).first().joinToString(" ")
         assertTrue(mp4, mp4.startsWith("-i /w/v -i /w/a -i /w/en.srt -i /w/hi.srt -map 0:v:0 -map 1:a:0 -map 2:0 -map 3:0"))
         assertTrue(mp4, mp4.contains("-c:s mov_text") && mp4.contains("-metadata:s:s:1 language=hin -metadata:s:s:1 title=Hindi (auto)"))
-        val mkv = MediaMuxer.subtitleAttempts(File("/w/v"), null, "mkv", subtitles).first().joinToString(" ")
+        val mkv = MediaMuxer.subtitleAttempts(File("/w/v"), emptyList(), "mkv", subtitles).first().joinToString(" ")
         assertTrue(mkv, mkv.contains("-map 0:a? -map 1:0 -map 2:0") && mkv.contains("-c:s srt"))
     }
 }

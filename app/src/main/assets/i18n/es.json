@@ -1676,5 +1676,12 @@
  "Already in your downloads": "Ya está en tus descargas",
  "Reading the playlist…": "Leyendo la lista de reproducción…",
  "Checking whether this is still live…": "Comprobando si sigue en directo…",
- "Couldn't put the pieces of this video together. Try another quality": "No se pudieron unir las partes de este vídeo. Prueba otra calidad"
+ "Couldn't put the pieces of this video together. Try another quality": "No se pudieron unir las partes de este vídeo. Prueba otra calidad",
+ "Sound: {0}": "Audio: {0}",
+ "Sound language": "Idioma del audio",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "Marca varios para conservarlos todos en el vídeo. Puedes cambiar entre ellos en reproductores como VLC.",
+ "Plays first": "Suena primero",
+ "In the video": "En el vídeo",
+ "As files": "Como archivos",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Se guardan junto al vídeo con el mismo nombre, así la mayoría de reproductores y televisores los encuentran."
 }

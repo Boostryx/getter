@@ -1666,5 +1666,12 @@
  "Already in your downloads": "Déjà dans vos téléchargements",
  "Reading the playlist…": "Lecture de la playlist…",
  "Checking whether this is still live…": "Vérification si c'est encore en direct…",
- "Couldn't put the pieces of this video together. Try another quality": "Impossible d'assembler les morceaux de cette vidéo. Essayez une autre qualité"
+ "Couldn't put the pieces of this video together. Try another quality": "Impossible d'assembler les morceaux de cette vidéo. Essayez une autre qualité",
+ "Sound: {0}": "Son : {0}",
+ "Sound language": "Langue du son",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "Cochez-en plusieurs pour les garder toutes dans la vidéo. Vous pouvez passer de l'une à l'autre dans des lecteurs comme VLC.",
+ "Plays first": "Lue en premier",
+ "In the video": "Dans la vidéo",
+ "As files": "En fichiers",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Ils sont enregistrés à côté de la vidéo sous le même nom, pour que la plupart des lecteurs et téléviseurs les trouvent."
 }

@@ -45,7 +45,13 @@ data class MediaFormat(
     val ytdlpSelector: String? = null,
     val headers: Map<String, String> = emptyMap(),
     val note: String? = null,
-    val source: String = "yt-dlp"
+    val source: String = "yt-dlp",
+    /** The languages this quality can be had in, when there are several. The usual one comes first. */
+    val sounds: List<MediaSound> = emptyList(),
+    /** What was picked of them. Empty for the usual one. */
+    val pickedSounds: List<MediaSound> = emptyList(),
+    /** For sound without a picture: its language. */
+    val sound: MediaSound? = null
 ) {
     /**
      * The usual name of the quality: 1080 also for an upright video (1080x1920) and a wide film (1920x804).
@@ -128,6 +134,12 @@ data class MediaSourceRef(
     val incognito: Boolean = false,
     /** The subtitles that go into the video. */
     val subtitles: List<MediaSubtitle> = emptyList(),
+    /** The subtitles are saved next to the video instead. */
+    val subtitleFiles: Boolean = false,
+    /** The languages that were picked, in their order. Empty for the usual one. */
+    val sounds: List<MediaSound> = emptyList(),
+    /** Which language it is, for sound without a picture. */
+    val soundKey: String? = null,
     /** The name of the download until the video tools know the video's title. */
     val placeholder: String? = null
 ) {
@@ -139,6 +151,9 @@ data class MediaSourceRef(
         streamUrl?.let { put("stream", it) }
         if (incognito) put("inc", true)
         if (subtitles.isNotEmpty()) put("subs", MediaSubtitles.toJson(subtitles))
+        if (subtitleFiles) put("subf", true)
+        if (sounds.isNotEmpty()) put("snd", MediaSounds.toJson(sounds))
+        soundKey?.let { put("sk", it) }
         placeholder?.let { put("ph", it) }
     }.toString()
 
@@ -158,6 +173,9 @@ data class MediaSourceRef(
                     streamUrl = o.optString("stream").takeIf { it.isNotBlank() },
                     incognito = o.optBoolean("inc", false),
                     subtitles = MediaSubtitles.fromJson(o.optJSONArray("subs")),
+                    subtitleFiles = o.optBoolean("subf", false),
+                    sounds = MediaSounds.fromJson(o.optJSONArray("snd")),
+                    soundKey = o.optString("sk").takeIf { it.isNotBlank() },
                     placeholder = o.optString("ph").takeIf { it.isNotBlank() }
                 )
             }.getOrNull()?.takeIf { it.pageUrl.isNotBlank() }
@@ -175,6 +193,7 @@ data class MediaDownloadRequest(
     val container: String,
     val incognito: Boolean = false,
     val subtitles: List<MediaSubtitle> = emptyList(),
+    val subtitleFiles: Boolean = false,
     /** Only a stand-in is known as [title]; the video tools find out the real one. */
     val isTitleUnknown: Boolean = false
 )

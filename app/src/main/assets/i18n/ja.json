@@ -1691,5 +1691,12 @@
  "Already in your downloads": "すでにダウンロードにあります",
  "Reading the playlist…": "再生リストを読み込んでいます…",
  "Checking whether this is still live…": "まだライブ配信中か確認しています…",
- "Couldn't put the pieces of this video together. Try another quality": "この動画のパーツを結合できませんでした。別の画質をお試しください"
+ "Couldn't put the pieces of this video together. Try another quality": "この動画のパーツを結合できませんでした。別の画質をお試しください",
+ "Sound: {0}": "音声: {0}",
+ "Sound language": "音声の言語",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "複数選ぶと、すべて動画に保存されます。VLC などのプレーヤーで切り替えられます。",
+ "Plays first": "最初に再生",
+ "In the video": "動画の中",
+ "As files": "別ファイル",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "動画と同じ名前で隣に保存されるため、ほとんどのプレーヤーやテレビで見つけられます。"
 }

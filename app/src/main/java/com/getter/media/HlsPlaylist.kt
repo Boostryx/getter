@@ -32,9 +32,33 @@ data class HlsMaster(
     val audioRenditions: List<HlsRendition> get() = renditions.filter { it.type == "AUDIO" }
 
     fun audioFor(variant: HlsVariant): HlsRendition? {
-        val group = variant.audioGroup ?: return null
-        val inGroup = audioRenditions.filter { it.groupId == group && it.uri != null }
-        return inGroup.firstOrNull { it.isDefault } ?: inGroup.firstOrNull()
+        val group = audiosFor(variant)
+        // Without an address, the sound is in the variant itself.
+        return (group.firstOrNull { it.isDefault } ?: group.firstOrNull { it.uri == null } ?: group.firstOrNull())?.takeIf { it.uri != null }
+    }
+
+    private fun audiosFor(variant: HlsVariant): List<HlsRendition> =
+        variant.audioGroup?.let { group -> audioRenditions.filter { it.groupId == group } }.orEmpty()
+
+    /** The languages of [variant], the usual one first. Empty when there is no choice. */
+    fun soundsFor(variant: HlsVariant): List<MediaSound> {
+        val usual = audioFor(variant)
+        val all = audiosFor(variant).sortedByDescending { if (usual != null) it == usual else it.uri == null }
+        return all.map { soundOf(it, all) }.distinctBy { it.key }.takeIf { it.size > 1 }.orEmpty()
+    }
+
+    /** The smallest variant whose sound can't be had without its picture, and that sound. */
+    fun soundOnlyInVideo(): Pair<HlsVariant, MediaSound>? {
+        val variant = variants.filter { audiosFor(it).any { audio -> audio.uri == null } }.minByOrNull { it.bandwidth } ?: return null
+        val sound = soundsFor(variant).firstOrNull { it.isInVideo } ?: return null
+        val isApart = audioRenditions.any { it.uri != null && if (sound.lang != null) it.language == sound.lang else it.name == sound.name }
+        return if (isApart) null else variant to sound
+    }
+
+    fun soundOf(rendition: HlsRendition, among: List<HlsRendition> = audioRenditions): MediaSound {
+        val language = rendition.language?.takeIf { it.isNotBlank() }
+        val isAlone = language != null && among.filter { it.groupId == rendition.groupId }.count { it.language == language } == 1
+        return MediaSound(language, rendition.name.takeIf { it.isNotBlank() && !isAlone }, rendition.uri, isInVideo = rendition.uri == null)
     }
 }
 

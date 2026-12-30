@@ -637,6 +637,23 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
     job.start()
 }
 
+/** Moves files that belong to [task] to where its own file goes, if that isn't the folder they are in. */
+internal suspend fun DownloadManagerCore.exportSideFiles(ctx: Context, task: DownloadTask, files: List<File>) {
+    val appFolder = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.absolutePath?.takeIf { it.isNotBlank() } ?: return
+    val treeUri = task.destinationTreeUri?.takeIf { it.isNotBlank() }
+    withContext(Dispatchers.IO) {
+        for (file in files.filter { it.absolutePath.startsWith(appFolder) }) {
+            val mime = com.getter.core.MdmFileUtils.guessMimeTypeFromExtension(file.extension)
+            val exported = when {
+                treeUri != null -> SystemFileIntegration.exportFileToSafTree(ctx, file, treeUri, file.name, mime)
+                UserPreferencesManager.downloadDirectory.value.startsWith(appFolder) -> null
+                else -> SystemFileIntegration.exportFileToPublicDownloads(ctx, file, file.name, mime)
+            }
+            if (exported != null) runCatching { file.delete() }
+        }
+    }
+}
+
 internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
     ctx: Context,
     completedTask: DownloadTask,

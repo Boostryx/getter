@@ -10,6 +10,9 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Download without asking: pick your preferred quality, or audio only, in Settings > Media Downloads and videos start in it right away. If a video doesn't have it, you choose as usual.
 - Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
 - "Later" for videos and playlists: add them to your downloads now and start them when you want.
+- Choose the language of the sound when a video comes in several, or keep more than one in the same video.
+- Subtitles of many more videos: also those that a stream or the page's player brings along.
+- Save subtitles as files next to the video instead of inside it.
 - Batch downloads take links to videos, playlists and YouTube channels too, all in one quality you pick. Links you already have are left unticked.
 
 ### Fixed
@@ -22,6 +25,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Videos with ad breaks or other changes in the middle are saved whole instead of being cut at the first one.
 - Finished videos that a site doesn't mark as finished can be downloaded instead of being called live broadcasts.
 - Videos that a page loads in the background are found in the browser.
+- Videos with their main language inside the picture file no longer get another language instead.
 - Tapping the address bar in the browser selects the whole address, so typing replaces it.
 - Sound files are saved as sound, whatever their link looks like, and MP3s are no longer converted again.
 - When no video is found behind a link, a button opens the page in Getter's browser, where most videos are found once they play.

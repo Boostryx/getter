@@ -1656,5 +1656,12 @@
  "Already in your downloads": "Sudah ada di unduhan Anda",
  "Reading the playlist…": "Membaca playlist…",
  "Checking whether this is still live…": "Memeriksa apakah ini masih siaran langsung…",
- "Couldn't put the pieces of this video together. Try another quality": "Bagian-bagian video ini tidak dapat digabungkan. Coba kualitas lain"
+ "Couldn't put the pieces of this video together. Try another quality": "Bagian-bagian video ini tidak dapat digabungkan. Coba kualitas lain",
+ "Sound: {0}": "Suara: {0}",
+ "Sound language": "Bahasa suara",
+ "Tick several to keep them all in the video. You can switch between them in players such as VLC.": "Centang beberapa untuk menyimpan semuanya dalam video. Anda bisa menggantinya di pemutar seperti VLC.",
+ "Plays first": "Diputar pertama",
+ "In the video": "Di dalam video",
+ "As files": "Sebagai file",
+ "They are saved next to the video with the same name, so most players and TVs find them.": "Disimpan di samping video dengan nama yang sama, sehingga kebanyakan pemutar dan TV menemukannya."
 }

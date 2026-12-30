@@ -108,6 +108,7 @@ import com.getter.media.MediaPlaylist
 import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaRuntime
+import com.getter.media.MediaSounds
 import com.getter.media.PreferredQuality
 import com.getter.media.MediaSubtitle
 import com.getter.media.MediaSubtitles
@@ -204,6 +205,7 @@ fun MediaFinderSheet(
     pageUrl: String,
     pageTitle: String,
     sniffed: () -> List<SniffedMedia>,
+    pageSubtitles: () -> List<MediaSubtitle> = { emptyList() },
     cookies: String?,
     userAgent: String?,
     onDismiss: () -> Unit,
@@ -266,7 +268,8 @@ fun MediaFinderSheet(
             refererUrl = null,
             container = container,
             incognito = isIncognito,
-            subtitles = subtitles
+            subtitles = subtitles,
+            subtitleFiles = MediaPreferences.subtitleFiles
         )
         // A video download whose link is being refreshed takes this pick instead of a
         // second download being added.
@@ -310,7 +313,8 @@ fun MediaFinderSheet(
                     userAgent = userAgent,
                     referer = null,
                     incognito = isIncognito,
-                    inBrowser = inBrowser && isPage
+                    inBrowser = inBrowser && isPage,
+                    pageSubtitles = if (isPage) pageSubtitles() else emptyList()
                 ),
                 onStage = { msg -> stage = msg },
                 onPartial = { early ->
@@ -350,12 +354,18 @@ fun MediaFinderSheet(
         if (withoutAsking && isPage) {
             withoutAsking = false
             val item = outcome.items.singleOrNull()?.takeIf { outcome.playlist == null && it.formats.isNotEmpty() && !it.isLive }
-            val choice = item?.let { MediaExtractor.preferredChoice(it) }
+            val languages = MediaPreferences.soundLanguages
+            val choice = item?.let { video ->
+                val offered = MediaSounds.offered(video, video.videoFormats.firstOrNull { it.sounds.isNotEmpty() })
+                val sounds = MediaSounds.remembered(offered, languages)
+                MediaExtractor.preferredChoice(video, sounds = sounds)?.let { MediaSounds.pick(it, sounds) }
+            }
             val title = item?.let { cleanMediaTitle(it.title) }.orEmpty()
             if (item != null && choice != null && title.isNotBlank()) {
                 val subtitles = if (choice.isAudioOnly) emptyList() else MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages)
                 val (format, container) = resolveChoice(
-                    choice, MediaPreferences.container.value, MediaPreferences.audioFormat.value == AudioOutputFormat.MP3, subtitles.isNotEmpty()
+                    choice, MediaPreferences.container.value, MediaPreferences.audioFormat.value == AudioOutputFormat.MP3,
+                    subtitles.isNotEmpty(), MediaPreferences.subtitleFiles
                 )
                 download(item, format, title, container, subtitles)
             } else {
@@ -781,10 +791,13 @@ private fun MediaItemChooser(
     val prefContainer by MediaPreferences.container.collectAsStateWithLifecycle()
     val prefAudio by MediaPreferences.audioFormat.collectAsStateWithLifecycle()
     var showAll by remember(stateKey) { mutableStateOf(false) }
-    val recommended = remember(item) { MediaExtractor.recommended(item) }
-    val shown = remember(item, showAll) { (if (showAll) item.formats else recommended).distinctBy { it.id } }
+    val soundsOffered = remember(item) { (item.videoFormats + item.audioFormats.take(1)).map { MediaSounds.offered(item, it) }.maxByOrNull { it.size }.orEmpty() }
+    // Empty for the usual language.
+    var sounds by remember(stateKey, soundsOffered) { mutableStateOf(MediaSounds.remembered(soundsOffered, MediaPreferences.soundLanguages)) }
+    val recommended = remember(item, sounds) { MediaExtractor.recommended(item, sounds) }
+    val shown = remember(item, showAll, sounds) { (if (showAll) item.formats else recommended).distinctBy { it.id } }
     var pickedId by remember(stateKey) { mutableStateOf<String?>(null) }
-    val selected = remember(item, pickedId) {
+    val selected = remember(item, pickedId, sounds) {
         item.formats.firstOrNull { it.id == pickedId } ?: MediaExtractor.defaultChoice(recommended)
     }
     var title by remember(stateKey) { mutableStateOf(cleanMediaTitle(item.title)) }
@@ -796,6 +809,7 @@ private fun MediaItemChooser(
     var subtitles by remember(stateKey, item.subtitles) {
         mutableStateOf(MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages))
     }
+    var subtitleFiles by remember { mutableStateOf(MediaPreferences.subtitleFiles) }
 
     OutlinedTextField(
         value = title,
@@ -843,7 +857,7 @@ private fun MediaItemChooser(
     Spacer(Modifier.height(8.dp))
     if (sel != null) {
         val isAudio = sel.isAudioOnly
-        val needsAssembly = sel.mode != null || subtitles.isNotEmpty()
+        val needsAssembly = sel.mode != null || (subtitles.isNotEmpty() && !subtitleFiles)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (isAudio) tr("Save as") else tr("Format"),
@@ -882,8 +896,24 @@ private fun MediaItemChooser(
                 )
             }
         }
+        val languages = MediaSounds.offered(item, sel)
+        if (languages.size > 1) {
+            val current = if (isAudio) listOfNotNull(sel.sound) else MediaSounds.pick(sel, sounds).pickedSounds.ifEmpty { languages.take(1) }
+            SoundButton(languages, current, onlyOne = isAudio) { picked ->
+                sounds = picked
+                MediaPreferences.soundLanguages = MediaSounds.toRemember(languages, picked)
+                // The same kind of sound file in the new language.
+                if (isAudio) {
+                    pickedId = MediaExtractor.recommended(item, picked).filter { it.isAudioOnly }
+                        .let { files -> files.firstOrNull { it.ext == sel.ext && it.acodec == sel.acodec } ?: files.firstOrNull() }?.id
+                }
+            }
+        }
         if (!isAudio && item.subtitles.isNotEmpty()) {
-            SubtitleButton(item.subtitles, subtitles) {
+            SubtitleButton(item.subtitles, subtitles, subtitleFiles, onAsFiles = {
+                subtitleFiles = it
+                MediaPreferences.subtitleFiles = it
+            }) {
                 subtitles = it
                 MediaPreferences.subtitleLanguages = it.map { subtitle -> subtitle.language }
             }
@@ -891,12 +921,12 @@ private fun MediaItemChooser(
         Spacer(Modifier.height(10.dp))
     }
     fun add(startNow: Boolean) {
-        val f = sel ?: return
+        val f = sel?.let { MediaSounds.pick(it, sounds) } ?: return
         val picked = if (f.isAudioOnly) emptyList() else subtitles
-        val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty())
+        val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty(), subtitleFiles)
         onDownload(format, title.trim(), container, picked, startNow)
     }
-    val label = sel?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
+    val label = sel?.let { MediaSounds.pick(it, sounds) }?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
     VideoDownloadButtons(
         label = if (label.isBlank()) tr("Download") else tr("Download {0}", label),
         enabled = sel != null && title.isNotBlank(),
@@ -947,7 +977,13 @@ internal fun VideoDownloadButtons(
 /** Already what "MP3" would make of it. */
 private fun isPlainMp3(f: MediaFormat): Boolean = f.mode == null && f.ext.equals("mp3", ignoreCase = true)
 
-private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Boolean, withSubtitles: Boolean): Pair<MediaFormat, String> {
+private fun resolveChoice(
+    f: MediaFormat,
+    videoContainer: String,
+    audioMp3: Boolean,
+    withSubtitles: Boolean,
+    subtitleFiles: Boolean
+): Pair<MediaFormat, String> {
     if (f.isAudioOnly) {
         if (audioMp3 && !isPlainMp3(f)) {
             val mode = f.mode ?: MediaDownloadMode.HTTP
@@ -963,7 +999,10 @@ private fun resolveChoice(f: MediaFormat, videoContainer: String, audioMp3: Bool
         return f to ext
     }
     // A plain file is saved as it is, but subtitles have to be put into it.
-    if (f.mode == null && withSubtitles) return f.copy(mode = MediaDownloadMode.HTTP) to videoContainer
+    if (f.mode == null && withSubtitles) {
+        val keepsFormat = subtitleFiles && f.ext.lowercase(Locale.ROOT) in setOf("mp4", "mkv", "webm", "mov")
+        return f.copy(mode = MediaDownloadMode.HTTP) to if (keepsFormat) f.ext else videoContainer
+    }
     if (f.mode == null) return f to f.ext.ifBlank { "mp4" }
     return f to videoContainer
 }

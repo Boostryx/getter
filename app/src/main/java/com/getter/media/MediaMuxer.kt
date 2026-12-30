@@ -37,11 +37,12 @@ object MediaMuxer {
     suspend fun mux(
         context: Context,
         video: File?,
-        audio: File?,
+        sounds: List<SoundTrack>,
         output: File,
         subtitles: List<SubtitleFile> = emptyList(),
         onSubtitlesLeftOut: () -> Unit = {}
     ): File {
+        val audio = sounds.firstNotNullOfOrNull { it.file }
         require(video != null || audio != null)
         val ext = output.extension.lowercase(Locale.ROOT)
         output.parentFile?.mkdirs()
@@ -52,19 +53,20 @@ object MediaMuxer {
         }
 
         if (subtitles.isNotEmpty()) {
-            joinWithSubtitles(context, video, audio, output, subtitles)?.let { return it }
+            joinWithSubtitles(context, video, sounds, output, subtitles)?.let { return it }
             Log.w(TAG, "The subtitles don't fit into this video; saving it without them")
             onSubtitlesLeftOut()
         }
 
         val attempts = mutableListOf<Pair<String, List<String>>>()
         val isMp4Family = formatFor(ext) == "mp4"
+        val soundNames = soundNames(sounds, isMp4Family)
         fun inputArgs(): List<String> = buildList {
-            add("-i"); add(video.absolutePath)
-            if (audio != null) { add("-i"); add(audio.absolutePath) }
+            (listOf(video) + sounds.mapNotNull { it.file }).forEach { add("-i"); add(it.absolutePath) }
             add("-map"); add("0:v:0")
-            if (audio != null) { add("-map"); add("1:a:0") } else { add("-map"); add("0:a?") }
+            addAll(soundMaps(sounds))
             add("-dn"); add("-sn")
+            addAll(soundNames)
         }
         val mp4Flags = listOf("-movflags", "+faststart", "-strict", "experimental", "-avoid_negative_ts", "make_zero")
         if (isMp4Family) {
@@ -108,9 +110,9 @@ object MediaMuxer {
     }
 
     /** Null when FFmpeg can't do it with these subtitles. */
-    private suspend fun joinWithSubtitles(context: Context, video: File, audio: File?, output: File, subtitles: List<SubtitleFile>): File? {
+    private suspend fun joinWithSubtitles(context: Context, video: File, sounds: List<SoundTrack>, output: File, subtitles: List<SubtitleFile>): File? {
         val ext = output.extension.lowercase(Locale.ROOT)
-        for (args in subtitleAttempts(video, audio, ext, subtitles)) {
+        for (args in subtitleAttempts(video, sounds, ext, subtitles)) {
             val tmp = tempFor(output, ext)
             val (code, log) = runIntoTemp(context, tmp, baseArgs() + args + listOf("-f", formatFor(ext), tmp.absolutePath))
             if (code == 0 && tmp.length() > 0L) return publish(tmp, output)
@@ -120,18 +122,18 @@ object MediaMuxer {
         return null
     }
 
-    internal fun subtitleAttempts(video: File, audio: File?, ext: String, subtitles: List<SubtitleFile>): List<List<String>> {
+    internal fun subtitleAttempts(video: File, sounds: List<SoundTrack>, ext: String, subtitles: List<SubtitleFile>): List<List<String>> {
         val format = formatFor(ext)
-        val inputs = listOfNotNull(video, audio) + subtitles.map { it.file }
+        val inputs = listOf(video) + sounds.mapNotNull { it.file } + subtitles.map { it.file }
         val base = buildList {
             inputs.forEach { add("-i"); add(it.absolutePath) }
             add("-map"); add("0:v:0")
-            add("-map"); add(if (audio != null) "1:a:0" else "0:a?")
+            addAll(soundMaps(sounds))
             val first = inputs.size - subtitles.size
             subtitles.indices.forEach { add("-map"); add("${first + it}:0") }
             add("-dn")
         }
-        val names = buildList {
+        val names = soundNames(sounds, format == "mp4") + buildList {
             subtitles.forEachIndexed { i, it ->
                 val name = it.subtitle.label(Locale.ENGLISH) + if (it.subtitle.isAuto) " (auto)" else ""
                 add("-metadata:s:s:$i"); add("language=${it.subtitle.fileCode}")
@@ -203,6 +205,34 @@ object MediaMuxer {
         out.delete()
         Log.w(TAG, "Couldn't join the parts of a stream ($code): ${log.takeLast(400)}")
         throw MediaFailure("Couldn't put the pieces of this video together. Try another quality")
+    }
+
+    private fun soundMaps(sounds: List<SoundTrack>): List<String> {
+        if (sounds.isEmpty()) return listOf("-map", "0:a?")
+        var input = 0
+        return sounds.flatMap { listOf("-map", if (it.file == null) "0:a:0" else "${++input}:a:0") }
+    }
+
+    /** Players show the language of each sound, and start with the first one. */
+    private fun soundNames(sounds: List<SoundTrack>, isMp4: Boolean): List<String> = buildList {
+        sounds.forEachIndexed { i, track ->
+            val sound = track.sound ?: return@forEachIndexed
+            val name = sound.label(Locale.ENGLISH)
+            add("-metadata:s:a:$i"); add("language=${sound.fileCode}")
+            add("-metadata:s:a:$i"); add("title=$name")
+            if (isMp4) { add("-metadata:s:a:$i"); add("handler_name=$name") }
+            add("-disposition:a:$i"); add(if (i == 0) "default" else "0")
+        }
+    }
+
+    /** Null when FFmpeg can't read it. */
+    suspend fun toSrt(context: Context, subtitles: File): File? {
+        val out = File(subtitles.parentFile, subtitles.nameWithoutExtension + ".converted.srt")
+        val (code, log) = runIntoTemp(context, out, baseArgs() + listOf("-i", subtitles.absolutePath, "-c:s", "srt", "-f", "srt", out.absolutePath))
+        if (code == 0 && out.length() > 0L) return out
+        out.delete()
+        Log.w(TAG, "Couldn't convert subtitles ($code): ${log.takeLast(300)}")
+        return null
     }
 
     private suspend fun audioOnly(context: Context, input: File, output: File): File {
