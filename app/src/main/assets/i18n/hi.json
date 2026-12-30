@@ -500,7 +500,6 @@
  "Category Folder": "श्रेणी फ़ोल्डर",
  "Auto": "ऑटो",
  "Threads per file": "प्रति फ़ाइल थ्रेड",
- "Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically.": "सीधे फ़ाइल लिंक या कोई भी टेक्स्ट पेस्ट करें — HTTP/HTTPS URL अपने-आप निकाल लिए जाते हैं।",
  "Download ({0})": "डाउनलोड करें ({0})",
  "Page Link Grabber": "पेज लिंक ग्रैबर",
  "{0} links found on webpage": "वेबपेज पर {0} लिंक मिले",
@@ -1687,5 +1686,8 @@
  "Ungroup": "ग्रुप हटाएँ, डाउनलोड रखें",
  "Group together": "ग्रुप बनाएँ",
  "Remove from group": "ग्रुप से निकालें",
- "Batch, {0}": "बैच, {0}"
+ "Batch, {0}": "बैच, {0}",
+ "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "फ़ाइलों, वीडियो या प्लेलिस्ट के लिंक पेस्ट करें, या लिंक वाला कोई भी टेक्स्ट। Getter उन्हें खुद ढूँढ लेता है।",
+ "Already in your downloads": "पहले से आपके डाउनलोड में है",
+ "Reading the playlist…": "प्लेलिस्ट पढ़ी जा रही है…"
 }

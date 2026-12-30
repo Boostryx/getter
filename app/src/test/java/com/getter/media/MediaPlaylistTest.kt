@@ -179,6 +179,22 @@ class MediaPlaylistTest {
         assertTrue(MediaPlaylists.isPlaylistOnly("https://www.youtube.com/playlist?list=PL1"))
         assertFalse(MediaPlaylists.isPlaylistOnly("https://www.youtube.com/watch?v=a&list=PL1"))
         assertFalse(MediaPlaylists.isPlaylistOnly("https://www.youtube.com/watch?v=a"))
+        assertTrue(MediaPlaylists.isPlaylistOnly("https://soundcloud.com/someone/sets/my-set"))
+        assertTrue(MediaPlaylists.isPlaylistOnly("https://vimeo.com/showcase/123"))
+        assertTrue(MediaPlaylists.isPlaylistOnly("https://www.dailymotion.com/playlist/x1"))
+        assertFalse(MediaPlaylists.isPlaylistOnly("https://vimeo.com/showcase/123/video/456"))
+        assertFalse(MediaPlaylists.isPlaylistOnly("https://soundcloud.com/someone/sets"))
+        assertFalse(MediaPlaylists.isPlaylistOnly("https://soundcloud.com/someone/a-song"))
+    }
+
+    @Test
+    fun theVideosOfAChannelAreReadFromTheirOwnPage() {
+        fun page(url: String) = if (MediaPlaylists.isPlaylistOnly(url)) MediaPlaylists.listingUrl(url) else null
+        assertEquals("https://www.youtube.com/@name/videos", page("https://m.youtube.com/@name?si=1"))
+        assertEquals("https://www.youtube.com/channel/UC1/videos", page("https://www.youtube.com/channel/UC1/"))
+        assertEquals("https://www.youtube.com/@name/shorts", page("https://www.youtube.com/@name/shorts"))
+        assertNull(page("https://www.youtube.com/shorts/abc"))
+        assertNull(page("https://example.com/@name"))
     }
 
     @Test

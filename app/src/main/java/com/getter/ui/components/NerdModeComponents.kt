@@ -650,7 +650,8 @@ private fun linkProblem(result: PreFlightProbeResult, browserGotFile: Boolean): 
     return when {
         !result.isHtmlWarning && !result.isRefused -> null
         code == 404 || code == 410 -> tr("The file isn't there anymore (error {0}).", code)
-        browserGotFile -> tr("The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.")
+        browserGotFile -> tr("The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.") +
+            if (result.isRefused) " (HTTP $code)" else ""
         result.isHtmlWarning -> tr("This link leads to a web page, not to a file.")
         code in 500..599 -> tr("The site has a problem and can't send this file right now (error {0}).", code)
         else -> tr("The site refused this download (error {0}). Open the page: it may want you to sign in or confirm that you're human.", code)

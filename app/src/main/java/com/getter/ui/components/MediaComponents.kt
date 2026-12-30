@@ -356,7 +356,8 @@ fun MediaFinderSheet(
                 )
                 download(item, format, title, container, subtitles)
             } else {
-                isPreferredMissing = item != null && choice == null
+                // "Pick another one" would be no help for a copy-protected video.
+                isPreferredMissing = item != null && choice == null && !item.drmProtected
             }
         }
     }

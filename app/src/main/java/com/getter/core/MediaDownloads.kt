@@ -381,9 +381,17 @@ fun DownloadManagerCore.isVideoLink(url: String): Boolean =
     MediaPreferences.useYtdlp.value && MediaSniffer.isVideoPageUrl(url) &&
         (MediaSniffer.classify(url, null) != null || !MdmFileUtils.isDirectDownloadableUrl(url))
 
+/** The links of all downloads, with the pages their videos come from, to find out what is already there. */
+fun DownloadManagerCore.linksInList(): Set<String> = buildSet {
+    for (task in activeDownloads.value) {
+        add(normalizeComparableUrl(task.url))
+        MediaSourceRef.decode(task.extractorSourceUrl)?.pageUrl?.let { add(normalizeComparableUrl(it)) }
+    }
+}
+
 /**
  * Adds the videos behind [urls]. Nothing is read before their turn comes, so each is called after its link until
- * then. Playlists are read first and get a folder of their own. Returns how many links were added.
+ * then. Playlists are read first and get a folder of their own. Returns how many videos were added right away.
  */
 fun DownloadManagerCore.enqueueVideoLinks(
     context: Context,
@@ -397,12 +405,10 @@ fun DownloadManagerCore.enqueueVideoLinks(
     MediaPreferences.init(context)
     val app = context.applicationContext
     fun cookiesFor(url: String) = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-    val (playlists, videos) = urls.partition { MediaPlaylists.isPlaylistOnly(it) }
     val container = options.container.lowercase(Locale.ROOT)
     val selector = MediaPlaylists.selectorFor(options.maxHeight, options.audioOnly, container)
     val folder = category?.let { File(UserPreferencesManager.downloadDirectory.value, it.folderName).absolutePath }
-    var added = 0
-    for (url in videos) {
+    fun addVideo(url: String): Boolean {
         val title = MediaPlaylists.placeholderTitle(url)
         val format = toolsFormat(url, options, selector)
         val request = MediaDownloadRequest(
@@ -415,23 +421,48 @@ fun DownloadManagerCore.enqueueVideoLinks(
             container = container,
             isTitleUnknown = true
         )
-        runCatching { enqueueMediaDownload(app, request, startImmediately, folder, group) }
-            .onSuccess { added++ }
+        return runCatching { enqueueMediaDownload(app, request, startImmediately, folder, group) }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add a video link: $it") }
+            .isSuccess
     }
+    val (playlists, videos) = urls.partition { MediaPlaylists.isPlaylistOnly(it) }
+    val added = videos.count(::addVideo)
     if (playlists.isNotEmpty()) scope.launch {
-        for (url in playlists) {
-            val cookies = cookiesFor(url)
-            val found = MediaExtractor.extractPlaylist(app, url, MediaExtractor.Request(pageUrl = url, cookies = cookies))
-            val list = found.playlist
-            val count = if (list == null) 0 else enqueueMediaPlaylist(app, list, list.downloadable, options, cookies, false, startImmediately)
-            toastOnMain(
-                if (count > 0) tr("{0} videos added to downloads", count)
-                else trDynamic(found.error ?: "No playlist was found at this link")
-            )
-        }
+        for (url in playlists) toastOnMain(addPlaylist(app, url, options, cookiesFor(url), startImmediately, ::addVideo))
     }
-    return added + playlists.size
+    return added
+}
+
+/** Reads the list behind [url] and adds its videos. Returns what to tell about it. */
+private suspend fun DownloadManagerCore.addPlaylist(
+    app: Context,
+    url: String,
+    options: MediaPlaylistOptions,
+    cookies: String?,
+    startImmediately: Boolean,
+    addVideo: (String) -> Boolean
+): String {
+    val page = MediaPlaylists.listingUrl(url)
+    val found = MediaExtractor.extractPlaylist(app, page, MediaExtractor.Request(pageUrl = page, cookies = cookies))
+    val list = found.playlist
+        // The link only looked like one to a list.
+        ?: return if (found.error == MediaExtractor.NO_PLAYLIST && !MediaPlaylists.isChannel(url) && addVideo(url)) {
+            tr("1 video added to downloads")
+        } else {
+            trDynamic(found.error ?: MediaExtractor.NO_PLAYLIST)
+        }
+    val known = if (UserPreferencesManager.smartDuplicateDetection.value) linksInList() else emptySet()
+    val entries = list.downloadable.filter { normalizeComparableUrl(it.url) !in known }
+    if (entries.isEmpty() && list.downloadable.isNotEmpty()) return tr("Already in your downloads")
+    // A channel can have hundreds of videos: more than anyone expects from one link.
+    val startNow = startImmediately && !(MediaPlaylists.isChannel(url) && entries.size > MediaPlaylists.MANY_ENTRIES)
+    val count = enqueueMediaPlaylist(app, list, entries, options, cookies, false, startNow)
+    return when {
+        count == 0 -> tr(MediaExtractor.NO_PLAYLIST)
+        !startNow -> tr("Queued {0} downloads for later", count)
+        count == 1 -> tr("1 video added to downloads")
+        else -> tr("{0} videos added to downloads", count)
+    }
 }
 
 /**

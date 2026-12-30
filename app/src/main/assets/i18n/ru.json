@@ -500,7 +500,6 @@
  "Category Folder": "Папка категории",
  "Auto": "Авто",
  "Threads per file": "Потоков на файл",
- "Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically.": "Вставьте прямые ссылки или любой текст — HTTP/HTTPS-адреса будут извлечены автоматически.",
  "Download ({0})": "Скачать ({0})",
  "Page Link Grabber": "Сборщик ссылок",
  "{0} links found on webpage": "Ссылок на странице: {0}",
@@ -1685,5 +1684,8 @@
  "Ungroup": "Разгруппировать",
  "Group together": "Сгруппировать",
  "Remove from group": "Убрать из группы",
- "Batch, {0}": "Пакет, {0}"
+ "Batch, {0}": "Пакет, {0}",
+ "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "Вставьте ссылки на файлы, видео или плейлисты либо любой текст со ссылками. Getter найдёт их сам.",
+ "Already in your downloads": "Уже есть в загрузках",
+ "Reading the playlist…": "Чтение плейлиста…"
 }

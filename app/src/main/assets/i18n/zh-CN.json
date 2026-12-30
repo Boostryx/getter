@@ -501,7 +501,6 @@
  "Category Folder": "分类文件夹",
  "Auto": "自动",
  "Threads per file": "每个文件的线程数",
- "Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically.": "粘贴直接文件链接或原始文本 — 会自动提取 HTTP/HTTPS URL。",
  "Download ({0})": "下载（{0}）",
  "Page Link Grabber": "页面链接抓取",
  "{0} links found on webpage": "网页上找到 {0} 个链接",
@@ -1688,5 +1687,8 @@
  "Ungroup": "取消分组",
  "Group together": "归为一组",
  "Remove from group": "移出分组",
- "Batch, {0}": "批量，{0}"
+ "Batch, {0}": "批量，{0}",
+ "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "粘贴文件、视频或播放列表的链接，或任何包含链接的文本。Getter 会自动找到它们。",
+ "Already in your downloads": "已在您的下载中",
+ "Reading the playlist…": "正在读取播放列表…"
 }

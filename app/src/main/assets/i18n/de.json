@@ -484,7 +484,6 @@
  "None": "Keine",
  "Category Folder": "Kategorieordner",
  "Threads per file": "Threads pro Datei",
- "Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically.": "Direkte Dateilinks oder Rohtext einfügen – HTTP/HTTPS-URLs werden automatisch erkannt.",
  "Download ({0})": "Herunterladen ({0})",
  "Page Link Grabber": "Link-Sammler",
  "{0} links found on webpage": "{0} Links auf der Webseite gefunden",
@@ -1651,5 +1650,8 @@
  "Ungroup": "Gruppe auflösen",
  "Group together": "Gruppieren",
  "Remove from group": "Aus der Gruppe entfernen",
- "Batch, {0}": "Sammlung, {0}"
+ "Batch, {0}": "Sammlung, {0}",
+ "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "Füge Links zu Dateien, Videos oder Playlists ein oder einen Text mit Links. Getter findet sie selbst.",
+ "Already in your downloads": "Schon in deinen Downloads",
+ "Reading the playlist…": "Playlist wird gelesen…"
 }

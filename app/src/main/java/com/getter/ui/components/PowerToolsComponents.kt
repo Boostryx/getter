@@ -112,6 +112,8 @@ import com.getter.core.MdmFileUtils
 import com.getter.core.OemBackgroundGuide
 import com.getter.core.ProxyType
 import com.getter.core.UserPreferencesManager
+import com.getter.core.linksInList
+import com.getter.core.normalizeComparableUrl
 import java.util.Locale
 import kotlin.math.roundToInt
 import com.getter.core.isVideoLink
@@ -551,9 +553,15 @@ fun BatchImportDialog(
     }
     val selectionMap = remember { mutableStateMapOf<String, Boolean>() }
 
+    // What is there already can still be ticked, to get it again.
+    val knownLinks = remember {
+        if (UserPreferencesManager.smartDuplicateDetection.value) DownloadManagerCore.linksInList() else emptySet()
+    }
+    fun isKnown(url: String) = normalizeComparableUrl(url) in knownLinks
+
     extractedUrls.forEach { url ->
         if (!selectionMap.containsKey(url)) {
-            selectionMap[url] = true
+            selectionMap[url] = !isKnown(url)
         }
     }
 
@@ -703,6 +711,15 @@ fun BatchImportDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                    if (isKnown(itemUrl)) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = tr("Already in your downloads"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.widthIn(max = 84.dp)
+                                        )
+                                    }
                                     if (isDebridSupported && DebridClient.hasAnyConfiguredKey()) {
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Surface(
@@ -816,7 +833,7 @@ fun BatchImportDialog(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = tr("Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically."),
+                            text = tr("Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

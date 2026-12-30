@@ -62,7 +62,6 @@ import com.getter.media.PreferredQuality
 import java.util.Locale
 
 // Adding this many downloads at once asks first.
-private const val CONFIRM_ABOVE = 50
 
 /** What was picked in one playlist; kept while the sheet is open, so opening a video and coming back keeps it. */
 @Stable
@@ -349,7 +348,7 @@ fun PlaylistPanel(
                 enabled = pickedEntries.isNotEmpty() && !adding,
                 isBusy = adding
             ) { startNow ->
-                if (pickedEntries.size > CONFIRM_ABOVE) {
+                if (pickedEntries.size > MediaPlaylists.MANY_ENTRIES) {
                     confirmStartNow = startNow
                     confirmCount = pickedEntries.size
                 } else {

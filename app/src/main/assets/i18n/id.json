@@ -488,7 +488,6 @@
  "Category Folder": "Folder Kategori",
  "Auto": "Otomatis",
  "Threads per file": "Thread per file",
- "Paste direct file links or raw text — HTTP/HTTPS URLs are extracted automatically.": "Tempel tautan file langsung atau teks mentah — URL HTTP/HTTPS diekstrak otomatis.",
  "Download ({0})": "Unduh ({0})",
  "Page Link Grabber": "Pengambil Tautan Halaman",
  "{0} links found on webpage": "{0} tautan ditemukan di halaman web",
@@ -1652,5 +1651,8 @@
  "Ungroup": "Pisahkan grup",
  "Group together": "Kelompokkan",
  "Remove from group": "Keluarkan dari grup",
- "Batch, {0}": "Batch, {0}"
+ "Batch, {0}": "Batch, {0}",
+ "Paste links to files, videos or playlists, or any text with links in it. Getter finds them by itself.": "Tempel tautan ke file, video, atau playlist, atau teks apa pun yang berisi tautan. Getter menemukannya sendiri.",
+ "Already in your downloads": "Sudah ada di unduhan Anda",
+ "Reading the playlist…": "Membaca playlist…"
 }

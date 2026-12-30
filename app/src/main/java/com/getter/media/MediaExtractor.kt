@@ -127,6 +127,8 @@ object MediaExtractor {
         Outcome(items, if (items.isEmpty() && playlist != null) emptyList() else notes.distinct(), playlist)
     }
 
+    const val NO_PLAYLIST = "No playlist was found at this link"
+
     /**
      * Lists the playlist behind [url] (also for a `watch?v=…&list=…` link, which normally reads only the
      * one video). Entries are listed without being read, so even long playlists come back quickly.
@@ -148,7 +150,7 @@ object MediaExtractor {
         when {
             playlist != null && playlist.entries.isNotEmpty() -> PlaylistOutcome(playlist, null)
             result.error != null -> PlaylistOutcome(null, result.error)
-            else -> PlaylistOutcome(null, "No playlist was found at this link")
+            else -> PlaylistOutcome(null, NO_PLAYLIST)
         }
     }
 

@@ -100,6 +100,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -951,6 +953,9 @@ internal fun DownloadsScreen(
         }
 
         AnimatedVisibility(visible = searchVisible) {
+            val focus = remember { FocusRequester() }
+            // Not again after the phone was turned, when something may be typed in already.
+            LaunchedEffect(Unit) { if (searchQuery.isEmpty()) runCatching { focus.requestFocus() } }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -968,6 +973,7 @@ internal fun DownloadsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
+                    .focusRequester(focus)
             )
         }
 

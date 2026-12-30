@@ -1164,8 +1164,10 @@ fun GetterAppShell(
                         if (startNow) tr("Added {0} downloads", count) else tr("Queued {0} downloads for later", count),
                         Toast.LENGTH_SHORT
                     ).show()
-                    currentDestination = AppDestination.DOWNLOADS
+                } else {
+                    Toast.makeText(context, tr("Reading the playlist…"), Toast.LENGTH_SHORT).show()
                 }
+                currentDestination = AppDestination.DOWNLOADS
             }
         )
     }

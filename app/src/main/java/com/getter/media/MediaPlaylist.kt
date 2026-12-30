@@ -58,6 +58,9 @@ data class MediaPlaylistOptions(
 object MediaPlaylists {
     const val MAX_ENTRIES = 500
 
+    /** More downloads than this aren't started without asking. */
+    const val MANY_ENTRIES = 50
+
     private val refTypes = setOf("url", "url_transparent", "playlist")
     private val unavailableTitle = Regex("""^\[(private|deleted|unavailable)( video)?]$""", RegexOption.IGNORE_CASE)
 
@@ -71,9 +74,38 @@ object MediaPlaylists {
         }
     }
 
-    /** The link leads to a whole playlist and not to one video in it. */
-    fun isPlaylistOnly(url: String): Boolean =
-        hasPlaylistHint(url) && runCatching { URI(url).path }.getOrNull()?.trimEnd('/')?.endsWith("/playlist") == true
+    private val listFolders = setOf("playlist", "playlists", "sets", "album", "albums", "showcase")
+    private val channelFolders = setOf("channel", "c", "user")
+
+    private fun pathParts(url: String): List<String> =
+        runCatching { URI(url.trim()).path }.getOrNull().orEmpty().split('/').filter { it.isNotEmpty() }
+
+    /** All videos of a YouTube channel, for example youtube.com/@name. */
+    fun isChannel(url: String): Boolean {
+        val host = runCatching { URI(url.trim()).host }.getOrNull()?.lowercase(Locale.ROOT) ?: return false
+        if (host != "youtube.com" && !host.endsWith(".youtube.com")) return false
+        val parts = pathParts(url)
+        val first = parts.firstOrNull() ?: return false
+        return (first.length > 1 && first.startsWith("@")) || (first in channelFolders && parts.size > 1)
+    }
+
+    /** The link leads to several videos and not to one of them, such as youtube.com/playlist or soundcloud.com/x/sets/y. */
+    fun isPlaylistOnly(url: String): Boolean {
+        if (isChannel(url)) return true
+        val parts = pathParts(url)
+        if (hasPlaylistHint(url) && parts.lastOrNull() == "playlist") return true
+        val folder = parts.indexOfFirst { it.lowercase(Locale.ROOT) in listFolders }
+        // vimeo.com/showcase/1/video/2 is one video of a list.
+        return folder >= 0 && folder < parts.lastIndex && "video" !in parts.drop(folder + 1)
+    }
+
+    /** Where to read the videos of a list: the front page of a channel only has its sections. */
+    fun listingUrl(url: String): String {
+        if (!isChannel(url)) return url
+        val parts = pathParts(url)
+        val nameParts = if (parts.first().startsWith("@")) 1 else 2
+        return if (parts.size > nameParts) url else "https://www.youtube.com/" + parts.joinToString("/") + "/videos"
+    }
 
     private fun isPlaylistJson(json: JSONObject): Boolean =
         json.optJSONArray("entries") != null && json.optString("_type") in setOf("playlist", "multi_video")
