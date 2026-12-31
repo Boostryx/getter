@@ -1701,5 +1701,6 @@
  "Not offered in your preferred quality ({0})": "Нет в предпочитаемом качестве ({0})",
  "Almost as good, and also plays on iPhones and in most cars": "Почти так же хорошо и играет на iPhone и в большинстве машин",
  "Song details and cover": "Данные песни и обложка",
- "Writes title, artist, album and cover into sound files, for your music player": "Записывает название, исполнителя, альбом и обложку в звуковые файлы для вашего плеера"
+ "Writes title, artist, album and cover into sound files, for your music player": "Записывает название, исполнителя, альбом и обложку в звуковые файлы для вашего плеера",
+ "The site's storage is switched off, so nobody can download this file right now.": "Хранилище сайта отключено, поэтому сейчас никто не может скачать этот файл."
 }

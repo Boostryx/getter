@@ -1703,5 +1703,6 @@
  "Not offered in your preferred quality ({0})": "希望の画質（{0}）では提供されていません",
  "Almost as good, and also plays on iPhones and in most cars": "ほぼ同じ音質で、iPhone やほとんどの車でも再生できます",
  "Song details and cover": "曲の情報とジャケット",
- "Writes title, artist, album and cover into sound files, for your music player": "音楽プレーヤー用に、タイトル、アーティスト、アルバム、ジャケットを音声ファイルに書き込みます"
+ "Writes title, artist, album and cover into sound files, for your music player": "音楽プレーヤー用に、タイトル、アーティスト、アルバム、ジャケットを音声ファイルに書き込みます",
+ "The site's storage is switched off, so nobody can download this file right now.": "サイトのストレージが停止されているため、現在このファイルは誰もダウンロードできません。"
 }

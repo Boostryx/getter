@@ -194,6 +194,7 @@ fun GetterAppShell(
     var showAddTorrentSourceDialog by rememberSaveable { mutableStateOf(false) }
     var showBatchImportDialog by rememberSaveable { mutableStateOf(false) }
     var batchImportInitialInput by rememberSaveable { mutableStateOf("") }
+    var batchFromIncognito by rememberSaveable { mutableStateOf(false) }
     var showSpeedLimitDialog by rememberSaveable { mutableStateOf(false) }
     var showSchedulerDialog by rememberSaveable { mutableStateOf(false) }
     var showFreeNightDialog by rememberSaveable { mutableStateOf(false) }
@@ -731,7 +732,8 @@ fun GetterAppShell(
                             onFullscreenChanged = { browserVideoFullscreen = it },
                             onAddToSearch = sourcesModel::openFor,
                             bars = browserBars,
-                            onRedirectToBatchDownload = { urls ->
+                            onRedirectToBatchDownload = { urls, isIncognito ->
+                                batchFromIncognito = isIncognito
                                 batchImportInitialInput = urls.joinToString("\n")
                                 showBatchImportDialog = true
                             },
@@ -1163,6 +1165,7 @@ fun GetterAppShell(
             onDismiss = {
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
+                batchFromIncognito = false
             },
             onConfirmBatch = { urls, overrideCat, threads, startNow, videoOptions ->
                 val count = DownloadManagerCore.enqueueBatch(
@@ -1171,10 +1174,12 @@ fun GetterAppShell(
                     threads = threads,
                     startImmediately = startNow,
                     context = context,
-                    videoOptions = videoOptions
+                    videoOptions = videoOptions,
+                    fromIncognito = batchFromIncognito
                 )
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
+                batchFromIncognito = false
                 if (count > 0) {
                     Toast.makeText(
                         context,

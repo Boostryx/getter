@@ -200,6 +200,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 )
             }
 
+            if (probe.isStorageOff) throw IllegalStateException(StorageRefusal.MESSAGE)
             if (probe.responseCode == HttpURLConnection.HTTP_UNAUTHORIZED ||
                 probe.responseCode == HttpURLConnection.HTTP_FORBIDDEN ||
                 probe.responseCode == HttpURLConnection.HTTP_GONE
