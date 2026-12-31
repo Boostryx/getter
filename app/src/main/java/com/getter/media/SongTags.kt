@@ -74,14 +74,20 @@ data class SongTags(
             val parts = title.split(Regex("\\s[-\u2013\u2014]\\s"), limit = 2).map { it.trim() }
             if (parts.size < 2 || parts.any { it.isEmpty() }) return null
             val (left, right) = parts
-            val name = channel?.let(::plain)?.removeSuffix("vevo")?.takeIf { it.length > 1 }
+            val names = channel?.let(::namesIn).orEmpty()
             return when {
-                name != null && name in plain(left) -> left to right
-                name != null && name in plain(right) -> right to left
+                namesIn(left).any { it in names } -> left to right
+                namesIn(right).any { it in names } -> right to left
                 isMusic -> left to right
                 else -> null
             }
         }
+
+        private val betweenNames = Regex("\\s*[,&()\\[\\]]\\s*|\\s+(?:x|feat\\.?|ft\\.?)\\s+", RegexOption.IGNORE_CASE)
+
+        /** The whole [text] and each artist in it. Only whole names count, as "Muse" is also a part of "Museum". */
+        private fun namesIn(text: String): Set<String> =
+            (betweenNames.split(text) + text).map { plain(it).removeSuffix("vevo") }.filter { it.length > 1 }.toSet()
 
         /** Letters and digits only, without accents: "Arcángel" and "ArcangelVEVO" are the same artist. */
         private fun plain(text: String): String =

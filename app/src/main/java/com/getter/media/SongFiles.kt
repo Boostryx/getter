@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaExtractor as SoundReader
 import android.media.MediaFormat as SoundFormat
+import android.media.MediaMetadataRetriever
 import android.util.Base64
 import android.util.Log
 import java.io.ByteArrayOutputStream
@@ -66,16 +67,37 @@ object SongFiles {
     suspend fun write(context: Context, file: File, tags: SongTags) {
         val ext = file.extension.lowercase(Locale.ROOT)
         if (!canHoldTags(ext)) return
-        write(context, file, tags, tags.coverUrl?.let { cover(it, if (ext == "opus" || ext == "ogg") COVER_SIZE_OPUS else COVER_SIZE) })
+        val isOgg = ext == "opus" || ext == "ogg"
+        val own = ownCover(file)
+        val picture = when {
+            own == null -> tags.coverUrl?.let { cover(it, if (isOgg) COVER_SIZE_OPUS else COVER_SIZE) }
+            // FFmpeg can't copy the cover of an Ogg file, so it is written anew.
+            isOgg -> withContext(Dispatchers.Default) { square(own, COVER_SIZE_OPUS) }
+            else -> null
+        }
+        write(context, file, tags, picture, own?.size ?: 0)
     }
 
-    internal suspend fun write(context: Context, file: File, tags: SongTags, picture: Bitmap?) {
+    private suspend fun ownCover(file: File): ByteArray? = withContext(Dispatchers.IO) {
+        val reader = MediaMetadataRetriever()
+        try {
+            reader.setDataSource(file.absolutePath)
+            reader.embeddedPicture
+        } catch (e: RuntimeException) {
+            null
+        } finally {
+            reader.release()
+        }
+    }
+
+    /** [ownCoverBytes] is the size of the cover that [file] already has. */
+    internal suspend fun write(context: Context, file: File, tags: SongTags, picture: Bitmap?, ownCoverBytes: Int = 0) {
         val ext = file.extension.lowercase(Locale.ROOT)
         val isOgg = ext == "opus" || ext == "ogg"
         val pictureFile = File(file.parentFile, ".getter-cover-${Integer.toHexString(file.absolutePath.hashCode())}")
         try {
-            if (picture != null && saveCover(picture, pictureFile, asText = isOgg) && tryWrite(context, file, ext, tags, pictureFile)) return
-            tryWrite(context, file, ext, tags, null)
+            if (picture != null && saveCover(picture, pictureFile, asText = isOgg) && tryWrite(context, file, ext, tags, pictureFile, ownCoverBytes)) return
+            tryWrite(context, file, ext, tags, null, ownCoverBytes)
         } finally {
             pictureFile.delete()
         }
@@ -107,12 +129,13 @@ object SongFiles {
         return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
     }
 
-    private suspend fun tryWrite(context: Context, file: File, ext: String, tags: SongTags, picture: File?): Boolean {
+    private suspend fun tryWrite(context: Context, file: File, ext: String, tags: SongTags, picture: File?, ownCoverBytes: Int): Boolean {
         val tmp = MediaMuxer.tempFor(file, ext)
         try {
             val (code, log) = MediaRuntime.runFfmpeg(context, arguments(file, ext, tags, picture) + listOf("-f", MediaMuxer.formatFor(ext), tmp.absolutePath))
-            // Much smaller means that a part of the sound is missing.
-            if (code == 0 && tmp.length() > file.length() * 9 / 10 && tmp.renameTo(file)) return true
+            // Much smaller means that a part of the sound is missing. Ogg files hold a cover as text, a third longer.
+            val sound = file.length() - ownCoverBytes * 4L / 3
+            if (code == 0 && tmp.length() > sound * 9 / 10 && tmp.renameTo(file)) return true
             Log.w(TAG, "Couldn't write the song details ($code): ${log.takeLast(300)}")
         } catch (e: CancellationException) {
             throw e
@@ -128,9 +151,9 @@ object SongFiles {
         addAll(listOf("-y", "-hide_banner", "-nostdin", "-loglevel", "error", "-i", file.absolutePath))
         val isOgg = ext == "opus" || ext == "ogg"
         when {
-            picture == null -> addAll(listOf("-map", "0", "-dn", "-c", "copy"))
-            // The picture is a text in the second file here, and the details below go with it.
-            isOgg -> addAll(listOf("-i", picture.absolutePath, "-map", "0:a:0", "-c", "copy", "-map_metadata", "1", "-map_metadata:s:a:0", "-1"))
+            picture == null -> addAll(listOf("-map", if (isOgg) "0:a:0" else "0", "-dn", "-c", "copy"))
+            // The picture is a text in the second file here. It is added to the details that the sound already has.
+            isOgg -> addAll(listOf("-i", picture.absolutePath, "-map", "0:a:0", "-c", "copy", "-map_metadata:s:a:0", "0:s:a:0", "-map_metadata:s:a:0", "1:g"))
             else -> addAll(
                 listOf(
                     "-i", picture.absolutePath, "-map", "0:a:0", "-map", "1:v:0", "-c", "copy", "-disposition:v:0", "attached_pic",
@@ -139,7 +162,7 @@ object SongFiles {
             )
         }
         // Ogg files have their details at the sound itself.
-        val where = if (isOgg && picture == null) "-metadata:s:a:0" else "-metadata"
+        val where = if (isOgg) "-metadata:s:a:0" else "-metadata"
         listOf(
             "title" to tags.title, "artist" to tags.artist, "album" to tags.album, "album_artist" to tags.albumArtist,
             "date" to tags.year, "track" to tags.track.takeIf { it > 0 }?.toString()

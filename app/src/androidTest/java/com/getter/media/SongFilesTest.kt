@@ -57,8 +57,8 @@ class SongFilesTest {
             release()
         }
         assertEquals("nothing else may stay in the folder", listOf(file.name), folder.list()!!.toList())
-        // Without a cover, the one in the file stays.
-        runBlocking { SongFiles.write(context, file, SongTags(title = "Other"), null) }
+        // The cover that is in the file stays.
+        runBlocking { SongFiles.write(context, file, SongTags(title = "Other")) }
         MediaMetadataRetriever().run {
             setDataSource(file.absolutePath)
             assertEquals("Other", extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE))

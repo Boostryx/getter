@@ -39,6 +39,15 @@ class SongTagsTest {
     }
 
     @Test
+    fun `only a whole name tells the artist`() {
+        assertEquals("Linkin Park" to "In The End", video("Linkin Park - In The End", "The"))
+        assertEquals("Foals" to "Museum", video("Foals - Museum", "Muse"))
+        assertEquals("Muse" to "Uprising", video("Uprising - Muse (Live)", "Muse").let { it.first?.removeSuffix(" (Live)") to it.second })
+        assertEquals("Earth, Wind & Fire" to "September", video("September - Earth, Wind & Fire", "Earth, Wind & Fire"))
+        assertEquals("Me" to "One x Two", video("One x Two", "Me"))
+    }
+
+    @Test
     fun `titles that aren't music keep their dash`() {
         assertEquals("Talks" to "Episode 5 - Space (Video)", video("Episode 5 - Space (Video)", "Talks", music = false))
         assertEquals("Talks" to "Space", video("Talks - Space", "Talks", music = false))
@@ -89,6 +98,9 @@ class SongTagsTest {
         assertTrue("-id3v2_version" in SongFiles.arguments(File("/w/s.mp3"), "mp3", song, null))
         assertTrue("attached_pic" !in SongFiles.arguments(File("/w/s.opus"), "opus", song, picture))
         assertEquals("-metadata:s:a:0", SongFiles.arguments(File("/w/s.opus"), "opus", song, null).let { it[it.indexOf("artist=A") - 1] })
+        val opus = SongFiles.arguments(File("/w/s.opus"), "opus", song, picture)
+        assertTrue("what the file already says stays", "0:s:a:0" in opus && "1:g" in opus)
+        assertTrue("0:a:0" in SongFiles.arguments(File("/w/s.opus"), "opus", song, null))
     }
 
     @Test
