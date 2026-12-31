@@ -69,6 +69,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.getter.BuildConfig
 import com.getter.browser.BrowserTab
+import com.getter.core.findExistingMediaDuplicate
+import com.getter.core.filePartRequest
+import com.getter.core.enqueueFilePart
 import com.getter.core.AppUpdateManager
 import com.getter.core.AppUpdateState
 import com.getter.core.BackgroundPermissionsHelper
@@ -1242,9 +1245,16 @@ fun GetterAppShell(
                 pendingPreFlight = null
                 openUrlInBrowser(page, inNewTab = true, fromOpenTab = req.fromBrowser)
             },
-            onConfirm = { url, fileName, category, threads, referer, startImmediately, probeResult, customDir, customTreeUri, nameChosenByUser ->
+            onConfirm = { url, fileName, category, threads, referer, startImmediately, probeResult, customDir, customTreeUri, nameChosenByUser, clip ->
+                val part = clip?.let {
+                    DownloadManagerCore.filePartRequest(
+                        url, fileName, it, req.cookies, req.userAgent, referer.ifBlank { null }, req.browserLink?.isIncognito == true
+                    )
+                }
                 val startAction = {
-                    DownloadManagerCore.enqueueDownload(
+                    if (part != null) {
+                        DownloadManagerCore.enqueueFilePart(context, part, category, customDir, customTreeUri, startImmediately)
+                    } else DownloadManagerCore.enqueueDownload(
                         url = url,
                         customTitle = fileName.ifBlank { null },
                         threads = threads,
@@ -1269,7 +1279,7 @@ fun GetterAppShell(
                 }
 
                 val duplicate = if (smartDuplicateDetection) {
-                    DownloadManagerCore.findExistingDuplicate(
+                    if (part != null) DownloadManagerCore.findExistingMediaDuplicate(part) else DownloadManagerCore.findExistingDuplicate(
                         url = url,
                         fileNameHint = fileName.ifBlank { probeResult?.resolvedFileName },
                         customDirectoryPath = customDir,

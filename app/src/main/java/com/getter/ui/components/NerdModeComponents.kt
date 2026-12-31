@@ -12,6 +12,7 @@ import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
 import com.getter.core.isWebPageName
 import com.getter.core.tr
+import com.getter.media.MediaClip
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -708,7 +709,9 @@ fun PreFlightDownloadDialog(
         customDirectoryPath: String?,
         customTreeUri: String?,
         // True only when the user typed the name; otherwise the server's own file name may replace it.
-        nameChosenByUser: Boolean
+        nameChosenByUser: Boolean,
+        // Only this part of the video or sound is saved.
+        clip: MediaClip?
     ) -> Unit
 ) {
     val context = LocalContext.current
@@ -743,6 +746,7 @@ fun PreFlightDownloadDialog(
     var refererDraft by rememberSaveable(url) { mutableStateOf(refererUrl.orEmpty()) }
     var customDirectoryPath by rememberSaveable(url) { mutableStateOf<String?>(null) }
     var customTreeUri by rememberSaveable(url) { mutableStateOf<String?>(null) }
+    var clip by rememberSaveable(url) { mutableStateOf<MediaClip?>(null) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     var showRawHeadersDialog by remember { mutableStateOf(false) }
 
@@ -803,6 +807,8 @@ fun PreFlightDownloadDialog(
     val displayedFolderPath = if (isUsingCustomFolder) customDirectoryPath.orEmpty() else usualFolder.path.orEmpty()
     val displayedTreeUri = if (isUsingCustomFolder) customTreeUri else usualFolder.treeUri
 
+    val canCut = probeResult != null && !isPageInstead && !isPageFile && !isRefused && MediaClip.canCut(fileName.trim())
+
     fun addDownload(startImmediately: Boolean) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onConfirm(
@@ -815,7 +821,8 @@ fun PreFlightDownloadDialog(
             probeResult,
             customDirectoryPath,
             customTreeUri,
-            userEditedName
+            userEditedName,
+            clip.takeIf { canCut }
         )
     }
 
@@ -1035,6 +1042,8 @@ fun PreFlightDownloadDialog(
                             customTreeUri = null
                         }
                     )
+
+                    if (canCut) ClipButton(clip, videoSec = 0, loadsAll = probeResult?.supportsRanges != true) { clip = it }
                 }
             }
 

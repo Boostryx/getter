@@ -364,7 +364,8 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
             userAgent = null,
             refererUrl = null,
             container = container,
-            incognito = incognito
+            incognito = incognito,
+            clip = options.clip?.let { MediaClip.of(it.startSec, it.endSec, entry.durationSec.toInt()) }
         )
         runCatching { enqueueMediaDownload(context, request, startImmediately, savePlace = folder, group = group) }
             .onSuccess { added++ }
@@ -431,7 +432,8 @@ fun DownloadManagerCore.enqueueVideoLinks(
             refererUrl = null,
             container = container,
             incognito = fromIncognito,
-            isTitleUnknown = true
+            isTitleUnknown = true,
+            clip = options.clip
         )
         return runCatching { enqueueMediaDownload(app, request, startImmediately, folder, group) }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add a video link: $it") }
@@ -525,8 +527,57 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     soundKey = request.format.sound?.key,
     song = if (request.format.isAudioOnly) request.item.song else null,
     placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null,
-    clip = request.clip
+    clip = request.clip,
+    availableAt = request.format.availableAt
 )
+
+/** To save only [clip] of the file behind a direct link. */
+fun DownloadManagerCore.filePartRequest(
+    url: String,
+    fileName: String,
+    clip: MediaClip,
+    cookies: String?,
+    userAgent: String?,
+    refererUrl: String?,
+    incognito: Boolean
+): MediaDownloadRequest {
+    val session = if (cookies == null && userAgent == null && !incognito) BrowserSession.forLink(appContext, url) else null
+    val container = MediaClip.containerFor(fileName)
+    val title = fileName.substringBeforeLast('.')
+    val format = MediaFormat(
+        id = "file",
+        url = url,
+        mode = MediaDownloadMode.HTTP,
+        ext = container,
+        isAudioOnly = MediaClip.isSound(fileName),
+        source = "file"
+    )
+    return MediaDownloadRequest(
+        title = title,
+        format = format,
+        item = MediaItem(title, url, null, 0.0, listOf(format), "file"),
+        cookies = cookies ?: session?.cookies,
+        userAgent = userAgent ?: session?.userAgent,
+        refererUrl = refererUrl,
+        container = container,
+        incognito = incognito,
+        clip = clip
+    )
+}
+
+/** Adds a [request] from [filePartRequest], in the folder that was picked for it or else the one of [category]. */
+fun DownloadManagerCore.enqueueFilePart(
+    context: Context,
+    request: MediaDownloadRequest,
+    category: DownloadCategory,
+    directoryPath: String?,
+    treeUri: String?,
+    startImmediately: Boolean
+): String {
+    val folder = SaveFolder(directoryPath?.trim()?.ifBlank { null }, treeUri?.trim()?.ifBlank { null })
+    val place = if (folder.path == null && folder.treeUri == null) SaveFolders.placeFor(category) else SavePlace(folder)
+    return enqueueMediaDownload(context, request, startImmediately, place)
+}
 
 /** The part of its video that a download saves, or null for all of it. */
 fun DownloadManagerCore.clipOf(taskId: String): MediaClip? =
@@ -536,7 +587,10 @@ fun DownloadManagerCore.clipOf(taskId: String): MediaClip? =
 fun DownloadManagerCore.refreshPageUrlFor(task: DownloadTask): String? {
     val page = MediaSourceRef.decode(task.extractorSourceUrl)?.pageUrl
         ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
-    return page ?: task.refererUrl?.takeIf { it.isNotBlank() }
+    val referer = task.refererUrl?.takeIf { it.isNotBlank() }
+    // A part of a file from a direct link: opening that would only start another download.
+    if (page == task.url && task.downloadMode == MediaDownloadMode.HTTP) return referer ?: page
+    return page ?: referer
 }
 
 /**
@@ -706,7 +760,7 @@ internal suspend fun DownloadManagerCore.tryRefreshMediaTask(task: DownloadTask)
         ?: return false
     // Without its languages it would be another video than the one that was started.
     if ((match.mode ?: MediaDownloadMode.HTTP) != task.downloadMode || match.pickedSounds.map { it.key } != source.sounds.map { it.key }) return false
-    val newSource = source.copy(streamUrl = match.url, sounds = match.pickedSounds).encode()
+    val newSource = source.copy(streamUrl = match.url, sounds = match.pickedSounds, availableAt = match.availableAt).encode()
     dao.updateResolvedMediaTask(
         taskId = task.id,
         title = task.title,

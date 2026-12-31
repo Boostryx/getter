@@ -82,6 +82,62 @@ class MediaClipTest {
     }
 
     @Test
+    fun aPartKeepsTheKindOfFileIfItCan() {
+        assertTrue(MediaClip.canCut("film.MP4"))
+        assertTrue(MediaClip.canCut("song.mp3"))
+        listOf("app.apk", "film.ts", "film", "list.m3u8").forEach { assertFalse(it, MediaClip.canCut(it)) }
+        assertEquals("mkv", MediaClip.containerFor("film.avi"))
+        assertEquals("webm", MediaClip.containerFor("film.webm"))
+    }
+
+    @Test
+    fun soundIsSavedAsWhatItIs() {
+        assertEquals("opus", MediaClip.soundExtension("opus", "opus"))
+        assertEquals("m4a", MediaClip.soundExtension("opus", "mp4a.40.2"))
+        assertEquals("m4a", MediaClip.soundExtension("m4a", "mp4a.40.2"))
+        assertEquals("mp3", MediaClip.soundExtension("mp3", "opus"))
+        assertNull(MediaClip.soundExtension("m4a", "opus"))
+        assertNull(MediaClip.soundExtension("opus", null))
+    }
+
+    private fun picked(json: String, isSound: Boolean = false) = MediaExtractor.pickedFormat(org.json.JSONObject(json), "https://site.example/v", isSound)
+
+    @Test
+    fun aPartIsLoadedFromTheVideosOwnAddresses() {
+        val video = """{"format_id":"1","url":"https://cdn.example/v","protocol":"https","vcodec":"avc1","acodec":"none","ext":"mp4","height":720}"""
+        val sound = """{"format_id":"2","url":"https://cdn.example/a","protocol":"https","vcodec":"none","acodec":"mp4a.40.2","ext":"m4a"}"""
+        val both = picked("""{"title":"T","requested_formats":[$video,$sound]}""")!!
+        assertEquals("https://cdn.example/v" to "https://cdn.example/a", both.url to both.audioUrl)
+        assertEquals(MediaDownloadMode.HTTP, both.mode)
+
+        val one = picked("""{"title":"T","format_id":"3","url":"https://cdn.example/f.m3u8","protocol":"m3u8_native","vcodec":"avc1","acodec":"mp4a","ext":"mp4"}""")!!
+        assertEquals(MediaDownloadMode.HLS, one.mode)
+
+        val onlySound = picked("""{"title":"T","format_id":"2","url":"https://cdn.example/a","protocol":"https","vcodec":"none","acodec":"opus","ext":"webm"}""", isSound = true)!!
+        assertEquals("https://cdn.example/a", onlySound.url)
+    }
+
+    @Test
+    fun aDownloadWaitsUntilTheSiteReleasesIt() {
+        val video = """{"format_id":"1","url":"https://cdn.example/v","protocol":"https","vcodec":"avc1","acodec":"none","ext":"mp4","available_at":1000}"""
+        val sound = """{"format_id":"2","url":"https://cdn.example/a","protocol":"https","vcodec":"none","acodec":"mp4a.40.2","ext":"m4a","available_at":1003}"""
+        assertEquals(1003L, picked("""{"title":"T","requested_formats":[$video,$sound]}""")!!.availableAt)
+        assertEquals(3_500L, MediaDownloader.releaseWaitMs(1003, 1_000_000))
+        assertEquals(0L, MediaDownloader.releaseWaitMs(1003, 1_010_000))
+        assertEquals(30_000L, MediaDownloader.releaseWaitMs(999_999, 1_000_000))
+        assertEquals(0L, MediaDownloader.releaseWaitMs(0, 1_000_000))
+        val source = MediaSourceRef("https://site.example/v", null, 720, false, availableAt = 1003)
+        assertEquals(source, MediaSourceRef.decode(source.encode()))
+    }
+
+    @Test
+    fun whatOnlyTheVideoToolsCanLoadStaysWithThem() {
+        assertNull(picked("""{"title":"T","format_id":"3","url":"https://cdn.example/m.mpd","protocol":"http_dash_segments","vcodec":"avc1","acodec":"mp4a","ext":"mp4"}"""))
+        assertNull(picked("""{"title":"T","is_live":true,"format_id":"3","url":"https://cdn.example/f","protocol":"https","vcodec":"avc1","acodec":"mp4a","ext":"mp4"}"""))
+        assertNull(picked("""{"title":"T","entries":[]}"""))
+    }
+
+    @Test
     fun theTimesInAPartAreRead() {
         val times = MediaCutter.timesIn("Input #0, matroska,webm, from 'part0.mkv':\n  Duration: 01:03:00.02, start: 3774.997000, bitrate: 0 kb/s")!!
         assertEquals(3774.997, times.start, 0.0001)

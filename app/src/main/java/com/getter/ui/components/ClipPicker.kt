@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 
 /** The button that shows which part of the video is saved, and opens the window to choose one. */
 @Composable
-internal fun ClipButton(clip: MediaClip?, videoSec: Int, loadsAll: Boolean, onPick: (MediaClip?) -> Unit) {
+internal fun ClipButton(clip: MediaClip?, videoSec: Int, loadsAll: Boolean, forSeveral: Boolean = false, onPick: (MediaClip?) -> Unit) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     OutlinedButton(onClick = { isOpen = true }, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Default.ContentCut, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -50,7 +50,12 @@ internal fun ClipButton(clip: MediaClip?, videoSec: Int, loadsAll: Boolean, onPi
         Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (isOpen) {
-        ClipDialog(clip, videoSec, loadsAll, onDismiss = { isOpen = false }) {
+        val note = when {
+            forSeveral -> tr("The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.")
+            loadsAll -> tr("This site only gives out the whole video, so all of it is loaded and then cut.")
+            else -> tr("Only this part is loaded, which saves time and data.")
+        }
+        ClipDialog(clip, videoSec, note, onDismiss = { isOpen = false }) {
             isOpen = false
             onPick(it)
         }
@@ -58,7 +63,7 @@ internal fun ClipButton(clip: MediaClip?, videoSec: Int, loadsAll: Boolean, onPi
 }
 
 @Composable
-private fun ClipDialog(clip: MediaClip?, videoSec: Int, loadsAll: Boolean, onDismiss: () -> Unit, onPick: (MediaClip?) -> Unit) {
+private fun ClipDialog(clip: MediaClip?, videoSec: Int, note: String, onDismiss: () -> Unit, onPick: (MediaClip?) -> Unit) {
     var start by rememberSaveable { mutableStateOf(MediaClip.clock(clip?.startSec ?: 0)) }
     var end by rememberSaveable { mutableStateOf((clip?.endSec ?: videoSec.takeIf { it > 0 })?.let(MediaClip::clock).orEmpty()) }
     val startSec = MediaClip.seconds(start) ?: 0
@@ -69,11 +74,7 @@ private fun ClipDialog(clip: MediaClip?, videoSec: Int, loadsAll: Boolean, onDis
         title = { Text(tr("Save only a part")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    if (loadsAll) tr("This site only gives out the whole video, so all of it is loaded and then cut.")
-                    else tr("Only this part is loaded, which saves time and data."),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Text(note, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TimeField(tr("Start"), start, isError = !isPossible, Modifier.weight(1f)) { start = it }
                     TimeField(tr("End"), end, isError = !isPossible, Modifier.weight(1f)) { end = it }

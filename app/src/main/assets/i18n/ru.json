@@ -1719,5 +1719,6 @@
  "Whole video": "Всё видео",
  "Cutting out your part…": "Вырезаем выбранную часть…",
  "The video ends before the part you picked": "Видео заканчивается раньше выбранной части",
- "Couldn't cut this part out of the video. Try another quality": "Не удалось вырезать эту часть видео. Попробуйте другое качество"
+ "Couldn't cut this part out of the video. Try another quality": "Не удалось вырезать эту часть видео. Попробуйте другое качество",
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Из каждого видео сохраняется одна и та же часть. С сайтами, которые отдают только целые видео, это дольше: всё загружается, а затем обрезается."
 }

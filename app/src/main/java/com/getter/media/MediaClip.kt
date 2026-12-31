@@ -9,7 +9,7 @@ data class MediaClip(
     val endSec: Int?,
     /** How long the whole video is. 0 when it isn't known. */
     val videoSec: Int = 0
-) {
+) : java.io.Serializable {
     /** How much of the video it is, from 0 to 1, or null when that isn't known. */
     val share: Double?
         get() = if (videoSec <= 0) null else (((endSec ?: videoSec) - startSec).toDouble() / videoSec).coerceIn(0.0, 1.0)
@@ -31,6 +31,34 @@ data class MediaClip(
         fun of(startSec: Int, endSec: Int?, videoSec: Int): MediaClip? {
             val end = endSec?.takeIf { videoSec <= 0 || it < videoSec }
             return if (startSec <= 0 && end == null) null else MediaClip(startSec.coerceAtLeast(0), end, videoSec)
+        }
+
+        private val sounds = setOf("mp3", "m4a", "ogg", "opus", "flac", "wav")
+        // FFmpeg finds no exact places in others, such as .ts.
+        private val videos = setOf("mp4", "m4v", "mov", "mkv", "webm", "avi", "flv", "3gp")
+
+        /** Whether a part can be cut out of a file with this name. */
+        fun canCut(fileName: String): Boolean = extensionOf(fileName).let { it in sounds || it in videos }
+
+        fun isSound(fileName: String): Boolean = extensionOf(fileName) in sounds
+
+        /** What a part of the file is saved as: the same, unless Getter can't write that. */
+        fun containerFor(fileName: String): String = extensionOf(fileName).takeIf { it !in setOf("avi", "flv", "3gp") } ?: "mkv"
+
+        private fun extensionOf(fileName: String) = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+
+        /** How sound of the kind [codec] is saved without converting it, or null when [wanted] is something else. */
+        fun soundExtension(wanted: String, codec: String?): String? {
+            if (wanted == "mp3") return wanted
+            val kept = when {
+                codec == null -> null
+                codec.startsWith("mp4a", ignoreCase = true) || codec.equals("aac", ignoreCase = true) -> "m4a"
+                codec.startsWith("opus", ignoreCase = true) -> "opus"
+                codec.startsWith("mp3", ignoreCase = true) -> "mp3"
+                else -> null
+            }
+            // "opus" stands for the best sound, whatever that is.
+            return kept?.takeIf { wanted == "opus" || wanted == it }
         }
 
         /** Whether there is a part to save between the two times. */

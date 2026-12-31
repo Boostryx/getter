@@ -1721,5 +1721,6 @@
  "Whole video": "動画全体",
  "Cutting out your part…": "選んだ部分を切り取っています…",
  "The video ends before the part you picked": "選んだ部分の前に動画が終わっています",
- "Couldn't cut this part out of the video. Try another quality": "この部分を切り取れませんでした。別の画質をお試しください"
+ "Couldn't cut this part out of the video. Try another quality": "この部分を切り取れませんでした。別の画質をお試しください",
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "すべての動画から同じ部分を保存します。動画全体しか提供しないサイトでは、すべて読み込んでから切り取るため時間がかかります。"
 }

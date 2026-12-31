@@ -1706,5 +1706,6 @@
  "Whole video": "Vídeo completo",
  "Cutting out your part…": "Recortando tu parte…",
  "The video ends before the part you picked": "El vídeo termina antes de la parte elegida",
- "Couldn't cut this part out of the video. Try another quality": "No se pudo recortar esta parte del vídeo. Prueba otra calidad"
+ "Couldn't cut this part out of the video. Try another quality": "No se pudo recortar esta parte del vídeo. Prueba otra calidad",
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Se guarda la misma parte de cada vídeo. Los sitios que solo ofrecen vídeos completos tardan más, porque se descarga todo y luego se corta."
 }

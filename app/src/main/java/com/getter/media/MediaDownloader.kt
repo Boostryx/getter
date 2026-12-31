@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -76,6 +77,7 @@ object MediaDownloader {
     private const val RANGE_CHUNK = 4L * 1024 * 1024
     private const val MAX_SEGMENT_ATTEMPTS = 8
     private const val TAG = "GetterMedia"
+    private const val DETAILS_LIMIT_MS = 90_000L
     // A fresh yt-dlp download reports progress long before this much arrives; more on the first line means it resumed.
     private const val RESUME_GRACE_BYTES = 512L * 1024
 
@@ -138,11 +140,15 @@ object MediaDownloader {
             val inside = if (asFiles) emptyList() else subtitles
             var added = subtitles.size
             val onLeftOut = { added = 0 }
-            val saved = when (job.mode) {
-                MediaDownloadMode.HLS -> runHls(job, host, work, inside, cutter, onLeftOut)
-                MediaDownloadMode.HTTP -> runHttp(job, host, work, inside, cutter, onLeftOut)
+            // The video tools can only load whole videos well, so for a part Getter loads it itself, if it can.
+            val direct = if (cutter != null && job.mode == MediaDownloadMode.YTDLP) directJob(job, host, work) else null
+            val now = direct ?: job
+            if (now.mode != MediaDownloadMode.YTDLP) awaitRelease(now, host)
+            val saved = when (now.mode) {
+                MediaDownloadMode.HLS -> runHls(now, host, work, inside, cutter, onLeftOut)
+                MediaDownloadMode.HTTP -> runHttp(now, host, work, inside, cutter, onLeftOut)
                 MediaDownloadMode.YTDLP -> runYtdlp(job, host, work, inside, cutter, onLeftOut)
-                else -> throw IllegalArgumentException("Unknown media mode ${job.mode}")
+                else -> throw IllegalArgumentException("Unknown media mode ${now.mode}")
             }
             if (asFiles && subtitles.isNotEmpty()) {
                 val fitting = cutter?.fit(subtitles) ?: subtitles
@@ -158,6 +164,18 @@ object MediaDownloader {
             retryNotices.remove(host.taskId)
         }
     }
+
+    /** Before the site releases its addresses, it answers as if they had expired. */
+    private suspend fun awaitRelease(job: MediaJob, host: MediaTransferHost) {
+        val left = releaseWaitMs(job.source?.availableAt ?: 0L, System.currentTimeMillis())
+        if (left <= 0) return
+        host.setStage("Connecting…")
+        delay(left)
+    }
+
+    /** Never long, as the phone's clock may have been changed since. */
+    internal fun releaseWaitMs(availableAt: Long, nowMs: Long): Long =
+        if (availableAt <= 0) 0L else (availableAt * 1000 + 500 - nowMs).coerceIn(0L, 30_000L)
 
     private suspend fun finishSong(source: MediaSourceRef, file: File, host: MediaTransferHost, work: File) {
         SongFiles.qualityOf(file)?.let(host::onSoundSaved)
@@ -919,6 +937,80 @@ object MediaDownloader {
         }
     }
 
+    private val audioTargets = setOf("mp3", "m4a", "opus", "ogg", "flac", "wav")
+
+    private fun selectorFor(source: MediaSourceRef?, audioTarget: Boolean): String {
+        val height = source?.height ?: 0
+        val fallback = when {
+            audioTarget || source?.audioOnly == true -> "ba/b"
+            height > 0 -> "bv*[height<=$height]+ba/b[height<=$height]/bv*+ba/b"
+            else -> "bv*+ba/b"
+        }
+        return source?.selector?.takeIf { it.isNotBlank() }?.let { "$it/$fallback" } ?: fallback
+    }
+
+    /** Whether the download still has only its stand-in name. */
+    private fun isUnnamed(job: MediaJob): Boolean = job.source?.placeholder?.let { job.output.name.startsWith(it) } == true
+
+    /** Gives [request] what the page was opened with. Returns the file with the cookies, to delete it afterwards. */
+    private fun addSession(request: YoutubeDLRequest, job: MediaJob, context: Context, work: File): File? {
+        job.session.userAgent?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
+        job.session.referer?.takeIf { it.isNotBlank() }?.let { request.addOption("--referer", it) }
+        job.session.headers.forEach { (k, v) -> request.addOption("--add-header", "$k:$v") }
+        MediaRuntime.applyNetworkOptions(request)
+        val cookieFile = job.session.cookies?.takeIf { it.isNotBlank() }?.let { writeCookies(context, job.url, it, work) }
+        cookieFile?.let { request.addOption("--cookies", it.absolutePath) }
+        return cookieFile
+    }
+
+    /** The same download with the addresses of the video itself, or null when only the video tools can load it. */
+    private suspend fun directJob(job: MediaJob, host: MediaTransferHost, work: File): MediaJob? {
+        val source = job.source ?: return null
+        if (source.sounds.size > 1) return null
+        host.setStage("Reading video details…")
+        val wanted = job.output.extension.lowercase(Locale.ROOT)
+        val isSound = wanted in audioTargets
+        val request = YoutubeDLRequest(job.url)
+        request.addOption("--dump-single-json")
+        request.addOption("-f", selectorFor(source, isSound))
+        request.addOption("--no-playlist")
+        request.addOption("--playlist-items", "1")
+        request.addOption("--no-check-formats")
+        request.addOption("--no-cache-dir")
+        val cookieFile = addSession(request, job, host.context, work)
+        val answer = try {
+            withTimeoutOrNull(DETAILS_LIMIT_MS) {
+                MediaRuntime.runYtdlp(host.context, request, "part-" + host.taskId, cookieFile != null && job.session.allowBrowserCookies)
+            }?.out.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't get the addresses for a part: ${e.message?.takeLast(300)}")
+            return null
+        } finally {
+            cookieFile?.delete()
+        }
+        val info = runCatching { JSONObject(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)) }.getOrNull() ?: return null
+        val format = MediaExtractor.pickedFormat(info, job.url, isSound) ?: return null
+        val extension = if (isSound) MediaClip.soundExtension(wanted, format.acodec) ?: return null else wanted
+        if (isSound) File(work, SONG_FILE).writeText(info.apply { remove("formats"); remove("requested_formats") }.toString())
+        val title = if (isUnnamed(job)) cleanMediaTitle(info.optString("title")).takeIf { it.isNotBlank() }?.plus(source.clip?.nameSuffix.orEmpty()) else null
+        title?.let(host::onTitle)
+        fun header(name: String) = format.headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        return job.copy(
+            mode = format.mode ?: MediaDownloadMode.HTTP,
+            url = format.url,
+            audioUrl = format.audioUrl,
+            output = File(job.output.parentFile, (title ?: job.output.nameWithoutExtension) + "." + extension),
+            session = job.session.copy(
+                userAgent = header("User-Agent") ?: job.session.userAgent,
+                referer = header("Referer") ?: job.session.referer ?: job.url,
+                headers = format.headers
+            ),
+            source = source.copy(sounds = emptyList(), availableAt = format.availableAt)
+        )
+    }
+
     private val progressRegex = Regex("""\[getter]\s+(\S+)\s+(\S+)\s+(\S+)""")
 
     private suspend fun runYtdlp(
@@ -932,16 +1024,10 @@ object MediaDownloader {
         val ctx = host.context
         host.setStage("Starting download…")
         val outExt = job.output.extension.lowercase(Locale.ROOT)
-        val audioTarget = outExt in setOf("mp3", "m4a", "opus", "ogg", "flac", "wav")
+        val audioTarget = outExt in audioTargets
         val src = job.source
-        val fallback = when {
-            audioTarget || src?.audioOnly == true -> "ba/b"
-            (src?.height ?: 0) > 0 -> "bv*[height<=${src!!.height}]+ba/b[height<=${src.height}]/bv*+ba/b"
-            else -> "bv*+ba/b"
-        }
-        val selector = src?.selector?.takeIf { it.isNotBlank() }?.let { "$it/$fallback" } ?: fallback
         val request = YoutubeDLRequest(job.url)
-        request.addOption("-f", selector)
+        request.addOption("-f", selectorFor(src, audioTarget))
         request.addOption("-o", File(work, "media.%(ext)s").absolutePath)
         request.addOption("--no-playlist")
         request.addOption("--newline")
@@ -964,7 +1050,7 @@ object MediaDownloader {
         }
         // Someone may have given it a name in the meantime; that one stays.
         val titleFile = File(work, "title.txt")
-        val isUnnamed = src?.placeholder != null && job.output.name.startsWith(src.placeholder)
+        val isUnnamed = isUnnamed(job)
         if (isUnnamed) {
             titleFile.delete()
             request.addCommands(listOf("--print-to-file", "before_dl:%(title)s", titleFile.absolutePath))
@@ -976,6 +1062,7 @@ object MediaDownloader {
             if (!isUnnamed || title != null) return
             title = runCatching { titleFile.useLines { it.firstOrNull() } }.getOrNull()
                 ?.let(::cleanMediaTitle)?.takeIf { it.isNotBlank() && it != "NA" }
+                ?.plus(cutter?.clip?.nameSuffix.orEmpty())
             title?.let(host::onTitle)
         }
         if (audioTarget) {
@@ -994,13 +1081,8 @@ object MediaDownloader {
                 request.addCommands(listOf("--print-to-file", "before_dl:%(.{${SongTags.FIELDS}})j", songFile.absolutePath))
             }
         }
-        job.session.userAgent?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
-        job.session.referer?.takeIf { it.isNotBlank() }?.let { request.addOption("--referer", it) }
-        job.session.headers.forEach { (k, v) -> request.addOption("--add-header", "$k:$v") }
-        val cookieFile = job.session.cookies?.takeIf { it.isNotBlank() }?.let { writeCookies(ctx, job.url, it, work) }
-        cookieFile?.let { request.addOption("--cookies", it.absolutePath) }
+        val cookieFile = addSession(request, job, ctx, work)
         host.currentLimitKbps().takeIf { it > 0 }?.let { request.addOption("--limit-rate", "${it}K") }
-        MediaRuntime.applyNetworkOptions(request)
 
         val base = AtomicLong(0L)
         val lastDownloaded = AtomicLong(0L)

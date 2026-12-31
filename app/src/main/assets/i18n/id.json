@@ -1686,5 +1686,6 @@
  "Whole video": "Video utuh",
  "Cutting out your part…": "Memotong bagian Anda…",
  "The video ends before the part you picked": "Video berakhir sebelum bagian yang Anda pilih",
- "Couldn't cut this part out of the video. Try another quality": "Bagian ini tidak bisa dipotong dari video. Coba kualitas lain"
+ "Couldn't cut this part out of the video. Try another quality": "Bagian ini tidak bisa dipotong dari video. Coba kualitas lain",
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Bagian yang sama disimpan dari setiap video. Situs yang hanya memberikan video utuh butuh waktu lebih lama, karena semuanya diunduh lalu dipotong."
 }

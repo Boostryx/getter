@@ -55,6 +55,7 @@ import com.getter.core.tr
 import com.getter.media.AudioOutputFormat
 import com.getter.media.MediaPlaylist
 import com.getter.media.MediaPlaylistEntry
+import com.getter.media.MediaClip
 import com.getter.media.MediaPlaylistOptions
 import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
@@ -73,6 +74,7 @@ class PlaylistPicks(selected: Set<String>, maxHeight: Int, audioOnly: Boolean, v
     var audioFormat by mutableStateOf(audioFormat)
     var useFolder by mutableStateOf(true)
     var numberFiles by mutableStateOf(true)
+    var clip by mutableStateOf<MediaClip?>(null)
 }
 
 private fun playlistDuration(sec: Double): String {
@@ -157,6 +159,7 @@ fun PlaylistPanel(
     var audioFormat by picks::audioFormat
     var useFolder by picks::useFolder
     var numberFiles by picks::numberFiles
+    var clip by picks::clip
     var confirmCount by remember(playlist) { mutableStateOf<Int?>(null) }
     var confirmStartNow by remember(playlist) { mutableStateOf(true) }
 
@@ -164,7 +167,7 @@ fun PlaylistPanel(
     val pickable = playlist.downloadable
     val pickedEntries = pickable.filter { it.url in selected }
 
-    fun options() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioFormat, useFolder, numberFiles)
+    fun options() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioFormat, useFolder, numberFiles, clip)
 
     // The options and button sit below the list; on short screens the panel scrolls so they stay reachable.
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -338,6 +341,7 @@ fun PlaylistPanel(
             )
             CheckRow(tr("Save in a folder named after the playlist"), useFolder) { useFolder = it }
             CheckRow(tr("Number files in playlist order"), numberFiles) { numberFiles = it }
+            ClipButton(clip, videoSec = 0, loadsAll = false, forSeveral = true) { clip = it }
             Spacer(Modifier.height(6.dp))
             VideoDownloadButtons(
                 label = when {
