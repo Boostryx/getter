@@ -786,7 +786,7 @@ private suspend fun DownloadManagerCore.probeRemoteResourceWithRetry(
     var attempt = 1
     while (true) {
         try {
-            return probeRemoteResource(url, cookies, userAgent, refererUrl, extraHeaders)
+            return probeRemoteResource(url, cookies, userAgent, refererUrl, extraHeaders, taskId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (retryHttp: RetryableHttpException) {

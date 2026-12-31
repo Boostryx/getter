@@ -748,6 +748,7 @@ fun PreFlightDownloadDialog(
     val isSameReferer = refererDraft.trim() == refererUrl.orEmpty().trim()
     val isPageInstead = probeResult?.isHtmlWarning == true && !isWebPageName(fileName.trim()) && isSameReferer
     val isRefused = probeResult?.isRefused == true && isSameReferer
+    val isStorageOff = isRefused && probeResult?.isStorageOff == true
     // The page behind a link is often one with a video.
     val useYtdlp by MediaPreferences.useYtdlp.collectAsState()
     // One with an address like "film.html" can be saved as a file as well.
@@ -1159,6 +1160,7 @@ fun PreFlightDownloadDialog(
         confirmButton = {
             // Downloading a page would only fail: its name says it's something else.
             when {
+                isStorageOff -> PreFlightButton(tr("Close"), icon = null, onClick = onDismiss)
                 (isPageInstead || isRefused) && browserGotFile ->
                     PreFlightButton(tr("Retry"), Icons.Filled.Refresh, enabled = !isProbing) { probeAttempt++ }
                 canFindVideo -> PreFlightButton(tr("Find Video"), Icons.Filled.VideoLibrary) { onFindVideo(probeResult?.url ?: url) }
@@ -1169,6 +1171,7 @@ fun PreFlightDownloadDialog(
         },
         dismissButton = {
             when {
+                isStorageOff -> PreFlightButton(tr("Retry"), Icons.Filled.Refresh, enabled = !isProbing, isMain = false) { probeAttempt++ }
                 canFindVideo && isPageFile -> PreFlightButton(tr("Download Now"), Icons.Filled.Download, isMain = false) { addDownload(true) }
                 canFindVideo -> PreFlightButton(tr("Open page"), Icons.AutoMirrored.Filled.OpenInNew, isMain = false) {
                     onOpenPage(probeResult?.url ?: url)

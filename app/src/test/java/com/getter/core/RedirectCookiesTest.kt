@@ -3,6 +3,7 @@ package com.getter.core
 import java.net.URL
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,12 @@ class RedirectCookiesTest {
         assertEquals("a=1", cookies.headerFor(URL("https://dl.example.com/get/other"), null))
         assertEquals("b=2", cookies.headerFor(URL("https://dl.example.com/files/x"), null))
         assertNull(cookies.headerFor(URL("https://dl.example.com/files2/x"), null))
+    }
+
+    @Test
+    fun eachDownloadRemembersItsOwnRedirect() {
+        val link = "https://dl.example.com/x.mp4"
+        assertNotEquals(NetworkConnectionFactory.resolvedTargetKey("a", link, null), NetworkConnectionFactory.resolvedTargetKey("b", link, null))
     }
 
     @Test

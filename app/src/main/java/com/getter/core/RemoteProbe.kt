@@ -27,7 +27,8 @@ internal fun probeRemoteResource(
     cookies: String?,
     userAgent: String?,
     refererUrl: String?,
-    extraHeaders: Map<String, String> = emptyMap()
+    extraHeaders: Map<String, String> = emptyMap(),
+    taskId: String? = null
 ): RemoteResourceProbe {
     var connection: HttpURLConnection? = null
     try {
@@ -41,7 +42,8 @@ internal fun probeRemoteResource(
             refererUrl = refererUrl,
             readTimeoutMs = 15_000,
             extraHeaders = extraHeaders,
-            redirectCache = NetworkConnectionFactory.RedirectCache.REFRESH
+            redirectCache = NetworkConnectionFactory.RedirectCache.REFRESH,
+            taskId = taskId
         )
 
         var code = connection.responseCode
