@@ -9,6 +9,9 @@ import com.getter.browser.TabManager
 import com.getter.core.DownloadCategory
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadStatus
+import com.getter.core.SaveFolder
+import com.getter.core.SaveFolders
+import com.getter.core.SavePlace
 import com.getter.core.SiteLogins
 import com.getter.core.UserPreferencesManager
 import com.getter.core.resolveDestinationFile
@@ -96,7 +99,10 @@ internal object BackupManager {
 
         val folderFits = canUseFolder(context, backup)
         // The lists come first: if one of them fails, the settings are still the old ones.
-        val downloads = addDownloads(context, backup, folderFits)
+        val savedFolders = SaveFolders.decode(backup.settings[UserPreferencesManager.KEY_CATEGORY_FOLDERS] as? String)
+        val ownFolders = savedFolders.filterValues { canUseFolder(context, it.path, it.treeUri) }
+            .mapValues { (_, folder) -> folder.copy(path = folder.path?.takeUnless { isPrivate(context, it) }) }
+        val downloads = addDownloads(context, backup, folderFits, ownFolders)
         val torrents = addTorrents(context, backup)
         val sources = addSources(context, backup)
         val bookmarks = TabManager.addSavedBookmarks(context, backup.bookmarks)
@@ -107,9 +113,11 @@ internal object BackupManager {
             // Without them in the backup, the ones on this phone stay.
             addAll(BackupSettings.secrets.filter { it !in backup.settings })
         }
-        write(appSettings(context), backup.settings, BackupSettings.app.keys - kept)
+        val settings = backup.settings - UserPreferencesManager.KEY_CATEGORY_FOLDERS +
+            listOfNotNull(SaveFolders.encode(ownFolders)?.let { UserPreferencesManager.KEY_CATEGORY_FOLDERS to it })
+        write(appSettings(context), settings, BackupSettings.app.keys - kept)
         write(mediaSettings(context), backup.mediaSettings, BackupSettings.media.keys)
-        RestoreResult(sources, bookmarks, downloads, torrents, folderLeftOut = !folderFits)
+        RestoreResult(sources, bookmarks, downloads, torrents, folderLeftOut = !folderFits || ownFolders.size < savedFolders.size)
     }
 
     fun restart(context: Context) {
@@ -145,8 +153,11 @@ internal object BackupManager {
 
     private fun canUseFolder(context: Context, backup: Backup): Boolean {
         val tree = backup.settings[UserPreferencesManager.KEY_DOWNLOAD_DIR_TREE_URI] as? String
+        return canUseFolder(context, backup.settings[UserPreferencesManager.KEY_DOWNLOAD_DIR] as? String, tree)
+    }
+
+    private fun canUseFolder(context: Context, path: String?, tree: String?): Boolean {
         if (!tree.isNullOrBlank()) return canUseTree(context, tree)
-        val path = backup.settings[UserPreferencesManager.KEY_DOWNLOAD_DIR] as? String
         if (path.isNullOrBlank()) return true
         val folder = File(path)
         return isShared(folder) && (folder.isDirectory || folder.mkdirs()) && folder.canWrite()
@@ -170,11 +181,19 @@ internal object BackupManager {
         }.getOrDefault(true)
     }
 
-    private suspend fun addDownloads(context: Context, backup: Backup, folderFits: Boolean): Int {
+    private suspend fun addDownloads(
+        context: Context,
+        backup: Backup,
+        folderFits: Boolean,
+        ownFolders: Map<DownloadCategory, SaveFolder>
+    ): Int {
         val dao = AppDatabase.getInstance(context).downloadDao()
         val here = dao.getAllTasksOnce().mapTo(HashSet()) { it.id }
         val taken = HashSet<String>()
-        val folder = (backup.settings[UserPreferencesManager.KEY_DOWNLOAD_DIR] as? String)?.takeIf { folderFits }
+        val savedMain = (backup.settings[UserPreferencesManager.KEY_DOWNLOAD_DIR] as? String)?.takeIf { folderFits }
+        val main = if (savedMain == null) SaveFolders.main() else {
+            SaveFolder(savedMain, backup.settings[UserPreferencesManager.KEY_DOWNLOAD_DIR_TREE_URI] as? String)
+        }
         var added = 0
         for (saved in backup.downloads) {
             if (!here.add(saved.id)) continue
@@ -182,25 +201,31 @@ internal object BackupManager {
             val isDone = download.status == DownloadStatus.COMPLETED.name
             val isContent = download.destinationPath.startsWith("content://", ignoreCase = true)
             if (isDone && !isContent && isPrivate(context, download.destinationPath)) continue
-            dao.upsertTask(if (isDone) download else download.copy(destinationPath = freePath(download, folder, taken)))
+            if (isDone) {
+                dao.upsertTask(download)
+            } else {
+                val place = placeOf(download, SaveFolders.placeFor(DownloadCategory.fromName(download.category), ownFolders, main))
+                val name = sanitizeFileName(if (place.inside.isEmpty()) File(download.destinationPath).name else download.title)
+                // It starts over, and must not write over a file that has its name.
+                val path = DownloadManagerCore.resolveDestinationFile(name, place, extraReservedPaths = taken).absolutePath
+                taken += path
+                dao.upsertTask(download.copy(destinationPath = path, destinationTreeUri = place.folder.treeUri))
+            }
             added++
         }
         return added
     }
 
-    /** An unfinished download starts over, and must not write over a file that has its name. */
-    private fun freePath(download: DownloadTaskEntity, folder: String?, taken: MutableSet<String>): String {
+    /** Where an unfinished download goes: where it was going, if that is possible here, else to the [usual] place. */
+    private fun placeOf(download: DownloadTaskEntity, usual: SavePlace): SavePlace {
         val old = File(download.destinationPath)
         val parent = old.parentFile?.takeIf { old.isAbsolute && isShared(it) }
-        val name = sanitizeFileName(if (parent != null) old.name else download.title)
-        val category = DownloadCategory.fromName(download.category)
-        return DownloadManagerCore.resolveDestinationFile(
-            cleanFileName = name,
-            category = category,
-            customDirectoryPath = parent?.path ?: folder,
-            useCategorySubfolder = parent == null,
-            extraReservedPaths = taken
-        ).absolutePath.also { taken += it }
+        val tree = download.destinationTreeUri
+        return when {
+            parent != null -> SavePlace(SaveFolder(parent.path, tree))
+            tree != null && tree != usual.folder.treeUri -> SavePlace(SaveFolder(null, tree))
+            else -> usual
+        }
     }
 
     private suspend fun addTorrents(context: Context, backup: Backup): Int {

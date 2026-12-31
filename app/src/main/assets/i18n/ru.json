@@ -1702,5 +1702,8 @@
  "Almost as good, and also plays on iPhones and in most cars": "Почти так же хорошо и играет на iPhone и в большинстве машин",
  "Song details and cover": "Данные песни и обложка",
  "Writes title, artist, album and cover into sound files, for your music player": "Записывает название, исполнителя, альбом и обложку в звуковые файлы для вашего плеера",
- "The site's storage is switched off, so nobody can download this file right now.": "Хранилище сайта отключено, поэтому сейчас никто не может скачать этот файл."
+ "The site's storage is switched off, so nobody can download this file right now.": "Хранилище сайта отключено, поэтому сейчас никто не может скачать этот файл.",
+ "Folders by file type": "Папки по типам файлов",
+ "Give videos, music, apps and other files a folder of their own": "Задайте видео, музыке, приложениям и другим файлам свои папки",
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Файлы попадают прямо в выбранную папку. Уже скачанные остаются на месте, а торренты по-прежнему используют папку сохранения."
 }

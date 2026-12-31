@@ -231,26 +231,24 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 if (sanitizedCdName.isNotBlank() && sanitizedCdName != activeTask.title) {
                     val updatedMime = probe.mimeType ?: inferMimeType(sanitizedCdName, activeTask.url)
                     val updatedCategory = MdmFileUtils.classifyCategory(sanitizedCdName, activeTask.url, updatedMime)
-                    val curParent = File(activeTask.destinationPath).parentFile?.absolutePath
-                    val defaultCatDir = File(
-                        UserPreferencesManager.downloadDirectory.value,
-                        activeTask.category.folderName
-                    ).absolutePath
-                    val preservedDir = curParent?.takeIf { !it.equals(defaultCatDir, ignoreCase = true) }
-                    val updatedDest = resolveDestinationFile(
-                        cleanFileName = sanitizedCdName,
-                        category = updatedCategory,
-                        customDirectoryPath = preservedDir,
-                        useCategorySubfolder = preservedDir == null
-                    )
+                    // In the usual folder of its type, it moves along to the one of the new type.
+                    val place = if (isSavedIn(SaveFolders.placeFor(activeTask.category), activeTask)) {
+                        SaveFolders.placeFor(updatedCategory)
+                    } else {
+                        SavePlace(SaveFolder(File(activeTask.destinationPath).parent, activeTask.destinationTreeUri))
+                    }
+                    val updatedDest = resolveDestinationFile(sanitizedCdName, place)
                     activeTask = activeTask.copy(
                         title = updatedDest.name,
                         category = updatedCategory,
                         mimeType = updatedMime,
-                        destinationPath = updatedDest.absolutePath
+                        destinationPath = updatedDest.absolutePath,
+                        destinationTreeUri = place.folder.treeUri
                     )
+                    dao?.updateTaskTree(activeTask.id, place.folder.treeUri)
                     updateInMemoryTask(activeTask.id) { current ->
                         current.copy(
+                            destinationTreeUri = activeTask.destinationTreeUri,
                             title = activeTask.title,
                             category = activeTask.category,
                             mimeType = activeTask.mimeType,
@@ -647,13 +645,14 @@ internal suspend fun exportSideFiles(ctx: Context, task: DownloadTask, mainFile:
     return withContext(Dispatchers.IO) {
         val finalName = SystemFileIntegration.displayNameOf(ctx, exportedTo) ?: mainFile.name
         val treeUri = task.destinationTreeUri?.takeIf { it.isNotBlank() }
+        val inside = foldersInStaging(ctx, mainFile)
         files.map { file ->
             val name = sideFileName(file.name, mainFile.name, finalName)
             val mime = com.getter.core.MdmFileUtils.guessMimeTypeFromExtension(file.extension)
             val exported = if (treeUri != null) {
-                SystemFileIntegration.exportFileToSafTree(ctx, file, treeUri, name, mime)
+                SystemFileIntegration.exportFileToSafTree(ctx, file, treeUri, name, mime, inside)
             } else {
-                SystemFileIntegration.exportFileToPublicDownloads(ctx, file, name, mime)
+                SystemFileIntegration.exportFileToPublicDownloads(ctx, file, name, mime, "Getter/$inside".trimEnd('/'))
             }
             // Without its video it would only take up space where nobody finds it.
             runCatching { file.delete() }
@@ -661,6 +660,10 @@ internal suspend fun exportSideFiles(ctx: Context, task: DownloadTask, mainFile:
         }.all { it }
     }
 }
+
+/** The folders that a file waiting in Getter's own storage belongs in. */
+private fun foldersInStaging(ctx: Context, file: File): String =
+    ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.let { SaveFolders.foldersBetween(it, file) }.orEmpty()
 
 /** "Film.en.srt" of "Film.mp4" becomes "Film (1).en.srt" when the video was saved as "Film (1).mp4". */
 internal fun sideFileName(name: String, mainName: String, finalMainName: String): String {
@@ -722,7 +725,8 @@ internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
                 sourceFile = finalFile,
                 treeUriString = treeUri,
                 displayName = finalFile.name,
-                mimeType = resolvedMime
+                mimeType = resolvedMime,
+                inside = foldersInStaging(ctx, finalFile)
             )
         }
         if (exportedUri != null) {
@@ -747,7 +751,8 @@ internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
                 context = ctx,
                 sourceFile = finalFile,
                 displayName = finalFile.name,
-                mimeType = resolvedMime
+                mimeType = resolvedMime,
+                subFolder = "Getter/${foldersInStaging(ctx, finalFile)}".trimEnd('/')
             )
         }
         if (exportedUri != null) {

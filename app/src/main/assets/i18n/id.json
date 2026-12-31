@@ -1669,5 +1669,8 @@
  "Almost as good, and also plays on iPhones and in most cars": "Hampir sama bagusnya, dan juga bisa diputar di iPhone dan kebanyakan mobil",
  "Song details and cover": "Detail lagu dan sampul",
  "Writes title, artist, album and cover into sound files, for your music player": "Menulis judul, artis, album, dan sampul ke file suara, untuk pemutar musik Anda",
- "The site's storage is switched off, so nobody can download this file right now.": "Penyimpanan situs dinonaktifkan, jadi saat ini tidak ada yang bisa mengunduh file ini."
+ "The site's storage is switched off, so nobody can download this file right now.": "Penyimpanan situs dinonaktifkan, jadi saat ini tidak ada yang bisa mengunduh file ini.",
+ "Folders by file type": "Folder menurut jenis file",
+ "Give videos, music, apps and other files a folder of their own": "Beri video, musik, aplikasi, dan file lain foldernya sendiri",
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "File langsung masuk ke folder yang Anda pilih. File yang sudah ada tetap di tempatnya, dan torrent tetap memakai folder penyimpanan."
 }

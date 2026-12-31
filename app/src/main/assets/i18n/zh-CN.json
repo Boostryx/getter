@@ -1705,5 +1705,8 @@
  "Almost as good, and also plays on iPhones and in most cars": "音质几乎一样好，也能在 iPhone 和大多数汽车上播放",
  "Song details and cover": "歌曲信息和封面",
  "Writes title, artist, album and cover into sound files, for your music player": "将标题、歌手、专辑和封面写入音频文件，供音乐播放器使用",
- "The site's storage is switched off, so nobody can download this file right now.": "该网站的存储已停用，目前没有人能下载此文件。"
+ "The site's storage is switched off, so nobody can download this file right now.": "该网站的存储已停用，目前没有人能下载此文件。",
+ "Folders by file type": "按文件类型设置文件夹",
+ "Give videos, music, apps and other files a folder of their own": "为视频、音乐、应用和其他文件分别设置文件夹",
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "文件会直接保存到您选择的文件夹。已有的文件保持原位，种子仍使用保存文件夹。"
 }

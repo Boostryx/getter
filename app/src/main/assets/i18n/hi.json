@@ -1704,5 +1704,8 @@
  "Almost as good, and also plays on iPhones and in most cars": "लगभग उतना ही अच्छा, और iPhone व ज़्यादातर कारों में भी चलता है",
  "Song details and cover": "गाने की जानकारी और कवर",
  "Writes title, artist, album and cover into sound files, for your music player": "ऑडियो फ़ाइलों में नाम, कलाकार, एल्बम और कवर लिखता है, आपके म्यूज़िक प्लेयर के लिए",
- "The site's storage is switched off, so nobody can download this file right now.": "साइट का स्टोरेज बंद है, इसलिए अभी कोई भी यह फ़ाइल डाउनलोड नहीं कर सकता।"
+ "The site's storage is switched off, so nobody can download this file right now.": "साइट का स्टोरेज बंद है, इसलिए अभी कोई भी यह फ़ाइल डाउनलोड नहीं कर सकता।",
+ "Folders by file type": "फ़ाइल के प्रकार के अनुसार फ़ोल्डर",
+ "Give videos, music, apps and other files a folder of their own": "वीडियो, संगीत, ऐप और दूसरी फ़ाइलों को उनका अपना फ़ोल्डर दें",
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "फ़ाइलें सीधे आपके चुने हुए फ़ोल्डर में जाती हैं। मौजूदा फ़ाइलें वहीं रहती हैं, और टोरेंट सेव फ़ोल्डर का ही इस्तेमाल करते हैं।"
 }

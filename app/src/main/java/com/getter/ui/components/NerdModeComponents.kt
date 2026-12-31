@@ -1,7 +1,17 @@
 package com.getter.ui.components
 
+import com.getter.core.DownloadCategory
+import com.getter.core.DownloadManagerCore
+import com.getter.core.DownloadStatus
+import com.getter.core.MdmFileUtils
 import com.getter.core.PageCheck
+import com.getter.core.PreFlightProbeResult
+import com.getter.core.SaveFolder
+import com.getter.core.SegmentSnapshot
+import com.getter.core.SystemFileIntegration
+import com.getter.core.UserPreferencesManager
 import com.getter.core.isWebPageName
+import com.getter.core.tr
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -95,19 +105,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.DialogProperties
-import com.getter.core.DownloadCategory
 import com.getter.media.MediaPreferences
-import com.getter.core.DownloadManagerCore
-import com.getter.core.DownloadStatus
-import com.getter.core.MdmFileUtils
-import com.getter.core.PreFlightProbeResult
-import com.getter.core.SegmentSnapshot
-import com.getter.core.SystemFileIntegration
-import com.getter.core.UserPreferencesManager
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
-import com.getter.core.tr
 
 private val THREAD_PALETTE = listOf(
     Color(0xFF00E5FF),
@@ -719,6 +720,7 @@ fun PreFlightDownloadDialog(
 
     val defaultDirectory by UserPreferencesManager.downloadDirectory.collectAsState()
     val defaultTreeUri by UserPreferencesManager.downloadDirectoryTreeUri.collectAsState()
+    val categoryFolders by UserPreferencesManager.categoryFolders.collectAsState()
 
     var probeAttempt by remember { mutableIntStateOf(0) }
     var isProbing by remember { mutableStateOf(true) }
@@ -797,8 +799,9 @@ fun PreFlightDownloadDialog(
     }
 
     val isUsingCustomFolder = !customDirectoryPath.isNullOrBlank() || !customTreeUri.isNullOrBlank()
-    val displayedFolderPath = customDirectoryPath ?: defaultDirectory
-    val displayedTreeUri = customTreeUri ?: defaultTreeUri
+    val usualFolder = categoryFolders[selectedCategory] ?: SaveFolder("$defaultDirectory/${selectedCategory.folderName}", defaultTreeUri)
+    val displayedFolderPath = if (isUsingCustomFolder) customDirectoryPath.orEmpty() else usualFolder.path.orEmpty()
+    val displayedTreeUri = if (isUsingCustomFolder) customTreeUri else usualFolder.treeUri
 
     fun addDownload(startImmediately: Boolean) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
