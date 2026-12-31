@@ -374,8 +374,8 @@ class DownloadForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /**
-     * Android 15+ ends a dataSync service after 6 h in the background (per 24 h) and gives it a few seconds to
-     * stop. Pause every transfer and wait until each has saved its progress, then post the paused notification
+     * Only comes if Android limits this service after all (see [foregroundType]): it then ends it after 6 h in the
+     * background (per 24 h) and gives it a few seconds to stop. Pause every transfer and wait until each has saved its progress, then post the paused notification
      * from the real state. A new service can't start until the user opens Getter, so the notification's Resume
      * opens the app, and transfers paused here resume when it opens.
      */
@@ -457,12 +457,7 @@ class DownloadForegroundService : Service() {
             // startForeground (Android refuses it now, which is fine) or the app would be crashed for it.
             if (fgsRequired && !isForegroundStarted) {
                 runCatching {
-                    val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    } else {
-                        0
-                    }
-                    ServiceCompat.startForeground(this, NOTIFICATION_ID, buildSyncPlaceholderNotification(), fgsType)
+                    ServiceCompat.startForeground(this, NOTIFICATION_ID, buildSyncPlaceholderNotification(), foregroundType())
                     isForegroundStarted = true
                     isForeground = true
                 }
@@ -887,15 +882,20 @@ class DownloadForegroundService : Service() {
         return notification
     }
 
+    /**
+     * Android 15+ ends dataSync services after 6 hours in the background, which is too short for big torrents, seeding
+     * and recordings. specialUse services don't have that limit.
+     */
+    private fun foregroundType(): Int = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        else -> 0
+    }
+
     private fun promoteToForeground(notification: Notification) {
         if (!isForegroundStarted) {
             runCatching {
-                val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                } else {
-                    0
-                }
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, foregroundType())
                 isForegroundStarted = true
                 isForeground = true
                 ForegroundServiceLauncher.clearActionNeededNotification(applicationContext)

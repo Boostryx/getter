@@ -39,6 +39,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Tapping the address bar in the browser selects the whole address, so typing replaces it.
 - Sound files are saved as sound, whatever their link looks like, and MP3s are no longer converted again.
 - When no video is found behind a link, a button opens the page in Getter's browser, where most videos are found once they play.
+- Long downloads, torrents and seeding no longer stop after 6 hours in the background on Android 15 and newer.
 
 ## [1.1.0] - 2026-12-28
 
