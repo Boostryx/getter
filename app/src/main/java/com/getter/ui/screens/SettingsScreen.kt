@@ -114,6 +114,7 @@ import com.getter.ui.components.FileSafetySettingsCard
 import com.getter.ui.components.LanguagePickerDialog
 import com.getter.ui.components.LanguageSettingsRow
 import com.getter.ui.components.PowerNetworkSettingsContent
+import com.getter.ui.components.CategoryFoldersRow
 import com.getter.ui.components.SaveLocationSelectorRow
 import com.getter.ui.components.SettingsTopSupportCard
 import com.getter.ui.components.TorrentSettingsCard
@@ -559,6 +560,8 @@ internal fun SettingsScreen(
                                 }
                             } else null
                         )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        CategoryFoldersRow()
                     }
                 }
             }

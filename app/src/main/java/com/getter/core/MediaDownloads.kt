@@ -241,7 +241,8 @@ fun DownloadManagerCore.enqueueMediaDownload(
     request: MediaDownloadRequest,
     startImmediately: Boolean = true,
     // Save into this folder instead of the category folder (a playlist's own folder).
-    directoryPath: String? = null,
+    // Where to save it, when not in the usual folder of its type.
+    savePlace: SavePlace? = null,
     group: TaskGroup? = null
 ): String {
     init(context)
@@ -253,17 +254,8 @@ fun DownloadManagerCore.enqueueMediaDownload(
     val fileName = mediaFileNameFor(request)
     val mimeType = inferMimeType(fileName, format.url)
     val category = MdmFileUtils.classifyCategory(fileName, format.url, mimeType)
-    val treeUri = UserPreferencesManager.downloadDirectoryTreeUri.value
-    val destinationFile = if (directoryPath != null) {
-        resolveDestinationFile(
-            cleanFileName = fileName,
-            category = category,
-            customDirectoryPath = directoryPath,
-            useCategorySubfolder = false
-        )
-    } else {
-        resolveDestinationFile(cleanFileName = fileName, category = category)
-    }
+    val place = savePlace ?: SaveFolders.placeFor(category)
+    val destinationFile = resolveDestinationFile(fileName, place)
     val headers = format.headers
     val userAgent = mediaUserAgentFor(request)
     val referer = mediaRefererFor(request)
@@ -295,7 +287,7 @@ fun DownloadManagerCore.enqueueMediaDownload(
         extractorSourceUrl = source.encode(),
         downloadMode = format.mode,
         thumbnailUrl = request.item.thumbnailUrl,
-        destinationTreeUri = treeUri,
+        destinationTreeUri = place.folder.treeUri,
         customHeadersJson = encodeCustomHeadersJson(headers),
         createdAt = now,
         groupId = group?.id,
@@ -336,7 +328,7 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
     val folder = if (options.useFolder) {
         val sampleName = "playlist.$container"
         val category = MdmFileUtils.classifyCategory(sampleName, sampleName, inferMimeType(sampleName, sampleName))
-        File(File(UserPreferencesManager.downloadDirectory.value, category.folderName), MediaPlaylists.folderName(playlist)).absolutePath
+        SaveFolders.placeFor(category).subfolder(MediaPlaylists.folderName(playlist))
     } else {
         null
     }
@@ -373,7 +365,7 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
             container = container,
             incognito = incognito
         )
-        runCatching { enqueueMediaDownload(context, request, startImmediately, directoryPath = folder, group = group) }
+        runCatching { enqueueMediaDownload(context, request, startImmediately, savePlace = folder, group = group) }
             .onSuccess { added++ }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add playlist entry ${entry.index}: $it") }
     }
@@ -425,7 +417,7 @@ fun DownloadManagerCore.enqueueVideoLinks(
     fun cookiesFor(url: String) = if (fromIncognito) null else runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
     val container = options.container.lowercase(Locale.ROOT)
     val selector = MediaPlaylists.selectorFor(options.maxHeight, options.audioOnly, container)
-    val folder = category?.let { File(UserPreferencesManager.downloadDirectory.value, it.folderName).absolutePath }
+    val folder = category?.let(SaveFolders::placeFor)
     fun addVideo(url: String): Boolean {
         val title = MediaPlaylists.placeholderTitle(url)
         val format = toolsFormat(url, options, selector)
@@ -579,6 +571,7 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
     val destinationPath: String
     val mimeType: String
     val category: DownloadCategory
+    var treeUri = task.destinationTreeUri
     if (restart) {
         // Keep the download's current name (it is already unique, and may have been edited);
         // only the extension follows the newly picked container.
@@ -589,7 +582,14 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
         val destination = if (fileName.equals(oldFile.name, ignoreCase = true)) {
             oldFile
         } else {
-            resolveDestinationFile(cleanFileName = fileName, category = category)
+            // Of another type now, it moves to that type's folder, unless it was saved in a special one.
+            val place = if (category != task.category && isSavedIn(SaveFolders.placeFor(task.category), task)) {
+                SaveFolders.placeFor(category)
+            } else {
+                SavePlace(SaveFolder(oldFile.parent, task.destinationTreeUri))
+            }
+            treeUri = place.folder.treeUri
+            resolveDestinationFile(fileName, place)
         }
         title = destination.name
         destinationPath = destination.absolutePath
@@ -638,9 +638,11 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
             customHeadersJson = encodeCustomHeadersJson(format.headers),
             errorMessage = null
         )
+        dao.updateTaskTree(taskId, treeUri)
         dao.updateTaskStatus(taskId = taskId, status = DownloadStatus.QUEUED.name, errorCode = null, errorMessage = null)
         updateInMemoryTask(taskId) {
             it.copy(
+                destinationTreeUri = treeUri,
                 title = title,
                 url = format.url,
                 refererUrl = referer,

@@ -597,14 +597,13 @@ object DownloadManagerCore {
         val mimeType = preFlight?.mimeType?.takeIf { it.isNotBlank() } ?: inferMimeType(resolvedTitle, url)
         val category = overrideCategory ?: MdmFileUtils.classifyCategory(resolvedTitle, url, mimeType)
         val cleanCustomDir = customDirectoryPath?.trim()?.takeIf { it.isNotBlank() }
-        val effectiveTreeUri = customTreeUri?.trim()?.takeIf { it.isNotBlank() }
-            ?: if (cleanCustomDir == null) UserPreferencesManager.downloadDirectoryTreeUri.value else null
-        val destinationFile = resolveDestinationFile(
-            cleanFileName = resolvedTitle,
-            category = category,
-            customDirectoryPath = cleanCustomDir,
-            useCategorySubfolder = cleanCustomDir == null
-        )
+        val cleanCustomTree = customTreeUri?.trim()?.takeIf { it.isNotBlank() }
+        val place = if (cleanCustomDir == null && cleanCustomTree == null) {
+            SaveFolders.placeFor(category)
+        } else {
+            SavePlace(SaveFolder(cleanCustomDir, cleanCustomTree))
+        }
+        val destinationFile = resolveDestinationFile(resolvedTitle, place)
         val now = System.currentTimeMillis()
         val initialStatus = if (startImmediately) DownloadStatus.QUEUED else DownloadStatus.PAUSED
         val initialMessage = if (startImmediately) null else DEFERRED_QUEUE_MESSAGE
@@ -635,7 +634,7 @@ object DownloadManagerCore {
             rawResponseHeaders = preFlight?.rawResponseHeaders,
             serverETag = preFlight?.eTag,
             thumbnailUrl = thumbnailUrl?.takeIf { it.isNotBlank() },
-            destinationTreeUri = effectiveTreeUri,
+            destinationTreeUri = place.folder.treeUri,
             createdAt = now
         )
 
@@ -697,9 +696,6 @@ object DownloadManagerCore {
         val reservedPaths = HashSet<String>(cleanUrls.size)
         val baseTime = System.currentTimeMillis()
         val initialStatus = if (startImmediately) DownloadStatus.QUEUED else DownloadStatus.PAUSED
-        // Same as a single download: a save folder picked through the system picker gets the finished files.
-        val treeUri = UserPreferencesManager.downloadDirectoryTreeUri.value?.takeIf { it.isNotBlank() }
-
         cleanUrls.forEachIndexed { idx, rawUrl ->
             val taskId = UUID.randomUUID().toString()
             val taskTime = baseTime + idx
@@ -707,11 +703,8 @@ object DownloadManagerCore {
             val resolvedTitle = resolveCleanFileName(rawUrl, null)
             val mimeType = inferMimeType(resolvedTitle, rawUrl)
             val category = overrideCategory ?: MdmFileUtils.classifyCategory(resolvedTitle, rawUrl, mimeType)
-            val destinationFile = resolveDestinationFile(
-                cleanFileName = resolvedTitle,
-                category = category,
-                extraReservedPaths = reservedPaths
-            )
+            val place = SaveFolders.placeFor(category)
+            val destinationFile = resolveDestinationFile(resolvedTitle, place, extraReservedPaths = reservedPaths)
             reservedPaths.add(destinationFile.absolutePath)
             val initialMessage = if (startImmediately) null else DEFERRED_QUEUE_MESSAGE
             val session = if (fromIncognito) null else BrowserSession.forLink(appContext, rawUrl)
@@ -733,7 +726,7 @@ object DownloadManagerCore {
                 requestedThreads = sanitizedThreads,
                 supportsRanges = false,
                 errorMessage = initialMessage,
-                destinationTreeUri = treeUri,
+                destinationTreeUri = place.folder.treeUri,
                 createdAt = taskTime,
                 groupId = group?.id,
                 groupName = group?.name
@@ -1024,7 +1017,7 @@ object DownloadManagerCore {
         // A finished file in a folder picked by the user is a document, which can't be downloaded into:
         // go through a normal file again, it is moved to that folder when it's done.
         val newPath = if (task.destinationPath.startsWith("content://", ignoreCase = true)) {
-            resolveDestinationFile(task.title, task.category).absolutePath
+            resolveDestinationFile(task.title, SaveFolders.placeOfFinished(task)).absolutePath
         } else {
             task.destinationPath
         }
@@ -1485,8 +1478,8 @@ object DownloadManagerCore {
             .takeIf { it.isNotBlank() && it != "application/octet-stream" }
             ?: inferMimeType(cleanName, "")
         val category = MdmFileUtils.classifyCategory(cleanName, "", resolvedMime)
-        val treeUri = UserPreferencesManager.downloadDirectoryTreeUri.value
-        val destination = resolveDestinationFile(cleanFileName = cleanName, category = category)
+        val place = SaveFolders.placeFor(category)
+        val destination = resolveDestinationFile(cleanName, place)
         val size = stagedFile.length()
         withContext(Dispatchers.IO) {
             destination.parentFile?.mkdirs()
@@ -1509,7 +1502,7 @@ object DownloadManagerCore {
             mimeType = resolvedMime,
             destinationPath = destination.absolutePath,
             requestedThreads = 1,
-            destinationTreeUri = treeUri,
+            destinationTreeUri = place.folder.treeUri,
             createdAt = now
         )
         unsavedListChanges.added(taskId)

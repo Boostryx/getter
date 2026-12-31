@@ -25,37 +25,26 @@ private fun DownloadManagerCore.isDirectoryWritable(dir: File): Boolean {
     return ok
 }
 
+/** Getter's own folder, for places that can't be written to directly. Finished files are copied from here. */
+private fun DownloadManagerCore.stagingRoot(): File? = appContext?.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+
+/** A free name in [place], or in the same folders of Getter's own storage when that can't be written to. */
 internal fun DownloadManagerCore.resolveDestinationFile(
     cleanFileName: String,
-    category: DownloadCategory,
-    customDirectoryPath: String? = null,
-    useCategorySubfolder: Boolean = true,
+    place: SavePlace,
     extraReservedPaths: Set<String> = emptySet()
 ): File {
-    val cleanCustom = customDirectoryPath?.trim()?.takeIf { it.isNotBlank() }
-    val configuredRoot = File(cleanCustom ?: UserPreferencesManager.downloadDirectory.value)
-    val appFallbackRoot = appContext?.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
-        ?: configuredRoot
-
-    val targetDir = if (!useCategorySubfolder) {
-        when {
-            isDirectoryWritable(configuredRoot) -> configuredRoot
-            else -> {
-                if (appFallbackRoot.absolutePath != configuredRoot.absolutePath) warnStorageFallback(configuredRoot)
-                val categoryUnderApp = File(appFallbackRoot, category.folderName)
-                if (isDirectoryWritable(categoryUnderApp)) categoryUnderApp else appFallbackRoot
-            }
-        }
-    } else {
-        val categoryUnderConfigured = File(configuredRoot, category.folderName)
-        when {
-            isDirectoryWritable(categoryUnderConfigured) -> categoryUnderConfigured
-            isDirectoryWritable(configuredRoot) -> configuredRoot
-            else -> {
-                if (appFallbackRoot.absolutePath != configuredRoot.absolutePath) warnStorageFallback(configuredRoot)
-                val categoryUnderApp = File(appFallbackRoot, category.folderName)
-                if (isDirectoryWritable(categoryUnderApp)) categoryUnderApp else appFallbackRoot
-            }
+    val root = place.folder.path?.let(::File)
+    val directory = place.directory
+    val targetDir = when {
+        directory != null && isDirectoryWritable(directory) -> directory
+        root != null && isDirectoryWritable(root) -> root
+        else -> {
+            val staging = stagingRoot() ?: root ?: File(UserPreferencesManager.defaultDownloadDirPath())
+            // With a permission from the folder picker, the finished file still gets to its place.
+            if (root != null && root != staging && place.folder.treeUri.isNullOrBlank()) warnStorageFallback(root)
+            val sameFolders = File(staging, place.inside)
+            if (isDirectoryWritable(sameFolders)) sameFolders else staging
         }
     }
     val baseName = cleanFileName.substringBeforeLast(".", cleanFileName)
@@ -82,28 +71,25 @@ internal fun DownloadManagerCore.resolveDestinationFile(
     return candidate
 }
 
+/** Whether [task] is being saved in [place], directly or by way of Getter's own storage. */
+internal fun DownloadManagerCore.isSavedIn(place: SavePlace, task: DownloadTask): Boolean {
+    if (task.destinationTreeUri.orEmpty() != place.folder.treeUri.orEmpty()) return false
+    val parent = File(task.destinationPath).parentFile?.path ?: return false
+    val staged = stagingRoot()?.let { if (place.inside.isEmpty()) it else File(it, place.inside) }
+    return listOfNotNull(place.directory, staged).any { it.path.equals(parent, ignoreCase = true) }
+}
+
 internal fun DownloadManagerCore.findExistingFileOnStorage(
     cleanFileName: String,
     category: DownloadCategory,
     customDirectoryPath: String? = null
 ): File? {
-    val cleanCustom = customDirectoryPath?.trim()?.takeIf { it.isNotBlank() }
-    val configuredRoot = File(cleanCustom ?: UserPreferencesManager.downloadDirectory.value)
-    val appFallbackRoot = appContext?.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
-    val candidates = linkedSetOf<File>().apply {
-        if (cleanCustom != null) {
-            add(File(configuredRoot, cleanFileName))
-            add(File(File(configuredRoot, category.folderName), cleanFileName))
-        } else {
-            add(File(File(configuredRoot, category.folderName), cleanFileName))
-            add(File(configuredRoot, cleanFileName))
-        }
-        if (appFallbackRoot != null && appFallbackRoot.absolutePath != configuredRoot.absolutePath) {
-            add(File(File(appFallbackRoot, category.folderName), cleanFileName))
-            add(File(appFallbackRoot, cleanFileName))
-        }
-    }
-    return candidates.firstOrNull { it.exists() && it.isFile && it.length() > 0L }
+    val root = customDirectoryPath?.trim()?.takeIf { it.isNotBlank() } ?: UserPreferencesManager.downloadDirectory.value
+    val folders = listOfNotNull(
+        if (customDirectoryPath.isNullOrBlank()) SaveFolders.placeFor(category).directory else null,
+        File(root, category.folderName), File(root), stagingRoot()?.let { File(it, category.folderName) }, stagingRoot()
+    )
+    return folders.map { File(it, cleanFileName) }.firstOrNull { it.isFile && it.length() > 0L }
 }
 
 /** Moves the task's file (or its partial file) to [newName]; returns the new path, or null on failure. */

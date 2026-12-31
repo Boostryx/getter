@@ -40,12 +40,13 @@ object SystemFileIntegration {
         val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         if (releaseUnusedPriorGrants) {
             runCatching {
-                val activePrefsTree = UserPreferencesManager.downloadDirectoryTreeUri.value
+                val activeTrees = UserPreferencesManager.categoryFolders.value.values.map { it.treeUri } +
+                    UserPreferencesManager.downloadDirectoryTreeUri.value
                 val persisted = resolver.persistedUriPermissions
                 if (persisted.size > 32) {
                     persisted.forEach { perm ->
                         val pStr = perm.uri.toString()
-                        if (pStr != treeUri.toString() && pStr != activePrefsTree) {
+                        if (pStr != treeUri.toString() && pStr !in activeTrees) {
                             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                             runCatching { resolver.releasePersistableUriPermission(perm.uri, flags) }
                         }
@@ -158,15 +159,17 @@ object SystemFileIntegration {
         sourceFile: File,
         treeUriString: String,
         displayName: String,
-        mimeType: String
+        mimeType: String,
+        // The folders in the picked one, such as "Video/My playlist". They are made when they are missing.
+        inside: String = ""
     ): Uri? {
         if (!sourceFile.exists() || !sourceFile.isFile) return null
         val resolver = context.contentResolver
         var createdUri: Uri? = null
         return try {
             val treeUri = Uri.parse(treeUriString)
-            val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
-            val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+            val parentDocUri = resolveOrCreateSafSubfolder(context, treeUri, inside.split('/'))
+                ?: DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
             val resolvedMime = mimeType.ifBlank {
                 MdmFileUtils.guessMimeTypeFromExtension(sourceFile.extension)
             }
@@ -239,6 +242,8 @@ object SystemFileIntegration {
         }
     }
 
+    // One at a time: two files that finish together would each make the folder.
+    @Synchronized
     fun resolveOrCreateSafSubfolder(
         context: Context,
         rootTreeUri: Uri,
@@ -543,13 +548,29 @@ object SystemFileIntegration {
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
+    /** The folder of a file that was copied into a picked folder. Only the phone's own storage and SD cards name it in the id. */
+    private fun parentDocumentId(path: String): String? {
+        val uri = Uri.parse(path)
+        if (uri.authority != STORAGE_AUTHORITY) return null
+        return DocumentsContract.getDocumentId(uri).takeIf { '/' in it }?.substringBeforeLast('/')
+    }
+
+    /** What the folder picker calls a folder in the phone's own storage, or null for others. */
+    fun documentUriOf(path: String): Uri? {
+        val root = android.os.Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
+        if (!path.startsWith("$root/")) return null
+        return DocumentsContract.buildDocumentUri(STORAGE_AUTHORITY, "primary:" + path.removePrefix("$root/").trimEnd('/'))
+    }
+
+    private const val STORAGE_AUTHORITY = "com.android.externalstorage.documents"
+
     fun openContainingFolder(context: Context, task: DownloadTask) {
         if (!task.destinationTreeUri.isNullOrBlank()) {
             val openedPickedTree = runCatching {
                 val treeUri = Uri.parse(task.destinationTreeUri)
                 val docUri = DocumentsContract.buildDocumentUriUsingTree(
                     treeUri,
-                    DocumentsContract.getTreeDocumentId(treeUri)
+                    parentDocumentId(task.destinationPath) ?: DocumentsContract.getTreeDocumentId(treeUri)
                 )
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)

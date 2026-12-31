@@ -126,6 +126,7 @@ object UserPreferencesManager {
     internal const val KEY_WIFI_ONLY = "pref_wifi_only_v2"
     internal const val KEY_DOWNLOAD_DIR = "pref_download_dir_v2"
     internal const val KEY_DOWNLOAD_DIR_TREE_URI = "pref_download_dir_tree_uri_v11"
+    internal const val KEY_CATEGORY_FOLDERS = "pref_category_folders"
     internal const val KEY_SHOW_FILE_PREVIEWS = "pref_show_file_previews_v11"
     internal const val KEY_NERD_MODE = "pref_nerd_mode_v3"
 
@@ -292,6 +293,10 @@ object UserPreferencesManager {
 
     private val _downloadDirectoryTreeUri = MutableStateFlow<String?>(null)
     val downloadDirectoryTreeUri: StateFlow<String?> = _downloadDirectoryTreeUri.asStateFlow()
+
+    /** Folders the user picked for single file types. The other types use their folder in the save folder. */
+    private val _categoryFolders = MutableStateFlow<Map<DownloadCategory, SaveFolder>>(emptyMap())
+    val categoryFolders: StateFlow<Map<DownloadCategory, SaveFolder>> = _categoryFolders.asStateFlow()
 
     private val _nerdModeEnabled = MutableStateFlow(false)
     val nerdModeEnabled: StateFlow<Boolean> = _nerdModeEnabled.asStateFlow()
@@ -549,6 +554,7 @@ object UserPreferencesManager {
                 ?: defaultDownloadDirPath()
             _downloadDirectoryTreeUri.value = shared.getString(KEY_DOWNLOAD_DIR_TREE_URI, null)
                 ?.takeIf { it.isNotBlank() }
+            _categoryFolders.value = SaveFolders.decode(shared.getString(KEY_CATEGORY_FOLDERS, null))
             _nerdModeEnabled.value = shared.getBoolean(KEY_NERD_MODE, false)
 
             _globalSpeedLimitKbps.value = shared.getInt(KEY_GLOBAL_SPEED_LIMIT_KBPS, 0).coerceAtLeast(0)
@@ -766,6 +772,13 @@ object UserPreferencesManager {
             }
             apply()
         }
+    }
+
+    /** Null puts the files of [category] into the save folder again. */
+    fun setCategoryFolder(category: DownloadCategory, folder: SaveFolder?) {
+        val folders = if (folder == null) _categoryFolders.value - category else _categoryFolders.value + (category to folder)
+        _categoryFolders.value = folders
+        prefs?.edit()?.putString(KEY_CATEGORY_FOLDERS, SaveFolders.encode(folders))?.apply()
     }
 
     fun resetDownloadDirectory() {

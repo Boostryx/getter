@@ -188,18 +188,14 @@ internal suspend fun TorrentEngineManager.performExportToPublicDownloads(
             for ((src, relPath) in sourceEntries) {
                 val parentSegments = sanitizeRelativeSegments(relPath.substringBeforeLast('/', ""))
                     .ifEmpty { if (sourceEntries.size > 1) listOf(safeTorrentFolder) else emptyList() }
-                val targetTreeUri = SystemFileIntegration.resolveOrCreateSafSubfolder(
-                    context = ctx,
-                    rootTreeUri = Uri.parse(customTreeUri),
-                    relativeSubfolders = parentSegments
-                )?.toString() ?: customTreeUri
                 val mime = com.getter.core.MdmFileUtils.guessMimeTypeFromExtension(src.extension)
                 val ok = SystemFileIntegration.exportFileToSafTree(
                     context = ctx,
                     sourceFile = src,
-                    treeUriString = targetTreeUri,
+                    treeUriString = customTreeUri,
                     displayName = src.name,
-                    mimeType = mime
+                    mimeType = mime,
+                    inside = parentSegments.joinToString("/")
                 ) != null
                 if (ok) exportedCount++
             }

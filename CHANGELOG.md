@@ -9,6 +9,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - When a link you share or paste leads to a web page, Getter offers to look for a video on it, whatever the site.
 - Download without asking: pick your preferred quality, or audio only, in Settings > Media Downloads and videos start in it right away. If a video doesn't have it, you choose as usual. The search runs in the background with a small notice, so you can go on browsing.
 - Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
+- A folder of its own for each file type, such as videos on the SD card and music in your Music folder: Settings > Save Folder > Folders by file type.
 - "Later" for videos and playlists: add them to your downloads now and start them when you want.
 - Choose the language of the sound when a video comes in several, or keep more than one in the same video.
 - Subtitles of many more videos: also those that a stream or the page's player brings along.
@@ -23,6 +24,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.
 - Holding a link to a video in the browser and tapping "Download with Getter" finds the video instead of calling it a web page.
 - "Open page" no longer leads back to the same window again and again.
+- Files saved to an SD card or another picked folder are sorted into Video, Music and so on again, and playlists and torrents keep their folders there.
 - Some servers refused downloads started in Getter's browser.
 - Links you paste, share or add in a batch use your sign-ins from Getter's browser, so members-only files no longer fail with error 403. Turn this off with "Use my browser sign-in" in Settings > Media Downloads.
 - Sites that hand out a cookie on the way to the file and want it back no longer refuse the download.

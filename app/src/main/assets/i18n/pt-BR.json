@@ -1683,5 +1683,8 @@
  "Almost as good, and also plays on iPhones and in most cars": "Quase tão bom, e também toca em iPhones e na maioria dos carros",
  "Song details and cover": "Dados da música e capa",
  "Writes title, artist, album and cover into sound files, for your music player": "Grava título, artista, álbum e capa nos arquivos de áudio, para o seu player de música",
- "The site's storage is switched off, so nobody can download this file right now.": "O armazenamento do site está desativado, então ninguém pode baixar este arquivo agora."
+ "The site's storage is switched off, so nobody can download this file right now.": "O armazenamento do site está desativado, então ninguém pode baixar este arquivo agora.",
+ "Folders by file type": "Pastas por tipo de arquivo",
+ "Give videos, music, apps and other files a folder of their own": "Dê a vídeos, músicas, apps e outros arquivos uma pasta própria",
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Os arquivos vão direto para a pasta escolhida. Os que você já tem ficam onde estão, e os torrents continuam usando a pasta de salvamento."
 }

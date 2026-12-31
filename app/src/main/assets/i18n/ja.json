@@ -1704,5 +1704,8 @@
  "Almost as good, and also plays on iPhones and in most cars": "ほぼ同じ音質で、iPhone やほとんどの車でも再生できます",
  "Song details and cover": "曲の情報とジャケット",
  "Writes title, artist, album and cover into sound files, for your music player": "音楽プレーヤー用に、タイトル、アーティスト、アルバム、ジャケットを音声ファイルに書き込みます",
- "The site's storage is switched off, so nobody can download this file right now.": "サイトのストレージが停止されているため、現在このファイルは誰もダウンロードできません。"
+ "The site's storage is switched off, so nobody can download this file right now.": "サイトのストレージが停止されているため、現在このファイルは誰もダウンロードできません。",
+ "Folders by file type": "ファイルの種類別フォルダー",
+ "Give videos, music, apps and other files a folder of their own": "動画、音楽、アプリなどのファイルにそれぞれ専用のフォルダーを設定します",
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "ファイルは選んだフォルダーに直接保存されます。既存のファイルは移動せず、トレントは引き続き保存フォルダーを使います。"
 }

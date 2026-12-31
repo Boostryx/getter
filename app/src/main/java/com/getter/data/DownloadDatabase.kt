@@ -305,6 +305,9 @@ interface DownloadDao {
     @Query("UPDATE download_tasks SET extractorSourceUrl = :source WHERE id = :taskId")
     suspend fun updateTaskSource(taskId: String, source: String)
 
+    @Query("UPDATE download_tasks SET destinationTreeUri = :treeUri WHERE id = :taskId")
+    suspend fun updateTaskTree(taskId: String, treeUri: String?)
+
     @Query("UPDATE download_tasks SET groupId = :groupId, groupName = :groupName, updatedAt = :updatedAt WHERE id = :taskId")
     suspend fun updateTaskGroup(taskId: String, groupId: String?, groupName: String?, updatedAt: Long)
 
