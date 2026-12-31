@@ -811,19 +811,20 @@ object NetworkConnectionFactory {
         USE
     }
 
-    private data class ResolvedTarget(val url: String, val resolvedAtMs: Long)
+    private class ResolvedTarget(val url: String, val handedOut: RedirectCookies, val resolvedAtMs: Long)
 
     private const val RESOLVED_TARGET_TTL_MS = 4L * 60_000L
     private const val RESOLVED_TARGET_MAX_ENTRIES = 256
     private val resolvedTargets = ConcurrentHashMap<String, ResolvedTarget>()
 
-    /** Forgets where [rawUrl] redirected to, so the next request asks its server again. */
-    fun forgetResolvedTarget(rawUrl: String) {
-        resolvedTargets.keys.removeAll { it.startsWith(rawUrl + "\u0000") }
+    /** Forgets where the link of the download [taskId] redirected to, so the next request asks its server again. */
+    fun forgetResolvedTarget(taskId: String) {
+        resolvedTargets.keys.removeAll { it.startsWith(taskId + "\u0000") }
     }
 
-    private fun resolvedTargetKey(rawUrl: String, cookies: String?): String =
-        rawUrl + "\u0000" + (cookies?.hashCode() ?: 0)
+    /** Each download has its own: what a server hands out for an Incognito tab is not for the others. */
+    internal fun resolvedTargetKey(taskId: String, rawUrl: String, cookies: String?): String =
+        taskId + "\u0000" + rawUrl + "\u0000" + (cookies?.hashCode() ?: 0)
 
     fun syncProxyAuthenticator() {
         val type = UserPreferencesManager.proxyType.value
@@ -984,18 +985,20 @@ object NetworkConnectionFactory {
         maxRedirects: Int = 6,
         extraHeaders: Map<String, String> = emptyMap(),
         redirectCache: RedirectCache = RedirectCache.OFF,
+        // The download that remembers where the link leads. Without it, nothing is remembered.
+        taskId: String? = null,
         // Browsers say where a request comes from when a player on the page asks, but not for a download.
         // Some servers refuse a download that does.
         sendOrigin: Boolean = false
     ): HttpURLConnection {
-        val cacheKey = resolvedTargetKey(rawUrl, cookies)
-        if (redirectCache == RedirectCache.USE) {
+        val cacheKey = if (taskId == null || redirectCache == RedirectCache.OFF) null else resolvedTargetKey(taskId, rawUrl, cookies)
+        if (cacheKey != null && redirectCache == RedirectCache.USE) {
             val cached = resolvedTargets[cacheKey]
                 ?.takeIf { System.currentTimeMillis() - it.resolvedAtMs <= RESOLVED_TARGET_TTL_MS }
             if (cached != null) {
                 val viaCache = runCatching {
                     walkRedirects(
-                        originUrl = rawUrl, startUrl = cached.url, method = method, rangeHeader = rangeHeader,
+                        originUrl = rawUrl, startUrl = cached.url, handedOut = cached.handedOut, method = method, rangeHeader = rangeHeader,
                         cookies = cookies, userAgent = userAgent, refererUrl = refererUrl,
                         readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders,
                         sendOrigin = sendOrigin
@@ -1011,18 +1014,19 @@ object NetworkConnectionFactory {
             }
         }
 
+        val handedOut = RedirectCookies()
         val conn = walkRedirects(
-            originUrl = rawUrl, startUrl = rawUrl, method = method, rangeHeader = rangeHeader,
+            originUrl = rawUrl, startUrl = rawUrl, handedOut = handedOut, method = method, rangeHeader = rangeHeader,
             cookies = cookies, userAgent = userAgent, refererUrl = refererUrl,
             readTimeoutMs = readTimeoutMs, maxRedirects = maxRedirects, extraHeaders = extraHeaders,
             sendOrigin = sendOrigin
         )
-        if (redirectCache != RedirectCache.OFF) {
+        if (cacheKey != null) {
             val finalUrl = finalUrlOf(conn).orEmpty()
             val code = runCatching { conn.responseCode }.getOrDefault(-1)
             if (code in 200..299 && finalUrl.isNotBlank() && finalUrl != rawUrl) {
                 if (resolvedTargets.size >= RESOLVED_TARGET_MAX_ENTRIES) resolvedTargets.clear()
-                resolvedTargets[cacheKey] = ResolvedTarget(finalUrl, System.currentTimeMillis())
+                resolvedTargets[cacheKey] = ResolvedTarget(finalUrl, handedOut, System.currentTimeMillis())
             } else if (finalUrl == rawUrl) {
                 resolvedTargets.remove(cacheKey)
             }
@@ -1033,6 +1037,7 @@ object NetworkConnectionFactory {
     private fun walkRedirects(
         originUrl: String,
         startUrl: String,
+        handedOut: RedirectCookies,
         method: String,
         rangeHeader: String?,
         cookies: String?,
@@ -1072,11 +1077,10 @@ object NetworkConnectionFactory {
                 if (!rangeHeader.isNullOrBlank()) {
                     setRequestProperty("Range", rangeHeader)
                 }
-                if (keepCookies) {
-                    val allowed = cookies?.takeIf { it.isNotBlank() }
-                        ?.let { if (isOtherHost) cookiesForOtherHost(it, browserCookies(originUrl), browserCookies(currentUrl)) else it }
-                    allowed?.let { setRequestProperty("Cookie", it) }
-                }
+                val allowed = cookies?.takeIf { it.isNotBlank() && keepCookies }
+                    ?.let { if (isOtherHost) cookiesForOtherHost(it, browserCookies(originUrl), browserCookies(currentUrl)) else it }
+                val withNew = if (parsedCurrent == null) allowed else handedOut.headerFor(parsedCurrent, allowed)
+                withNew?.let { setRequestProperty("Cookie", it) }
                 setRequestProperty("User-Agent", userAgent?.takeIf { it.isNotBlank() } ?: defaultUserAgent(currentHost))
                 refererUrl?.takeIf { it.isNotBlank() }?.let { ref ->
                     setRequestProperty("Referer", ref)
@@ -1117,6 +1121,8 @@ object NetworkConnectionFactory {
                 code == 308
             if (isRedirect) {
                 val location = conn.getHeaderField("Location")
+                val newCookies = conn.headerFields.filterKeys { it.equals("Set-Cookie", ignoreCase = true) }.values.flatten()
+                handedOut.remember(URL(currentUrl), newCookies)
                 runCatching { conn.disconnect() }
                 if (redirects >= maxRedirects) {
                     throw IOException("Too many redirects ($maxRedirects)")

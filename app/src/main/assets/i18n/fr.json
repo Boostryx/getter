@@ -1678,5 +1678,6 @@
  "Not offered in your preferred quality ({0})": "Non proposée dans votre qualité préférée ({0})",
  "Almost as good, and also plays on iPhones and in most cars": "Presque aussi bon, et lu aussi par les iPhone et la plupart des voitures",
  "Song details and cover": "Infos du morceau et pochette",
- "Writes title, artist, album and cover into sound files, for your music player": "Écrit le titre, l'artiste, l'album et la pochette dans les fichiers audio, pour votre lecteur de musique"
+ "Writes title, artist, album and cover into sound files, for your music player": "Écrit le titre, l'artiste, l'album et la pochette dans les fichiers audio, pour votre lecteur de musique",
+ "The site's storage is switched off, so nobody can download this file right now.": "Le stockage du site est désactivé : personne ne peut télécharger ce fichier pour le moment."
 }

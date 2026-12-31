@@ -184,7 +184,8 @@ private suspend fun DownloadManagerCore.executeSingleStreamOnce(
                             NetworkConnectionFactory.RedirectCache.USE
                         } else {
                             NetworkConnectionFactory.RedirectCache.OFF
-                        }
+                        },
+                        taskId = task.id
                     )
                     NetworkConnectionFactory.registerTaskConnection(task.id, connection)
                     val responseCode = connection.responseCode

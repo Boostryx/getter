@@ -96,7 +96,7 @@ private fun DownloadManagerCore.reconnectIfStalled(task: DownloadTask, totalByte
     updateInMemoryTask(task.id) { current ->
         if (current.status == DownloadStatus.DOWNLOADING) current.copy(errorMessage = "Reconnecting…") else current
     }
-    NetworkConnectionFactory.forgetResolvedTarget(task.url)
+    NetworkConnectionFactory.forgetResolvedTarget(task.id)
     NetworkConnectionFactory.cancelTaskConnections(task.id)
 }
 

@@ -424,12 +424,14 @@ object DownloadManagerCore {
             }
             val debridResult = debridAttempt.getOrNull()
             val effectiveUrl = debridResult?.directUrl ?: url
-            val effectiveCookies = if (debridResult != null) null else cookies
+            // Links from the browser always say which browser it was.
+            val session = if (cookies == null && userAgent == null) BrowserSession.forLink(appContext, effectiveUrl) else null
+            val effectiveCookies = if (debridResult != null) null else cookies ?: session?.cookies
 
             val probe = probeRemoteResource(
                 url = effectiveUrl,
                 cookies = effectiveCookies,
-                userAgent = userAgent,
+                userAgent = userAgent ?: session?.userAgent,
                 refererUrl = if (debridResult != null) null else refererUrl
             )
             val resolvedName = resolveCleanFileName(
@@ -468,7 +470,8 @@ object DownloadManagerCore {
                 eTag = probe.eTag,
                 isHtmlWarning = isHtml,
                 debridProvider = debridResult?.providerName,
-                loginSite = probe.loginSite
+                loginSite = probe.loginSite,
+                isStorageOff = probe.isStorageOff
             )
         }
     }
@@ -605,6 +608,7 @@ object DownloadManagerCore {
         val now = System.currentTimeMillis()
         val initialStatus = if (startImmediately) DownloadStatus.QUEUED else DownloadStatus.PAUSED
         val initialMessage = if (startImmediately) null else DEFERRED_QUEUE_MESSAGE
+        val session = if (cookies == null && userAgent == null) BrowserSession.forLink(appContext, url) else null
 
         val initialTask = DownloadTask(
             id = taskId,
@@ -619,8 +623,8 @@ object DownloadManagerCore {
             category = category,
             mimeType = mimeType,
             destinationPath = destinationFile.absolutePath,
-            cookies = cookies,
-            userAgent = userAgent,
+            cookies = cookies ?: session?.cookies,
+            userAgent = userAgent ?: session?.userAgent,
             requestedThreads = sanitizedThreads,
             supportsRanges = preFlight?.supportsRanges ?: false,
             errorCode = null,
@@ -664,7 +668,9 @@ object DownloadManagerCore {
         startImmediately: Boolean,
         context: Context? = null,
         // How to save the videos behind links to video pages. Without it, every link is taken for a file.
-        videoOptions: MediaPlaylistOptions? = null
+        videoOptions: MediaPlaylistOptions? = null,
+        // The links come from an Incognito tab, so the sign-ins of the normal browser stay out of it.
+        fromIncognito: Boolean = false
     ): Int {
         context?.let { init(it) }
         val (videoUrls, cleanUrls) = urls
@@ -682,7 +688,7 @@ object DownloadManagerCore {
         val videoCount = if (context == null || videoOptions == null || videoUrls.isEmpty()) {
             0
         } else {
-            enqueueVideoLinks(context, videoUrls, videoOptions, overrideCategory, startImmediately, group)
+            enqueueVideoLinks(context, videoUrls, videoOptions, overrideCategory, startImmediately, group, fromIncognito)
         }
         if (cleanUrls.isEmpty()) return videoCount
 
@@ -708,6 +714,7 @@ object DownloadManagerCore {
             )
             reservedPaths.add(destinationFile.absolutePath)
             val initialMessage = if (startImmediately) null else DEFERRED_QUEUE_MESSAGE
+            val session = if (fromIncognito) null else BrowserSession.forLink(appContext, rawUrl)
 
             val task = DownloadTask(
                 id = taskId,
@@ -721,6 +728,8 @@ object DownloadManagerCore {
                 category = category,
                 mimeType = mimeType,
                 destinationPath = destinationFile.absolutePath,
+                cookies = session?.cookies,
+                userAgent = session?.userAgent,
                 requestedThreads = sanitizedThreads,
                 supportsRanges = false,
                 errorMessage = initialMessage,

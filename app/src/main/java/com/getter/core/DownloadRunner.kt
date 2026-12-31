@@ -200,6 +200,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 )
             }
 
+            if (probe.isStorageOff) throw IllegalStateException(StorageRefusal.MESSAGE)
             if (probe.responseCode == HttpURLConnection.HTTP_UNAUTHORIZED ||
                 probe.responseCode == HttpURLConnection.HTTP_FORBIDDEN ||
                 probe.responseCode == HttpURLConnection.HTTP_GONE
@@ -785,7 +786,7 @@ private suspend fun DownloadManagerCore.probeRemoteResourceWithRetry(
     var attempt = 1
     while (true) {
         try {
-            return probeRemoteResource(url, cookies, userAgent, refererUrl, extraHeaders)
+            return probeRemoteResource(url, cookies, userAgent, refererUrl, extraHeaders, taskId)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (retryHttp: RetryableHttpException) {

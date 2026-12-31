@@ -24,6 +24,9 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Holding a link to a video in the browser and tapping "Download with Getter" finds the video instead of calling it a web page.
 - "Open page" no longer leads back to the same window again and again.
 - Some servers refused downloads started in Getter's browser.
+- Links you paste, share or add in a batch use your sign-ins from Getter's browser, so members-only files no longer fail with error 403. Turn this off with "Use my browser sign-in" in Settings > Media Downloads.
+- Sites that hand out a cookie on the way to the file and want it back no longer refuse the download.
+- When a site's storage is switched off, Getter says so instead of calling the link expired.
 - When a download is passed on to another server of the same site, Getter no longer sends it logins and cookies that belong to the first one.
 - Videos with ad breaks or other changes in the middle are saved whole instead of being cut at the first one.
 - Finished videos that a site doesn't mark as finished can be downloaded instead of being called live broadcasts.

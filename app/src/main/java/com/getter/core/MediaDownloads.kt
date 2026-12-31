@@ -416,12 +416,13 @@ fun DownloadManagerCore.enqueueVideoLinks(
     options: MediaPlaylistOptions,
     category: DownloadCategory?,
     startImmediately: Boolean,
-    group: TaskGroup? = null
+    group: TaskGroup? = null,
+    fromIncognito: Boolean = false
 ): Int {
     init(context)
     MediaPreferences.init(context)
     val app = context.applicationContext
-    fun cookiesFor(url: String) = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+    fun cookiesFor(url: String) = if (fromIncognito) null else runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
     val container = options.container.lowercase(Locale.ROOT)
     val selector = MediaPlaylists.selectorFor(options.maxHeight, options.audioOnly, container)
     val folder = category?.let { File(UserPreferencesManager.downloadDirectory.value, it.folderName).absolutePath }
@@ -436,6 +437,7 @@ fun DownloadManagerCore.enqueueVideoLinks(
             userAgent = null,
             refererUrl = null,
             container = container,
+            incognito = fromIncognito,
             isTitleUnknown = true
         )
         return runCatching { enqueueMediaDownload(app, request, startImmediately, folder, group) }
@@ -445,7 +447,7 @@ fun DownloadManagerCore.enqueueVideoLinks(
     val (playlists, videos) = urls.partition { MediaPlaylists.isPlaylistOnly(it) }
     val added = videos.count(::addVideo)
     if (playlists.isNotEmpty()) scope.launch {
-        for (url in playlists) toastOnMain(addPlaylist(app, url, options, cookiesFor(url), startImmediately, ::addVideo))
+        for (url in playlists) toastOnMain(addPlaylist(app, url, options, cookiesFor(url), fromIncognito, startImmediately, ::addVideo))
     }
     return added
 }
@@ -456,11 +458,12 @@ private suspend fun DownloadManagerCore.addPlaylist(
     url: String,
     options: MediaPlaylistOptions,
     cookies: String?,
+    incognito: Boolean,
     startImmediately: Boolean,
     addVideo: (String) -> Boolean
 ): String {
     val page = MediaPlaylists.listingUrl(url)
-    val found = MediaExtractor.extractPlaylist(app, page, MediaExtractor.Request(pageUrl = page, cookies = cookies))
+    val found = MediaExtractor.extractPlaylist(app, page, MediaExtractor.Request(pageUrl = page, cookies = cookies, incognito = incognito))
     val list = found.playlist
         // The link only looked like one to a list.
         ?: return if (found.error == MediaExtractor.NO_PLAYLIST && !MediaPlaylists.isChannel(url) && addVideo(url)) {

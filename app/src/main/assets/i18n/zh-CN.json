@@ -1704,5 +1704,6 @@
  "Not offered in your preferred quality ({0})": "不提供您偏好的画质（{0}）",
  "Almost as good, and also plays on iPhones and in most cars": "音质几乎一样好，也能在 iPhone 和大多数汽车上播放",
  "Song details and cover": "歌曲信息和封面",
- "Writes title, artist, album and cover into sound files, for your music player": "将标题、歌手、专辑和封面写入音频文件，供音乐播放器使用"
+ "Writes title, artist, album and cover into sound files, for your music player": "将标题、歌手、专辑和封面写入音频文件，供音乐播放器使用",
+ "The site's storage is switched off, so nobody can download this file right now.": "该网站的存储已停用，目前没有人能下载此文件。"
 }

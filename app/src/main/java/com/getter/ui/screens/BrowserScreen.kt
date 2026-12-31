@@ -355,7 +355,7 @@ fun BrowserScreen(
     initialUrl: String = BrowserTab.DEFAULT_HOME_URL,
     refreshTargetTask: DownloadTask? = null,
     onCancelRefreshMode: () -> Unit = {},
-    onRedirectToBatchDownload: ((List<String>) -> Unit)? = null,
+    onRedirectToBatchDownload: ((List<String>, isIncognito: Boolean) -> Unit)? = null,
     onOpenTorrentSource: (
         source: String,
         cookies: String,
@@ -4692,7 +4692,7 @@ fun BrowserScreen(
             onDismiss = { grabbedLinks = null },
             onBatchDownload = { selectedUrls ->
                 grabbedLinks = null
-                onRedirectToBatchDownload?.invoke(selectedUrls)
+                onRedirectToBatchDownload?.invoke(selectedUrls, activeTab.isIncognito)
             }
         )
     }

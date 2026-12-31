@@ -56,7 +56,9 @@ data class PreFlightProbeResult(
     val isHtmlWarning: Boolean,
     val debridProvider: String? = null,
     /** The site that wants a user name and password first. What else is known then describes its refusal, not the file. */
-    val loginSite: String? = null
+    val loginSite: String? = null,
+    /** See [StorageRefusal]. */
+    val isStorageOff: Boolean = false
 ) {
     /** The server answered with an error instead of the file. */
     val isRefused: Boolean get() = responseCode !in 200..299 && loginSite == null

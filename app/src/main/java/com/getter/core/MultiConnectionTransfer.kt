@@ -621,7 +621,8 @@ private suspend fun DownloadManagerCore.downloadSegmentOnce(
                         refererUrl = task.refererUrl,
                         readTimeoutMs = 15_000,
                         extraHeaders = extraHeaders,
-                        redirectCache = NetworkConnectionFactory.RedirectCache.USE
+                        redirectCache = NetworkConnectionFactory.RedirectCache.USE,
+                        taskId = task.id
                     )
                     NetworkConnectionFactory.registerTaskConnection(task.id, connection)
                     val responseCode = connection.responseCode
