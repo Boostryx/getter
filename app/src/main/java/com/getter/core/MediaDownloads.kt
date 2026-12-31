@@ -2,6 +2,7 @@ package com.getter.core
 
 import android.content.Context
 import android.webkit.CookieManager
+import com.getter.media.LiveRecorder
 import com.getter.media.MediaClip
 import com.getter.media.MediaCutter
 import com.getter.media.MediaDownloadMode
@@ -105,6 +106,24 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
                 if (cur.status == DownloadStatus.DOWNLOADING && cur.errorMessage != message) cur.copy(errorMessage = message) else cur
             }
         }
+
+        override fun onRecording(isGoingWell: Boolean) {
+            // A long recording may need a new address many times.
+            if (isGoingWell) autoRefreshAttemptsByTaskId.remove(task.id)
+            val known = MediaSourceRef.decode(task.extractorSourceUrl)
+            if (isGoingWell || known == null || (known.isLive && lastTotal <= 0L)) return
+            lastTotal = -1L
+            val source = known.copy(isLive = true).encode()
+            updateInMemoryTask(task.id) { it.copy(extractorSourceUrl = source, totalBytes = -1L) }
+            scope.launch {
+                runCatching {
+                    dao?.updateTaskSource(task.id, source)
+                    dao?.updateTaskTotalBytes(task.id, -1L)
+                }
+            }
+        }
+
+        override fun onRecordingStopped(reason: String) = toastOnMain(trDynamic(reason))
 
         override fun onTitle(title: String) {
             val name = title + "." + File(task.destinationPath).extension
@@ -261,8 +280,6 @@ fun DownloadManagerCore.enqueueMediaDownload(
     val headers = format.headers
     val userAgent = mediaUserAgentFor(request)
     val referer = mediaRefererFor(request)
-    // A live broadcast would record until storage runs out, so it isn't started.
-    if (request.item.isLive) throw MediaFailure(LIVE_BROADCAST_MESSAGE)
     val source = mediaSourceFor(request)
     val now = System.currentTimeMillis()
     val initialStatus = if (startImmediately) DownloadStatus.QUEUED else DownloadStatus.PAUSED
@@ -393,11 +410,11 @@ fun DownloadManagerCore.isVideoLink(url: String): Boolean =
     MediaPreferences.useYtdlp.value && MediaSniffer.isVideoPageUrl(url) &&
         (MediaSniffer.classify(url, null) != null || !MdmFileUtils.isDirectDownloadableUrl(url))
 
-/** The links of all downloads of whole files, with the pages their videos come from, to find out what is already there. */
+/** The links of all downloads of whole files that aren't recordings, with the pages their videos come from, to find out what is already there. */
 fun DownloadManagerCore.linksInList(): Set<String> = buildSet {
     for (task in activeDownloads.value) {
         val source = MediaSourceRef.decode(task.extractorSourceUrl)
-        if (source?.clip != null) continue
+        if (source?.clip != null || source?.isLive == true) continue
         add(normalizeComparableUrl(task.url))
         source?.pageUrl?.let { add(normalizeComparableUrl(it)) }
     }
@@ -493,7 +510,9 @@ fun DownloadManagerCore.findExistingMediaDuplicate(request: MediaDownloadRequest
     val tasks = activeDownloads.value
     tasks.firstOrNull { task ->
         val earlier = MediaSourceRef.decode(task.extractorSourceUrl)
-        task.url == request.format.url && earlier != null && earlier.height == source.height &&
+        // Of a live stream, each recording is another one, unless the earlier one still runs.
+        (!source.isLive || isRecording(task)) &&
+            task.url == request.format.url && earlier != null && earlier.height == source.height &&
             earlier.audioOnly == source.audioOnly && earlier.selector == source.selector &&
             earlier.sounds.map { it.key } == source.sounds.map { it.key } && earlier.clip == source.clip
     }?.let { return DuplicateMatch(DuplicateMatchType.SAME_URL, matchedTask = it, matchedFileName = it.title) }
@@ -531,7 +550,9 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     song = if (request.format.isAudioOnly) request.item.song else null,
     placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null,
     clip = request.clip,
-    availableAt = request.format.availableAt
+    availableAt = request.format.availableAt,
+    isLive = request.item.isLive,
+    recordLimitGb = if (request.item.isLive) MediaPreferences.recordLimitGb else null
 )
 
 /** To save only [clip] of the file behind a direct link. */
@@ -588,6 +609,31 @@ fun DownloadManagerCore.clipOf(taskId: String): MediaClip? =
 
 internal fun clipOf(task: DownloadTask): MediaClip? = MediaSourceRef.decode(task.extractorSourceUrl)?.clip
 
+/** Whether [task] records a live stream. */
+internal fun isRecording(task: DownloadTask): Boolean = task.status != DownloadStatus.COMPLETED && isLiveSource(task.extractorSourceUrl)
+
+internal fun isLiveSource(source: String?): Boolean =
+    source != null && "\"live\"" in source && MediaSourceRef.decode(source)?.isLive == true
+
+/** Ends the recording [taskId] and saves what there is, also when it is paused or has failed. */
+fun DownloadManagerCore.stopRecording(taskId: String) {
+    val ctx = appContext ?: return
+    scope.launch {
+        LiveRecorder.stop(MediaDownloader.workDir(ctx, taskId))
+        if (runningJobs[taskId]?.isActive != true) resumeDownload(taskId)
+    }
+}
+
+/** For a stream that can't be reached any more. False when nothing of it was recorded. */
+internal suspend fun DownloadManagerCore.saveLostRecording(task: DownloadTask): Boolean {
+    val work = MediaDownloader.workDir(appContext ?: return false, task.id)
+    if (task.downloadedBytes <= 0 || !LiveRecorder.hasRecording(work)) return false
+    LiveRecorder.stop(work)
+    downloadDao?.updateTaskStatus(taskId = task.id, status = DownloadStatus.QUEUED.name, errorCode = null, errorMessage = LiveRecorder.SAVING)
+    updateInMemoryTask(task.id) { it.copy(status = DownloadStatus.QUEUED, errorCode = null, errorMessage = LiveRecorder.SAVING) }
+    return true
+}
+
 /** Whether trying [task] again can't help: the video has no such part. */
 internal fun isPartMissing(task: DownloadTask): Boolean = task.status == DownloadStatus.FAILED && task.errorMessage == MediaCutter.TOO_SHORT
 
@@ -611,8 +657,9 @@ fun DownloadManagerCore.refreshPageUrlFor(task: DownloadTask): String? {
 fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: String, request: MediaDownloadRequest): Boolean {
     init(context)
     MediaPreferences.init(context)
-    if (request.item.isLive) return false
     val task = _activeDownloads.value.firstOrNull { it.id == taskId } ?: return false
+    val isRecording = isRecording(task)
+    if (request.item.isLive != isRecording) return false
     if (task.status != DownloadStatus.NEEDS_REFRESH &&
         task.status != DownloadStatus.FAILED &&
         task.status != DownloadStatus.PAUSED
@@ -631,6 +678,8 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
         pickedClip = request.clip
     )
     if (action == MediaRefreshPolicy.Action.NEW_DOWNLOAD) return false
+    // What is recorded can't be loaded again.
+    if (isRecording && action == MediaRefreshPolicy.Action.RESTART && task.downloadedBytes > 0) return false
 
     val restart = action == MediaRefreshPolicy.Action.RESTART
     val newSource = mediaSourceFor(request)

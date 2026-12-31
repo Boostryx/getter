@@ -58,6 +58,10 @@ interface MediaTransferHost {
     /** The [quality] of a finished sound file. */
     fun onSoundSaved(quality: String)
     fun setConnections(count: Int)
+    /** This is a live stream. [isGoingWell] when some of it was recorded since the last call. */
+    fun onRecording(isGoingWell: Boolean)
+    /** The recording ended by itself, for this reason. */
+    fun onRecordingStopped(reason: String)
     fun onFinalizing(message: String)
     fun currentLimitKbps(): Int
     suspend fun awaitNetwork()
@@ -197,13 +201,13 @@ object MediaDownloader {
 
     private const val SONG_FILE = "song.json"
 
-    private data class Track(val name: String, val playlist: HlsMediaPlaylist) {
+    internal data class Track(val name: String, val playlist: HlsMediaPlaylist) {
         val dir: String get() = name
         val fileName: String get() = if (name == "v") "video" else "audio" + name.drop(1)
         val isFmp4: Boolean get() = playlist.isFragmentedMp4
     }
 
-    private suspend fun loadMedia(url: String, session: MediaHttp.Session, taskId: String, allowStored: Boolean = true): Pair<HlsMediaPlaylist, HlsMaster?> {
+    internal suspend fun loadMedia(url: String, session: MediaHttp.Session, taskId: String, allowStored: Boolean = true): Pair<HlsMediaPlaylist, HlsMaster?> {
         val (text, finalUrl) = withContext(Dispatchers.IO) { MediaHttp.fetchText(url, session, taskId, allowStored) }
         if (!HlsParser.isPlaylist(text)) throw MediaLinkExpiredException(403, "The video link expired. Open the video's page again to refresh it")
         if (!HlsParser.isMaster(text)) return HlsParser.parseMedia(text, finalUrl) to null
@@ -234,8 +238,18 @@ object MediaDownloader {
         }.getOrNull()?.takeIf { files -> files.all { it.length() > 0L } }
         if (joined == null) assembled.delete()
         val picked = job.source?.sounds.orEmpty()
+        suspend fun record(tracks: List<Track>?, soundUrl: String?): List<File> {
+            val limitGb = job.source?.recordLimitGb ?: MediaPreferences.recordLimitGb
+            val recorder = LiveRecorder(job, host, work, limitGb * 1024L * 1024 * 1024)
+            val files = recorder.record(tracks, soundUrl)
+            assembled.writeText(assembledJson(files, null))
+            recorder.keepOnly(files)
+            return files
+        }
         val outs = if (joined != null) {
             joined
+        } else if (LiveRecorder.hasRecording(work)) {
+            record(null, null)
         } else {
             host.setStage("Reading video details…")
             val (videoPl, master) = loadMedia(job.url, job.session, host.taskId)
@@ -250,6 +264,7 @@ object MediaDownloader {
                 if (t.playlist.hasDrm) throw MediaFailure("This video is copy-protected and can't be downloaded")
                 if (t.playlist.segments.isEmpty()) throw MediaFailure("This stream has no video data to download")
             }
+            if (job.source?.isLive == true) return finishHls(job, host, record(tracks, soundUrls.firstOrNull()), subtitles, cutter, onSubtitlesLeftOut)
             if (tracks.any { it.playlist.isLive }) {
                 host.setStage("Checking whether this is still live…")
                 val ended = coroutineScope {
@@ -258,7 +273,8 @@ object MediaDownloader {
                     }.awaitAll()
                 }
                 if (false in ended) {
-                    throw MediaFailure("This is a live broadcast; only finished (recorded) streams can be downloaded")
+                    if (cutter != null) throw MediaFailure("This is live right now, so a part of it can't be saved yet")
+                    return finishHls(job, host, record(tracks, soundUrls.firstOrNull()), subtitles, cutter, onSubtitlesLeftOut)
                 }
             }
             val pieces = cutter?.let { piecesFor(it.clip, tracks) }
@@ -268,16 +284,30 @@ object MediaDownloader {
             host.onFinalizing("Putting the video pieces together…")
             val joinedPieces = tracks.map { assemble(host, work, it) }
             val files = if (cutter != null && pieces != null) cutter.cutPieces(joinedPieces, pieces) else joinedPieces
-            assembled.writeText(JSONObject().apply {
-                cutter?.let { put("from", it.startSec) }
-                put("v", files[0].absolutePath)
-                files.getOrNull(1)?.let { put("a", it.absolutePath) }
-                if (files.size > 2) put("more", JSONArray(files.drop(2).map { it.absolutePath }))
-            }.toString())
+            assembled.writeText(assembledJson(files, cutter))
             files
         }
-        host.onFinalizing(if (outs.size > 1) "Merging video and audio…" else "Saving video…")
-        return MediaMuxer.mux(host.context, outs[0], soundTracks(picked, outs.drop(1)), job.output, cutter?.fit(subtitles) ?: subtitles, onSubtitlesLeftOut)
+        return finishHls(job, host, outs, subtitles, cutter, onSubtitlesLeftOut)
+    }
+
+    private fun assembledJson(files: List<File>, cutter: MediaCutter?): String = JSONObject().apply {
+        cutter?.let { put("from", it.startSec) }
+        put("v", files[0].absolutePath)
+        files.getOrNull(1)?.let { put("a", it.absolutePath) }
+        if (files.size > 2) put("more", JSONArray(files.drop(2).map { it.absolutePath }))
+    }.toString()
+
+    private suspend fun finishHls(
+        job: MediaJob,
+        host: MediaTransferHost,
+        files: List<File>,
+        subtitles: List<SubtitleFile>,
+        cutter: MediaCutter?,
+        onSubtitlesLeftOut: () -> Unit
+    ): File {
+        host.onFinalizing(if (files.size > 1) "Merging video and audio…" else "Saving video…")
+        val sounds = soundTracks(job.source?.sounds.orEmpty(), files.drop(1))
+        return MediaMuxer.mux(host.context, files[0], sounds, job.output, cutter?.fit(subtitles) ?: subtitles, onSubtitlesLeftOut)
     }
 
     private fun piecesFor(clip: MediaClip, tracks: List<Track>): List<StreamPieces> {
@@ -357,7 +387,7 @@ object MediaDownloader {
                     val bytes = withContext(Dispatchers.IO) {
                         retrying(host) { MediaHttp.fetchBytes(init.uri, job.session, init.byteRange?.header, host.taskId, 32 * 1024 * 1024) }
                     }
-                    writeAtomically(f, unlockInit(job, host, t, init, bytes))
+                    writeAtomically(f, unlockInit(job, host, t, init, bytes, File(work, t.dir)))
                 }
             }
         }
@@ -383,7 +413,7 @@ object MediaDownloader {
             launch(Dispatchers.IO) {
                 for ((track, seg) in queue) {
                     val f = segFile(work, track, seg.index)
-                    val written = fetchSegment(job, host, track, seg, f, keyCache, keyLock)
+                    val written = fetchSegment(job, host, seg, f, keyCache, keyLock)
                     if (written < 0) {
                         if (skipped.incrementAndGet() > maxOf(2, totalSegments / 100)) {
                             throw MediaFailure("Too many parts of this video are missing on the server, so it can't be completed")
@@ -399,14 +429,14 @@ object MediaDownloader {
     }
 
     /** In some encrypted streams the start block is encrypted like the pieces. */
-    private suspend fun unlockInit(job: MediaJob, host: MediaTransferHost, track: Track, init: HlsInit, bytes: ByteArray): ByteArray {
+    internal suspend fun unlockInit(job: MediaJob, host: MediaTransferHost, track: Track, init: HlsInit, bytes: ByteArray, folder: File): ByteArray {
         val segment = track.playlist.segments.first { it.init == init }
         val key = segment.key?.takeIf { it.isAes128 } ?: return bytes
         val boxName = if (bytes.size >= 8) String(bytes, 4, 4, Charsets.ISO_8859_1) else ""
         if (boxName in setOf("ftyp", "styp", "moov")) return bytes
         val iv = key.iv ?: HlsParser.sequenceIv(segment.sequence)
-        val locked = File(File(workDir(host.context, host.taskId), track.dir), "init.locked")
-        val open = File(locked.parentFile, "init.open")
+        val locked = File(folder, "${track.name}.init.locked")
+        val open = File(folder, "${track.name}.init.open")
         return try {
             locked.writeBytes(bytes)
             decryptFile(locked, open, fetchKey(job, host, key), iv)
@@ -417,10 +447,10 @@ object MediaDownloader {
         }
     }
 
-    private suspend fun fetchSegment(
+    /** Returns the size, or -1 when the server doesn't have the piece. */
+    internal suspend fun fetchSegment(
         job: MediaJob,
         host: MediaTransferHost,
-        track: Track,
         seg: HlsSegment,
         target: File,
         keyCache: ConcurrentHashMap<String, ByteArray>,
@@ -1046,6 +1076,8 @@ object MediaDownloader {
         request.addOption("-f", selectorFor(src, audioTarget))
         request.addOption("-o", File(work, "media.%(ext)s").absolutePath)
         request.addOption("--no-playlist")
+        // They would go on until the storage is full.
+        request.addOption("--match-filters", "!is_live")
         request.addOption("--newline")
         request.addOption("--continue")
         request.addOption("--no-mtime")
@@ -1146,6 +1178,7 @@ object MediaDownloader {
                 throw ytdlpFailure(e.message.orEmpty(), e)
             }
             if (response.exitCode != 0) throw ytdlpFailure(response.err, null)
+            if ("does not pass filter" in response.out) throw MediaFailure("This is live right now. Open its page to record it, or try again after it ends")
         } finally {
             accountant.cancel()
             unaccounted.getAndSet(0L).takeIf { it > 0 }?.let { host.accountOnly(it) }
@@ -1186,7 +1219,7 @@ object MediaDownloader {
         return MediaCookies.writeNetscapeFile(File(work, "cookies.txt"), url, cookies)
     }
 
-    private suspend fun <T> retrying(host: MediaTransferHost, block: () -> T): T {
+    internal suspend fun <T> retrying(host: MediaTransferHost, block: () -> T): T {
         var attempt = 0
         while (true) {
             attempt++
@@ -1206,13 +1239,13 @@ object MediaDownloader {
         }
     }
 
-    private fun writeAtomically(f: File, bytes: ByteArray) {
+    internal fun writeAtomically(f: File, bytes: ByteArray) {
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeBytes(bytes)
         if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) throw IOException("Couldn't write ${f.name}") }
     }
 
-    private fun isStorageError(e: Throwable): Boolean {
+    internal fun isStorageError(e: Throwable): Boolean {
         val m = e.message.orEmpty()
         return m.contains("ENOSPC", true) || m.contains("No space left", true) || m.contains("EROFS", true) ||
             m.contains("Read-only file system", true) || m.contains("EACCES", true)

@@ -88,7 +88,9 @@ object MediaMuxer {
             Log.w(TAG, "mux attempt $label failed ($code): ${log.takeLast(400)}")
             // A sound file that neither its address nor the server called one.
             if (audio == null && "matches no streams" in log) {
-                return audioOnly(context, video, uniqueTarget(File(output.parentFile, output.nameWithoutExtension + "." + guessAudioExt(video))))
+                // Of a stream, such as a radio station, the sound is taken out of its pieces.
+                val type = guessAudioExt(video).let { if (it == "ts") "m4a" else it }
+                return audioOnly(context, video, uniqueTarget(File(output.parentFile, output.nameWithoutExtension + "." + type)))
             }
         }
         if (isMp4Family) {
@@ -181,6 +183,15 @@ object MediaMuxer {
     suspend fun toTs(context: Context, part: File, out: File, oneSound: Boolean) {
         val sound = if (oneSound) listOf("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2") else emptyList()
         val args = listOf("-i", part.absolutePath, "-map", "0:v?", "-map", "0:a?", "-c", "copy") + sound + listOf("-f", "mpegts", out.absolutePath)
+        runPieces(context, args, out)
+    }
+
+    /** Copies [part] into [out], which can then be joined with others. Of a sound only [cut] is used. */
+    internal suspend fun cutPart(context: Context, part: File, out: File, cut: LivePlan.Cut?, oneSound: Boolean) {
+        fun seconds(value: Double) = "%.3f".format(Locale.ROOT, value)
+        val maps = if (cut == null) listOf("-map", "0:v?", "-map", "0:a?") else listOf("-map", "0:a:0", "-ss", seconds(cut.skip), "-t", seconds(cut.length))
+        val sound = if (oneSound) listOf("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2") else emptyList()
+        val args = listOf("-i", part.absolutePath) + maps + listOf("-c", "copy") + sound + listOf("-f", formatFor(out.extension), out.absolutePath)
         runPieces(context, args, out)
     }
 

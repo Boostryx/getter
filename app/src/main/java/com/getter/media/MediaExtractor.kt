@@ -104,7 +104,8 @@ object MediaExtractor {
         val yt = ytdlpJob?.await()
         yt?.error?.let { notes += it }
 
-        val ytItems = withoutNumber(yt?.items.orEmpty().filter { it.formats.isNotEmpty() || it.drmProtected })
+        val ytItems = readStreams(withoutNumber(yt?.items.orEmpty().filter { it.formats.isNotEmpty() || it.drmProtected }), req)
+        if (yt?.items.orEmpty().any { it.isLive && it.formats.isEmpty() && !it.drmProtected }) notes += CANT_RECORD
         val ytIsGeneric = ytItems.isNotEmpty() && ytItems.all { it.extractor.equals("generic", true) }
         val merged = mergeSniffed(sniffedItems, req)
         val items = when {
@@ -129,6 +130,36 @@ object MediaExtractor {
         Outcome(items, if (items.isEmpty() && playlist != null) emptyList() else notes.distinct(), playlist)
     }
 
+    /**
+     * For streams that the video tools only found by reading a page, they don't tell what is live, and miss the sound
+     * when the stream doesn't name its codecs. So Getter reads those itself.
+     */
+    private suspend fun readStreams(items: List<MediaItem>, req: Request): List<MediaItem> = coroutineScope {
+        items.map { item ->
+            async(Dispatchers.IO) {
+                val list = item.streamListUrl?.takeIf { item.extractor.lowercase(Locale.ROOT) in plainPageExtractors } ?: return@async item
+                val stream = try {
+                    val media = SniffedMedia(list, StreamKind.HLS, item.pageUrl, item.title, emptyMap(), null)
+                    fromHls(list, sessionFor(media, req), item.title, item.pageUrl)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Reading a stream on ${MediaHttp.hostOf(list)} failed: $e")
+                    null
+                }
+                if (stream == null || stream.formats.isEmpty()) item else withStream(item, stream)
+            }
+        }.awaitAll()
+    }
+
+    /** [item] with the formats that its [stream] really has. */
+    internal fun withStream(item: MediaItem, stream: MediaItem): MediaItem = item.copy(
+        formats = stream.formats,
+        durationSec = if (stream.isLive) 0.0 else item.durationSec.takeIf { it > 0 } ?: stream.durationSec,
+        isLive = stream.isLive,
+        subtitles = if (stream.isLive) emptyList() else stream.subtitles.ifEmpty { item.subtitles }
+    )
+
     /** The video tools number the videos written into a page, even when there is only one. */
     internal fun withoutNumber(items: List<MediaItem>): List<MediaItem> {
         val video = items.singleOrNull()?.takeIf { it.extractor.startsWith("html5", ignoreCase = true) } ?: return items
@@ -150,6 +181,8 @@ object MediaExtractor {
         val known = video.subtitles.mapNotNull { it.url }.toSet()
         return listOf(video.copy(subtitles = StreamSubtitles.withOwnCodes(video.subtitles + subtitles.filterNot { it.url in known })))
     }
+
+    private const val CANT_RECORD = "This live stream can't be recorded. Try again after it ends"
 
     const val NO_PLAYLIST = "No playlist was found at this link"
 
@@ -181,7 +214,12 @@ object MediaExtractor {
     private fun mergeSniffed(items: List<MediaItem>, req: Request): List<MediaItem> {
         if (items.size <= 1) return items
         val drm = items.filter { it.drmProtected && it.formats.isEmpty() }
-        val usable = items.filter { it.formats.isNotEmpty() }
+        // Next to a live stream, other videos are mostly ads.
+        val (live, usable) = items.filter { it.formats.isNotEmpty() }.partition { it.isLive }
+        if (live.isNotEmpty()) {
+            val stream = combine(live).let { it.copy(title = req.pageTitle?.takeIf(String::isNotBlank) ?: it.title) }
+            return listOf(stream) + mergeSniffed(usable, req)
+        }
         if (usable.isEmpty()) return drm.take(1)
         val main = usable.maxByOrNull { it.durationSec } ?: usable.first()
         fun sameVideo(a: MediaItem): Boolean {
@@ -315,7 +353,9 @@ object MediaExtractor {
                 val (mt, mu) = MediaHttp.fetchText(probeVariant.uri, session)
                 HlsParser.parseMedia(mt, mu)
             }.getOrNull()
-            val duration = media?.durationSec ?: 0.0
+            val isLive = media?.isSurelyLive == true
+            // Of a live stream only the last bit is listed.
+            val duration = if (isLive) 0.0 else media?.durationSec ?: 0.0
             if (media?.hasDrm == true) {
                 return MediaItem(title, pageUrl, null, duration, emptyList(), "hls", drmProtected = true)
             }
@@ -357,10 +397,7 @@ object MediaExtractor {
                     sizeBytes = if (duration > 0 && bw > 0) (bw / 8.0 * duration).toLong() else -1L,
                     isAudioOnly = audioOnlyVariant,
                     headers = headers,
-                    note = listOfNotNull(
-                        "Live broadcast".takeIf { media?.isSurelyLive == true },
-                        audio?.name?.takeIf { it.isNotBlank() && sounds.isEmpty() }?.let { "Audio: $it" }
-                    ).joinToString(" · ").ifBlank { null },
+                    note = audio?.name?.takeIf { it.isNotBlank() && sounds.isEmpty() }?.let { "Audio: $it" },
                     source = "hls-master",
                     sounds = if (audioOnlyVariant) emptyList() else sounds
                 )
@@ -395,7 +432,7 @@ object MediaExtractor {
                     sound = sound
                 )
             }
-            return MediaItem(title, pageUrl, null, duration, sortFormats(formats + listOfNotNull(fromVideo) + audioFormats), "hls", subtitles = StreamSubtitles.of(master))
+            return MediaItem(title, pageUrl, null, duration, sortFormats(formats + listOfNotNull(fromVideo) + audioFormats), "hls", isLive = isLive, subtitles = if (isLive) emptyList() else StreamSubtitles.of(master))
         }
 
         val media = HlsParser.parseMedia(text, finalUrl)
@@ -403,12 +440,13 @@ object MediaExtractor {
         if (media.hasDrm) return MediaItem(title, pageUrl, null, media.durationSec, emptyList(), "hls", drmProtected = true)
         val first = media.segments[media.segments.size / 2]
         val segSize = first.byteRange?.length ?: MediaHttp.probeSize(first.uri, session).first
+        val isLive = media.isSurelyLive
         val estimate = if (segSize > 0) segSize * media.segments.size else -1L
         return MediaItem(
             title = title,
             pageUrl = pageUrl,
             thumbnailUrl = null,
-            durationSec = media.durationSec,
+            durationSec = if (isLive) 0.0 else media.durationSec,
             formats = listOf(
                 MediaFormat(
                     id = "hls-stream-${tag(finalUrl)}",
@@ -416,14 +454,15 @@ object MediaExtractor {
                     mode = MediaDownloadMode.HLS,
                     height = heightFromUrl(url),
                     ext = container,
-                    sizeBytes = estimate,
+                    sizeBytes = if (isLive) -1L else estimate,
                     bitrateKbps = if (estimate > 0 && media.durationSec > 0) estimate * 8 / media.durationSec / 1000 else 0.0,
                     headers = headers,
-                    note = if (media.isSurelyLive) "Live broadcast" else "Stream",
+                    note = "Stream",
                     source = "hls-media"
                 )
             ),
-            extractor = "hls"
+            extractor = "hls",
+            isLive = isLive
         )
     }
 
@@ -635,6 +674,7 @@ object MediaExtractor {
             val needsYtdlp = protocol !in setOf("http", "https", "m3u8", "m3u8_native") ||
                 o.has("extra_param_to_segment_url") || o.has("hls_aes") || o.has("fragments")
             val isHls = protocol.startsWith("m3u8")
+            val listUrl = o.optString("manifest_url").takeIf { isHls && it.startsWith("http") }
             val headers: Map<String, String> = o.optJSONObject("http_headers")?.let { h ->
                 buildMap {
                     val keys = h.keys()
@@ -674,7 +714,9 @@ object MediaExtractor {
         }
 
         val formats = ArrayList<MediaFormat>()
-        for (v in usable.filter { it.hasVideo }) {
+        // Of what is live, Getter records the streams that are made of pieces.
+        fun canGet(format: F) = !isLive || (format.isHls && !format.needsYtdlp)
+        for (v in usable.filter { it.hasVideo && canGet(it) }) {
             val fitting = if (!v.hasAudio) audiosFor(v) else emptyList()
             val audio = fitting.firstOrNull()
             // The best of each language. They have to be loaded in the same way.
@@ -682,7 +724,6 @@ object MediaExtractor {
             val separateAudio = audio != null
             val selector = if (audio != null) "${v.id}+${audio.id}" else v.id
             val mode = when {
-                isLive -> MediaDownloadMode.YTDLP
                 v.needsYtdlp || (audio != null && audio.needsYtdlp) -> MediaDownloadMode.YTDLP
                 audio != null && audio.isHls != v.isHls -> MediaDownloadMode.YTDLP
                 v.isHls -> MediaDownloadMode.HLS
@@ -721,10 +762,10 @@ object MediaExtractor {
                 availableAt = fitting.maxOfOrNull { it.availableAt }.let { maxOf(it ?: 0L, v.availableAt) }
             )
         }
-        for (a in audios) {
+        for (a in audios.filter(::canGet)) {
             val webmOpus = a.ext == "webm" && a.acodec?.startsWith("opus", true) == true
             val mode = when {
-                isLive || a.needsYtdlp -> MediaDownloadMode.YTDLP
+                a.needsYtdlp -> MediaDownloadMode.YTDLP
                 a.isHls -> MediaDownloadMode.HLS
                 webmOpus -> MediaDownloadMode.HTTP
                 else -> null
@@ -751,13 +792,14 @@ object MediaExtractor {
             title = title,
             pageUrl = pageUrl,
             thumbnailUrl = thumb,
-            durationSec = duration,
+            durationSec = if (isLive) 0.0 else duration,
             formats = sortFormats(formats),
             extractor = extractor,
             drmProtected = drmOnly,
             isLive = isLive,
             subtitles = if (isLive) emptyList() else MediaSubtitles.parse(json),
-            song = SongTags.from(json)
+            song = SongTags.from(json),
+            streamListUrl = all.map { it.listUrl }.distinct().singleOrNull()
         )
     }
 

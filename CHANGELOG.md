@@ -11,6 +11,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
 - A folder of its own for each file type, such as videos on the SD card and music in your Music folder: Settings > Save Folder > Folders by file type.
 - Save only a part of a video or its sound: set a start and an end, and Getter loads just that part from most sites. Works for single videos, playlists, batches and direct links to video and sound files.
+- Record live streams: Getter records from now on until the stream ends or you tap "Stop and save". You choose how big a recording may get, and it stops by itself before your storage is full.
 - "Later" for videos and playlists: add them to your downloads now and start them when you want.
 - Choose the language of the sound when a video comes in several, or keep more than one in the same video.
 - Subtitles of many more videos: also those that a stream or the page's player brings along.
@@ -24,6 +25,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - APKs and other files are no longer taken for web pages when a server labels them wrongly.
 - When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.
 - Holding a link to a video in the browser and tapping "Download with Getter" finds the video instead of calling it a web page.
+- Videos from some web pages are no longer saved without their sound.
 - "Open page" no longer leads back to the same window again and again.
 - Files saved to an SD card or another picked folder are sorted into Video, Music and so on again, and playlists and torrents keep their folders there.
 - Some servers refused downloads started in Getter's browser.

@@ -518,7 +518,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                     false
                 }
 
-                if (!autoRefreshed && isActive) {
+                if (!autoRefreshed && isActive && !saveLostRecording(activeTask.copy(downloadedBytes = savedBytes))) {
                     updateInMemoryTask(task.id) { current ->
                         current.copy(
                             downloadedBytes = savedBytes,

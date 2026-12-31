@@ -118,11 +118,13 @@ data class MediaItem(
     val formats: List<MediaFormat>,
     val extractor: String,
     val drmProtected: Boolean = false,
-    // Still broadcasting: a recording would never end, so it isn't offered for download.
+    /** Still broadcasting, so it can only be recorded. */
     val isLive: Boolean = false,
     val subtitles: List<MediaSubtitle> = emptyList(),
     /** For the case that only its sound is saved. */
-    val song: SongTags? = null
+    val song: SongTags? = null,
+    /** The list that all of its formats come from, if they are streams. */
+    val streamListUrl: String? = null
 ) {
     val videoFormats: List<MediaFormat> get() = formats.filterNot { it.isAudioOnly }
     val audioFormats: List<MediaFormat> get() = formats.filter { it.isAudioOnly }
@@ -153,7 +155,11 @@ data class MediaSourceRef(
     /** Only this part of the video is saved. */
     val clip: MediaClip? = null,
     /** See [MediaFormat.availableAt]. */
-    val availableAt: Long = 0L
+    val availableAt: Long = 0L,
+    /** Records what is broadcast, until it ends or someone stops it. */
+    val isLive: Boolean = false,
+    /** See [MediaPreferences.recordLimitGb]. */
+    val recordLimitGb: Int? = null
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", pageUrl)
@@ -171,6 +177,8 @@ data class MediaSourceRef(
         placeholder?.let { put("ph", it) }
         clip?.let { put("clip", it.toJson()) }
         if (availableAt > 0) put("at", availableAt)
+        if (isLive) put("live", true)
+        recordLimitGb?.let { put("lim", it) }
     }.toString()
 
     companion object {
@@ -196,7 +204,9 @@ data class MediaSourceRef(
                     quality = o.optString("q").takeIf { it.isNotBlank() },
                     placeholder = o.optString("ph").takeIf { it.isNotBlank() },
                     clip = MediaClip.fromJson(o.optJSONObject("clip")),
-                    availableAt = o.optLong("at", 0L)
+                    availableAt = o.optLong("at", 0L),
+                    isLive = o.optBoolean("live", false),
+                    recordLimitGb = if (o.isNull("lim")) null else o.optInt("lim")
                 )
             }.getOrNull()?.takeIf { it.pageUrl.isNotBlank() }
         }
