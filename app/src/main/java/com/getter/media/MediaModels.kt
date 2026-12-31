@@ -118,7 +118,9 @@ data class MediaItem(
     val drmProtected: Boolean = false,
     // Still broadcasting: a recording would never end, so it isn't offered for download.
     val isLive: Boolean = false,
-    val subtitles: List<MediaSubtitle> = emptyList()
+    val subtitles: List<MediaSubtitle> = emptyList(),
+    /** For the case that only its sound is saved. */
+    val song: SongTags? = null
 ) {
     val videoFormats: List<MediaFormat> get() = formats.filterNot { it.isAudioOnly }
     val audioFormats: List<MediaFormat> get() = formats.filter { it.isAudioOnly }
@@ -140,6 +142,10 @@ data class MediaSourceRef(
     val sounds: List<MediaSound> = emptyList(),
     /** Which language it is, for sound without a picture. */
     val soundKey: String? = null,
+    /** What is written into a sound file, as far as it is known before the download. */
+    val song: SongTags? = null,
+    /** Of a finished sound file, such as "Opus · 129 kbps". */
+    val quality: String? = null,
     /** The name of the download until the video tools know the video's title. */
     val placeholder: String? = null
 ) {
@@ -154,6 +160,8 @@ data class MediaSourceRef(
         if (subtitleFiles) put("subf", true)
         if (sounds.isNotEmpty()) put("snd", MediaSounds.toJson(sounds))
         soundKey?.let { put("sk", it) }
+        song?.let { put("song", it.toJson()) }
+        quality?.let { put("q", it) }
         placeholder?.let { put("ph", it) }
     }.toString()
 
@@ -176,6 +184,8 @@ data class MediaSourceRef(
                     subtitleFiles = o.optBoolean("subf", false),
                     sounds = MediaSounds.fromJson(o.optJSONArray("snd")),
                     soundKey = o.optString("sk").takeIf { it.isNotBlank() },
+                    song = SongTags.fromJson(o.optJSONObject("song")),
+                    quality = o.optString("q").takeIf { it.isNotBlank() },
                     placeholder = o.optString("ph").takeIf { it.isNotBlank() }
                 )
             }.getOrNull()?.takeIf { it.pageUrl.isNotBlank() }

@@ -543,7 +543,7 @@ fun BatchImportDialog(
     var maxHeight by rememberSaveable { mutableIntStateOf(preferred.maxHeight.coerceAtLeast(0)) }
     var audioOnly by rememberSaveable { mutableStateOf(preferred == PreferredQuality.AUDIO) }
     var videoContainer by rememberSaveable { mutableStateOf(MediaPreferences.container.value) }
-    var audioMp3 by rememberSaveable { mutableStateOf(MediaPreferences.audioFormat.value == AudioOutputFormat.MP3) }
+    var audioFormat by rememberSaveable { mutableStateOf(MediaPreferences.audioFormat.value) }
     var rawInput by rememberSaveable(initialInput) { mutableStateOf(initialInput) }
     var selectedCategory by rememberSaveable { mutableStateOf<DownloadCategory?>(null) }
     var threads by rememberSaveable { mutableIntStateOf(defaultThreads.coerceIn(1, 32)) }
@@ -567,7 +567,7 @@ fun BatchImportDialog(
 
     val chosenUrls = extractedUrls.filter { selectionMap[it] == true }
     val hasVideos = chosenUrls.any { DownloadManagerCore.isVideoLink(it) }
-    fun videoOptions() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioMp3)
+    fun videoOptions() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioFormat)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -752,13 +752,13 @@ fun BatchImportDialog(
                                 maxHeight = maxHeight,
                                 audioOnly = audioOnly,
                                 videoContainer = videoContainer,
-                                audioMp3 = audioMp3,
+                                audioFormat = audioFormat,
                                 onQuality = { height, audio ->
                                     audioOnly = audio
                                     if (!audio) maxHeight = height
                                 },
                                 onVideoContainer = { videoContainer = it },
-                                onAudioMp3 = { audioMp3 = it }
+                                onAudioFormat = { audioFormat = it }
                             )
                             if (!audioOnly && maxHeight > 0) {
                                 Text(

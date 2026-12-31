@@ -1700,5 +1700,8 @@
  "Subtitles as files: {0}": "字幕（別ファイル）: {0}",
  "Choose": "選ぶ",
  "Pick what to download": "ダウンロードするものを選んでください",
- "Not offered in your preferred quality ({0})": "希望の画質（{0}）では提供されていません"
+ "Not offered in your preferred quality ({0})": "希望の画質（{0}）では提供されていません",
+ "Almost as good, and also plays on iPhones and in most cars": "ほぼ同じ音質で、iPhone やほとんどの車でも再生できます",
+ "Song details and cover": "曲の情報とジャケット",
+ "Writes title, artist, album and cover into sound files, for your music player": "音楽プレーヤー用に、タイトル、アーティスト、アルバム、ジャケットを音声ファイルに書き込みます"
 }

@@ -1700,5 +1700,8 @@
  "Subtitles as files: {0}": "सबटाइटल अलग फ़ाइलों में: {0}",
  "Choose": "चुनें",
  "Pick what to download": "चुनें कि क्या डाउनलोड करना है",
- "Not offered in your preferred quality ({0})": "आपकी पसंदीदा क्वालिटी ({0}) में उपलब्ध नहीं"
+ "Not offered in your preferred quality ({0})": "आपकी पसंदीदा क्वालिटी ({0}) में उपलब्ध नहीं",
+ "Almost as good, and also plays on iPhones and in most cars": "लगभग उतना ही अच्छा, और iPhone व ज़्यादातर कारों में भी चलता है",
+ "Song details and cover": "गाने की जानकारी और कवर",
+ "Writes title, artist, album and cover into sound files, for your music player": "ऑडियो फ़ाइलों में नाम, कलाकार, एल्बम और कवर लिखता है, आपके म्यूज़िक प्लेयर के लिए"
 }

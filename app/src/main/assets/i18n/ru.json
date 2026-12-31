@@ -1698,5 +1698,8 @@
  "Subtitles as files: {0}": "Субтитры файлами: {0}",
  "Choose": "Выбрать",
  "Pick what to download": "Выберите, что скачать",
- "Not offered in your preferred quality ({0})": "Нет в предпочитаемом качестве ({0})"
+ "Not offered in your preferred quality ({0})": "Нет в предпочитаемом качестве ({0})",
+ "Almost as good, and also plays on iPhones and in most cars": "Почти так же хорошо и играет на iPhone и в большинстве машин",
+ "Song details and cover": "Данные песни и обложка",
+ "Writes title, artist, album and cover into sound files, for your music player": "Записывает название, исполнителя, альбом и обложку в звуковые файлы для вашего плеера"
 }

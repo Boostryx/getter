@@ -1664,5 +1664,8 @@
  "Subtitles as files: {0}": "Untertitel als Dateien: {0}",
  "Choose": "Wählen",
  "Pick what to download": "Wähle, was heruntergeladen wird",
- "Not offered in your preferred quality ({0})": "Nicht in deiner bevorzugten Qualität ({0}) verfügbar"
+ "Not offered in your preferred quality ({0})": "Nicht in deiner bevorzugten Qualität ({0}) verfügbar",
+ "Almost as good, and also plays on iPhones and in most cars": "Fast genauso gut und läuft auch auf iPhones und in den meisten Autos",
+ "Song details and cover": "Songdaten und Cover",
+ "Writes title, artist, album and cover into sound files, for your music player": "Schreibt Titel, Interpret, Album und Cover in Tondateien, für deinen Musikplayer"
 }

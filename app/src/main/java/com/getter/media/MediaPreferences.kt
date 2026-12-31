@@ -42,6 +42,7 @@ enum class PreferredQuality(val maxHeight: Int, private val labelSource: String)
 
 enum class AudioOutputFormat(val key: String, private val labelSource: String, private val hintSource: String) {
     ORIGINAL("original", "Original", "M4A or Opus as the site sends it: no conversion, best quality, fastest"),
+    M4A("m4a", "M4A", "Almost as good, and also plays on iPhones and in most cars"),
     MP3("mp3", "MP3", "Converted to MP3 (uses FFmpeg), plays everywhere");
 
     val label: String get() = tr(labelSource)
@@ -84,6 +85,10 @@ object MediaPreferences {
     private val _audioFormat = MutableStateFlow(AudioOutputFormat.ORIGINAL)
     val audioFormat: StateFlow<AudioOutputFormat> = _audioFormat.asStateFlow()
 
+    /** Writes title, artist, album and cover into sound files. */
+    private val _songDetails = MutableStateFlow(true)
+    val songDetails: StateFlow<Boolean> = _songDetails.asStateFlow()
+
     private val _segmentConnections = MutableStateFlow(8)
     val segmentConnections: StateFlow<Int> = _segmentConnections.asStateFlow()
 
@@ -124,6 +129,7 @@ object MediaPreferences {
         _quickDownload.value = p.getBoolean("quick_download", false)
         _container.value = p.getString("container", "mp4").takeIf { it == "mp4" || it == "mkv" } ?: "mp4"
         _audioFormat.value = AudioOutputFormat.fromKey(p.getString("audio_format", null))
+        _songDetails.value = p.getBoolean("song_details", true)
         _segmentConnections.value = p.getInt("segment_connections", 8).coerceIn(1, 16)
         _preferH264.value = p.getBoolean("prefer_h264", true)
     }
@@ -141,6 +147,7 @@ object MediaPreferences {
         prefs?.edit()?.putString("container", c)?.apply()
     }
     fun setAudioFormat(v: AudioOutputFormat) { _audioFormat.value = v; prefs?.edit()?.putString("audio_format", v.key)?.apply() }
+    fun setSongDetails(v: Boolean) { _songDetails.value = v; prefs?.edit()?.putBoolean("song_details", v)?.apply() }
     fun setSegmentConnections(v: Int) {
         val c = v.coerceIn(1, 16)
         _segmentConnections.value = c

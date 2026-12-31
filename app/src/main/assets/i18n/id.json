@@ -1665,5 +1665,8 @@
  "Subtitles as files: {0}": "Subtitel sebagai file: {0}",
  "Choose": "Pilih",
  "Pick what to download": "Pilih yang akan diunduh",
- "Not offered in your preferred quality ({0})": "Tidak tersedia dalam kualitas pilihan Anda ({0})"
+ "Not offered in your preferred quality ({0})": "Tidak tersedia dalam kualitas pilihan Anda ({0})",
+ "Almost as good, and also plays on iPhones and in most cars": "Hampir sama bagusnya, dan juga bisa diputar di iPhone dan kebanyakan mobil",
+ "Song details and cover": "Detail lagu dan sampul",
+ "Writes title, artist, album and cover into sound files, for your music player": "Menulis judul, artis, album, dan sampul ke file suara, untuk pemutar musik Anda"
 }

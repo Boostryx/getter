@@ -76,6 +76,7 @@ internal object BackupSettings {
         "subtitle_languages" to SettingType.TEXT,
         "sound_languages" to SettingType.TEXT,
         "subtitle_files" to SettingType.SWITCH,
-        "audio_format" to SettingType.TEXT
+        "audio_format" to SettingType.TEXT,
+        "song_details" to SettingType.SWITCH
     )
 }

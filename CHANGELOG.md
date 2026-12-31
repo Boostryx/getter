@@ -13,6 +13,9 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Choose the language of the sound when a video comes in several, or keep more than one in the same video.
 - Subtitles of many more videos: also those that a stream or the page's player brings along.
 - Save subtitles as files next to the video instead of inside it.
+- Songs come with title, artist, album and cover for your music player. You can turn this off in Settings > Media Downloads.
+- Finished sound files show how good they are, such as "Opus · 129 kbps".
+- Playlists and batches save sound in the best quality the site has. Pick M4A if your player needs it, or MP3 as before.
 - Batch downloads take links to videos, playlists and YouTube channels too, all in one quality you pick. Links you already have are left unticked.
 
 ### Fixed

@@ -9,7 +9,7 @@ import java.util.Locale
 object MediaMuxer {
     private const val TAG = "GetterMedia"
 
-    private fun formatFor(ext: String): String = when (ext.lowercase(Locale.ROOT)) {
+    internal fun formatFor(ext: String): String = when (ext.lowercase(Locale.ROOT)) {
         "mkv" -> "matroska"
         "webm" -> "webm"
         "m4a", "mp4", "mov", "m4v" -> "mp4"
@@ -320,7 +320,7 @@ object MediaMuxer {
         }
     }
 
-    private fun tempFor(output: File, ext: String): File {
+    internal fun tempFor(output: File, ext: String): File {
         val tag = Integer.toHexString(output.absolutePath.hashCode())
         return File(output.parentFile, ".getter-mux-$tag.$ext").also { it.delete() }
     }

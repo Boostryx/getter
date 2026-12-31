@@ -1701,5 +1701,8 @@
  "Subtitles as files: {0}": "字幕（单独文件）：{0}",
  "Choose": "选择",
  "Pick what to download": "选择要下载的内容",
- "Not offered in your preferred quality ({0})": "不提供您偏好的画质（{0}）"
+ "Not offered in your preferred quality ({0})": "不提供您偏好的画质（{0}）",
+ "Almost as good, and also plays on iPhones and in most cars": "音质几乎一样好，也能在 iPhone 和大多数汽车上播放",
+ "Song details and cover": "歌曲信息和封面",
+ "Writes title, artist, album and cover into sound files, for your music player": "将标题、歌手、专辑和封面写入音频文件，供音乐播放器使用"
 }

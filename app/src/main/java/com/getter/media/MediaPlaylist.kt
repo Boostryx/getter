@@ -38,17 +38,21 @@ data class MediaPlaylist(
 data class MediaPlaylistOptions(
     val maxHeight: Int,
     val audioOnly: Boolean,
-    // mp4 / mkv for video, m4a / mp3 for audio.
+    // mp4 / mkv for video. For audio m4a or mp3, or opus for the best sound, whatever it is saved as in the end.
     val container: String,
     val useFolder: Boolean,
     val numberFiles: Boolean
 ) {
     companion object {
-        fun of(maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioMp3: Boolean, useFolder: Boolean = true, numberFiles: Boolean = true) =
+        fun of(maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioFormat: AudioOutputFormat, useFolder: Boolean = true, numberFiles: Boolean = true) =
             MediaPlaylistOptions(
                 maxHeight = if (audioOnly) 0 else maxHeight,
                 audioOnly = audioOnly,
-                container = if (audioOnly) (if (audioMp3) "mp3" else "m4a") else videoContainer,
+                container = if (!audioOnly) videoContainer else when (audioFormat) {
+                    AudioOutputFormat.ORIGINAL -> "opus"
+                    AudioOutputFormat.M4A -> "m4a"
+                    AudioOutputFormat.MP3 -> "mp3"
+                },
                 useFolder = useFolder,
                 numberFiles = numberFiles
             )
@@ -105,6 +109,14 @@ object MediaPlaylists {
         val parts = pathParts(url)
         val nameParts = if (parts.first().startsWith("@")) 1 else 2
         return if (parts.size > nameParts) url else "https://www.youtube.com/" + parts.joinToString("/") + "/videos"
+    }
+
+    /** What the songs of an album have in common, or null when [playlist] isn't one. */
+    fun albumOf(playlist: MediaPlaylist): SongTags? {
+        val isYouTubeAlbum = playlist.title.startsWith("Album - ") || "list=OLAK5uy_" in playlist.pageUrl
+        if (!isYouTubeAlbum && pathParts(playlist.pageUrl).none { it.equals("album", ignoreCase = true) }) return null
+        val name = playlist.title.removePrefix("Album - ").trim()
+        return if (name.isBlank()) null else SongTags(album = name)
     }
 
     private fun isPlaylistJson(json: JSONObject): Boolean =
@@ -206,7 +218,7 @@ object MediaPlaylists {
      * MKV takes whatever is best. The downloader adds its own looser fallback after this rule.
      */
     fun selectorFor(maxHeight: Int, audioOnly: Boolean, container: String): String {
-        if (audioOnly) return if (container == "mp3") "ba/b" else "ba[ext=m4a]/ba/b"
+        if (audioOnly) return if (container == "m4a") "ba[ext=m4a]/ba/b" else "ba/b"
         fun within(limit: String) = if (container == "mkv") {
             "bv*$limit+ba/b$limit"
         } else {

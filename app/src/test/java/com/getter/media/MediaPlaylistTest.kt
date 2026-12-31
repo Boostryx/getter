@@ -199,9 +199,9 @@ class MediaPlaylistTest {
 
     @Test
     fun oneChoiceForSeveralVideos() {
-        val video = MediaPlaylistOptions.of(720, audioOnly = false, videoContainer = "mkv", audioMp3 = true)
+        val video = MediaPlaylistOptions.of(720, audioOnly = false, videoContainer = "mkv", audioFormat = AudioOutputFormat.MP3)
         assertEquals(720 to "mkv", video.maxHeight to video.container)
-        val audio = MediaPlaylistOptions.of(720, audioOnly = true, videoContainer = "mkv", audioMp3 = true)
+        val audio = MediaPlaylistOptions.of(720, audioOnly = true, videoContainer = "mkv", audioFormat = AudioOutputFormat.MP3)
         assertEquals(0 to "mp3", audio.maxHeight to audio.container)
     }
 
