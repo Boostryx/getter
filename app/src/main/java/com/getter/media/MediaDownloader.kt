@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -26,8 +27,10 @@ import com.getter.core.FilePreallocator
 import com.getter.core.UserPreferencesManager
 import com.getter.core.cleanMediaTitle
 import java.io.IOException
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
+import java.nio.channels.Channels
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -74,6 +77,9 @@ object MediaDownloader {
     private const val RANGE_CHUNK = 4L * 1024 * 1024
     private const val MAX_SEGMENT_ATTEMPTS = 8
     private const val TAG = "GetterMedia"
+    private const val DETAILS_LIMIT_MS = 90_000L
+    /** A part is mostly small, and what is loaded ahead of it at its end is lost. */
+    const val MOST_PART_CONNECTIONS = 4
     // A fresh yt-dlp download reports progress long before this much arrives; more on the first line means it resumed.
     private const val RESUME_GRACE_BYTES = 512L * 1024
 
@@ -131,29 +137,54 @@ object MediaDownloader {
             val wanted = job.source?.subtitles.orEmpty().size
             if (wanted > 0) host.setStage("Getting subtitles…")
             val subtitles = MediaSubtitles.fetch(host.context, job, work)
+            val cutter = job.source?.clip?.let { MediaCutter(host.context, it, work) }
             val asFiles = job.source?.subtitleFiles == true
             val inside = if (asFiles) emptyList() else subtitles
             var added = subtitles.size
             val onLeftOut = { added = 0 }
-            val saved = when (job.mode) {
-                MediaDownloadMode.HLS -> runHls(job, host, work, inside, onLeftOut)
-                MediaDownloadMode.HTTP -> runHttp(job, host, work, inside, onLeftOut)
-                MediaDownloadMode.YTDLP -> runYtdlp(job, host, work, inside, onLeftOut)
-                else -> throw IllegalArgumentException("Unknown media mode ${job.mode}")
+            // The video tools can only load whole videos well, so for a part Getter loads it itself, if it can.
+            val direct = if (cutter != null && job.mode == MediaDownloadMode.YTDLP) directJob(job, host, work) else null
+            val now = direct ?: job
+            if (now.mode != MediaDownloadMode.YTDLP) awaitRelease(now, host)
+            val saved = when (now.mode) {
+                MediaDownloadMode.HLS -> runHls(now, host, work, inside, cutter, onLeftOut)
+                MediaDownloadMode.HTTP -> runHttp(now, host, work, inside, cutter, onLeftOut)
+                MediaDownloadMode.YTDLP -> runYtdlp(job, host, work, inside, cutter, onLeftOut)
+                else -> throw IllegalArgumentException("Unknown media mode ${now.mode}")
             }
             if (asFiles && subtitles.isNotEmpty()) {
-                val files = MediaSubtitles.saveNextTo(host.context, saved, subtitles)
-                added = files.size
+                val fitting = cutter?.fit(subtitles) ?: subtitles
+                val files = MediaSubtitles.saveNextTo(host.context, saved, fitting)
+                added -= fitting.size - files.size
                 host.onSubtitleFiles(files)
             }
             if (job.source?.audioOnly == true) finishSong(job.source, saved, host, work)
             cleanup(host.context, host.taskId)
             if (added < wanted) host.onSubtitlesMissing()
             return saved
+        } catch (e: MediaFailure) {
+            // Trying again can't help, so nothing is kept for it.
+            if (e.message == MediaCutter.TOO_SHORT) {
+                cleanup(host.context, host.taskId)
+                host.counter.set(0L)
+            }
+            throw e
         } finally {
             retryNotices.remove(host.taskId)
         }
     }
+
+    /** Before the site releases its addresses, it answers as if they had expired. */
+    private suspend fun awaitRelease(job: MediaJob, host: MediaTransferHost) {
+        val left = releaseWaitMs(job.source?.availableAt ?: 0L, System.currentTimeMillis())
+        if (left <= 0) return
+        host.setStage("Connecting…")
+        delay(left)
+    }
+
+    /** Never long, as the phone's clock may have been changed since. */
+    internal fun releaseWaitMs(availableAt: Long, nowMs: Long): Long =
+        if (availableAt <= 0) 0L else (availableAt * 1000 + 500 - nowMs).coerceIn(0L, 30_000L)
 
     private suspend fun finishSong(source: MediaSourceRef, file: File, host: MediaTransferHost, work: File) {
         SongFiles.qualityOf(file)?.let(host::onSoundSaved)
@@ -190,12 +221,14 @@ object MediaDownloader {
         host: MediaTransferHost,
         work: File,
         subtitles: List<SubtitleFile>,
+        cutter: MediaCutter?,
         onSubtitlesLeftOut: () -> Unit
     ): File {
         val assembled = File(work, "assembled.json")
         val joined = runCatching {
             val o = JSONObject(assembled.readText())
             val more = o.optJSONArray("more")
+            cutter?.startSec = o.getDouble("from")
             listOf(o.getString("v"), o.optString("a")).plus((0 until (more?.length() ?: 0)).map { more!!.getString(it) })
                 .filter { it.isNotBlank() }.map { File(it) }
         }.getOrNull()?.takeIf { files -> files.all { it.length() > 0L } }
@@ -212,7 +245,7 @@ object MediaDownloader {
                 listOfNotNull(job.audioUrl ?: master?.let { m -> m.audioFor(m.variants.first())?.uri })
             }
             val sounds = soundUrls.mapIndexed { i, url -> Track(if (i == 0) "a" else "a${i + 1}", loadMedia(url, job.session, host.taskId).first) }
-            val tracks = listOf(Track("v", videoPl)) + sounds
+            var tracks = listOf(Track("v", videoPl)) + sounds
             for (t in tracks) {
                 if (t.playlist.hasDrm) throw MediaFailure("This video is copy-protected and can't be downloaded")
                 if (t.playlist.segments.isEmpty()) throw MediaFailure("This stream has no video data to download")
@@ -228,11 +261,15 @@ object MediaDownloader {
                     throw MediaFailure("This is a live broadcast; only finished (recorded) streams can be downloaded")
                 }
             }
+            val pieces = cutter?.let { piecesFor(it.clip, tracks) }
+            if (pieces != null) tracks = tracks.zip(pieces) { track, needed -> track.copy(playlist = needed.playlist) }
             discardMismatchedPieces(work, tracks)
             downloadSegments(job, host, work, tracks)
             host.onFinalizing("Putting the video pieces together…")
-            val files = tracks.map { assemble(host, work, it) }
+            val joinedPieces = tracks.map { assemble(host, work, it) }
+            val files = if (cutter != null && pieces != null) cutter.cutPieces(joinedPieces, pieces) else joinedPieces
             assembled.writeText(JSONObject().apply {
+                cutter?.let { put("from", it.startSec) }
                 put("v", files[0].absolutePath)
                 files.getOrNull(1)?.let { put("a", it.absolutePath) }
                 if (files.size > 2) put("more", JSONArray(files.drop(2).map { it.absolutePath }))
@@ -240,7 +277,14 @@ object MediaDownloader {
             files
         }
         host.onFinalizing(if (outs.size > 1) "Merging video and audio…" else "Saving video…")
-        return MediaMuxer.mux(host.context, outs[0], soundTracks(picked, outs.drop(1)), job.output, subtitles, onSubtitlesLeftOut)
+        return MediaMuxer.mux(host.context, outs[0], soundTracks(picked, outs.drop(1)), job.output, cutter?.fit(subtitles) ?: subtitles, onSubtitlesLeftOut)
+    }
+
+    private fun piecesFor(clip: MediaClip, tracks: List<Track>): List<StreamPieces> {
+        val end = clip.endSec?.toDouble()
+        val video = tracks[0].playlist.piecesBetween(clip.startSec.toDouble(), end) ?: throw MediaCutter.tooShort()
+        // The sound begins with the picture, not only where the part does.
+        return listOf(video) + tracks.drop(1).map { it.playlist.piecesBetween(video.startSec, end) ?: throw MediaCutter.tooShort() }
     }
 
     /** The loaded [files] with their languages. A sound that is part of the video has no file. */
@@ -617,6 +661,7 @@ object MediaDownloader {
         host: MediaTransferHost,
         work: File,
         subtitles: List<SubtitleFile>,
+        cutter: MediaCutter?,
         onSubtitlesLeftOut: () -> Unit
     ): File {
         val picked = job.source?.sounds.orEmpty()
@@ -626,15 +671,59 @@ object MediaDownloader {
             RangedFile(name, url, File(work, "$name.bin"), File(work, "$name.chunks"))
         }
         host.setStage("Connecting…")
-        downloadRanged(job, host, parts)
-        val outExt = job.output.extension.lowercase(Locale.ROOT)
-        host.onFinalizing(if (parts.size > 1) "Merging video and audio…" else "Saving…")
-        return if (parts.size > 1) {
-            MediaMuxer.mux(host.context, parts[0].file, soundTracks(picked, parts.drop(1).map { it.file }), job.output, subtitles, onSubtitlesLeftOut)
-        } else if (outExt in setOf("mp3", "m4a", "opus", "ogg")) {
-            MediaMuxer.mux(host.context, null, listOf(SoundTrack(parts[0].file)), job.output)
+        val files = if (cutter == null) {
+            downloadRanged(job, host, parts)
+            parts.map { it.file }
         } else {
-            MediaMuxer.mux(host.context, parts[0].file, emptyList(), job.output, subtitles, onSubtitlesLeftOut)
+            downloadPart(job, host, work, parts, cutter)
+        }
+        val fitting = cutter?.fit(subtitles) ?: subtitles
+        val outExt = job.output.extension.lowercase(Locale.ROOT)
+        host.onFinalizing(if (files.size > 1) "Merging video and audio…" else "Saving…")
+        return if (files.size > 1) {
+            MediaMuxer.mux(host.context, files[0], soundTracks(picked, files.drop(1)), job.output, fitting, onSubtitlesLeftOut)
+        } else if (outExt in setOf("mp3", "m4a", "opus", "ogg")) {
+            MediaMuxer.mux(host.context, null, listOf(SoundTrack(files[0])), job.output)
+        } else {
+            MediaMuxer.mux(host.context, files[0], emptyList(), job.output, fitting, onSubtitlesLeftOut)
+        }
+    }
+
+    /** Loads only what [cutter] needs, if the server lets Getter choose. Otherwise everything, to cut it afterwards. */
+    private suspend fun downloadPart(job: MediaJob, host: MediaTransferHost, work: File, parts: List<RangedFile>, cutter: MediaCutter): List<File> {
+        for (p in parts) probePart(job, host, p)
+        if (parts.any { !it.ranges || it.size <= 0 }) {
+            downloadRanged(job, host, parts)
+            host.onFinalizing("Cutting out your part…")
+            return cutter.cut(parts.map { it.file.absolutePath })
+        }
+        val pieces = LoadedPieces(File(work, "loaded"))
+        host.counter.set(pieces.size())
+        val expected = cutter.clip.share?.let { share -> (parts.sumOf { it.size } * share).toLong() } ?: 0L
+        fun showTotal() = host.setTotalBytes(maxOf(expected, if (expected > 0) host.counter.get() else 0L))
+        showTotal()
+        host.setStage(null)
+        val connections = job.connections.coerceIn(1, MOST_PART_CONNECTIONS)
+        host.setConnections(connections)
+        return coroutineScope {
+            PartServer(parts.map { it.size }, connections) { file, range ->
+                // After a pause, FFmpeg asks for the same pieces again.
+                pieces.getOrLoad("$file-${parts[file].size}", range) {
+                    val bytes = java.io.ByteArrayOutputStream((range.last - range.first + 1).toInt())
+                    fetchRange(job, host, parts[file], range.first, range.last) { bytes.apply { reset() } }
+                    showTotal()
+                    bytes.toByteArray()
+                }
+            }.use { server ->
+                server.start(this)
+                val files = try {
+                    cutter.cut(parts.indices.map(server::addressOf))
+                } catch (e: MediaFailure) {
+                    throw server.failure ?: e
+                }
+                server.failure?.let { throw it }
+                files
+            }
         }
     }
 
@@ -752,7 +841,13 @@ object MediaDownloader {
 
     private suspend fun fetchChunk(job: MediaJob, host: MediaTransferHost, part: RangedFile, index: Int) {
         val start = index * RANGE_CHUNK
-        val end = start + chunkLength(part, index) - 1
+        fetchRange(job, host, part, start, start + chunkLength(part, index) - 1) {
+            Channels.newOutputStream(RandomAccessFile(part.file, "rw").apply { seek(start) }.channel)
+        }
+    }
+
+    /** Loads the bytes from [start] to [end]. Each try begins anew with what [open] gives. */
+    private suspend fun fetchRange(job: MediaJob, host: MediaTransferHost, part: RangedFile, start: Long, end: Long, open: () -> OutputStream) {
         var attempt = 0
         while (true) {
             coroutineContext.ensureActive()
@@ -763,13 +858,13 @@ object MediaDownloader {
                 conn = MediaHttp.open(part.url, job.session, range = "bytes=$start-$end", taskId = host.taskId)
                 MediaHttp.checkResponse(conn, "the ${part.label} stream")
                 val partial = conn.responseCode == 206
-                RandomAccessFile(part.file, "rw").use { raf ->
-                    raf.seek(start)
+                open().use { out ->
                     conn.inputStream.use { input ->
                         val buf = ByteArray(128 * 1024)
                         var skip = if (partial) 0L else start
                         var remaining = end - start + 1
                         while (remaining > 0) {
+                            coroutineContext.ensureActive()
                             val n = input.read(buf, 0, minOf(buf.size.toLong(), remaining + skip).toInt())
                             if (n < 0) break
                             var off = 0
@@ -779,7 +874,7 @@ object MediaDownloader {
                                 skip -= s; off = s; len = n - s
                                 if (len == 0) continue
                             }
-                            raf.write(buf, off, len)
+                            out.write(buf, off, len)
                             remaining -= len
                             counted += len
                             host.counter.addAndGet(len.toLong())
@@ -799,7 +894,7 @@ object MediaDownloader {
             } catch (e: Exception) {
                 host.counter.addAndGet(-counted)
                 coroutineContext.ensureActive()
-                Log.w(TAG, "Chunk $index of ${part.label} from ${MediaHttp.hostOf(part.url)} failed (attempt $attempt): $e")
+                Log.w(TAG, "Bytes $start-$end of ${part.label} from ${MediaHttp.hostOf(part.url)} failed (attempt $attempt): $e")
                 if (isStorageError(e) || attempt >= MAX_SEGMENT_ATTEMPTS) throw e
                 noteRetry(host, e, attempt)
                 host.awaitNetwork()
@@ -858,6 +953,80 @@ object MediaDownloader {
         }
     }
 
+    private val audioTargets = setOf("mp3", "m4a", "opus", "ogg", "flac", "wav")
+
+    private fun selectorFor(source: MediaSourceRef?, audioTarget: Boolean): String {
+        val height = source?.height ?: 0
+        val fallback = when {
+            audioTarget || source?.audioOnly == true -> "ba/b"
+            height > 0 -> "bv*[height<=$height]+ba/b[height<=$height]/bv*+ba/b"
+            else -> "bv*+ba/b"
+        }
+        return source?.selector?.takeIf { it.isNotBlank() }?.let { "$it/$fallback" } ?: fallback
+    }
+
+    /** Whether the download still has only its stand-in name. */
+    private fun isUnnamed(job: MediaJob): Boolean = job.source?.placeholder?.let { job.output.name.startsWith(it) } == true
+
+    /** Gives [request] what the page was opened with. Returns the file with the cookies, to delete it afterwards. */
+    private fun addSession(request: YoutubeDLRequest, job: MediaJob, context: Context, work: File): File? {
+        job.session.userAgent?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
+        job.session.referer?.takeIf { it.isNotBlank() }?.let { request.addOption("--referer", it) }
+        job.session.headers.forEach { (k, v) -> request.addOption("--add-header", "$k:$v") }
+        MediaRuntime.applyNetworkOptions(request)
+        val cookieFile = job.session.cookies?.takeIf { it.isNotBlank() }?.let { writeCookies(context, job.url, it, work) }
+        cookieFile?.let { request.addOption("--cookies", it.absolutePath) }
+        return cookieFile
+    }
+
+    /** The same download with the addresses of the video itself, or null when only the video tools can load it. */
+    private suspend fun directJob(job: MediaJob, host: MediaTransferHost, work: File): MediaJob? {
+        val source = job.source ?: return null
+        if (source.sounds.size > 1) return null
+        host.setStage("Reading video details…")
+        val wanted = job.output.extension.lowercase(Locale.ROOT)
+        val isSound = wanted in audioTargets
+        val request = YoutubeDLRequest(job.url)
+        request.addOption("--dump-single-json")
+        request.addOption("-f", selectorFor(source, isSound))
+        request.addOption("--no-playlist")
+        request.addOption("--playlist-items", "1")
+        request.addOption("--no-check-formats")
+        request.addOption("--no-cache-dir")
+        val cookieFile = addSession(request, job, host.context, work)
+        val answer = try {
+            withTimeoutOrNull(DETAILS_LIMIT_MS) {
+                MediaRuntime.runYtdlp(host.context, request, "part-" + host.taskId, cookieFile != null && job.session.allowBrowserCookies)
+            }?.out.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't get the addresses for a part: ${e.message?.takeLast(300)}")
+            return null
+        } finally {
+            cookieFile?.delete()
+        }
+        val info = runCatching { JSONObject(answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1)) }.getOrNull() ?: return null
+        val format = MediaExtractor.pickedFormat(info, job.url, isSound) ?: return null
+        val extension = if (isSound) MediaClip.soundExtension(wanted, format.acodec) ?: return null else wanted
+        if (isSound) File(work, SONG_FILE).writeText(info.apply { remove("formats"); remove("requested_formats") }.toString())
+        val title = if (isUnnamed(job)) cleanMediaTitle(info.optString("title")).takeIf { it.isNotBlank() }?.plus(source.clip?.nameSuffix.orEmpty()) else null
+        title?.let(host::onTitle)
+        fun header(name: String) = format.headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        return job.copy(
+            mode = format.mode ?: MediaDownloadMode.HTTP,
+            url = format.url,
+            audioUrl = format.audioUrl,
+            output = File(job.output.parentFile, (title ?: job.output.nameWithoutExtension) + "." + extension),
+            session = job.session.copy(
+                userAgent = header("User-Agent") ?: job.session.userAgent,
+                referer = header("Referer") ?: job.session.referer ?: job.url,
+                headers = format.headers
+            ),
+            source = source.copy(sounds = emptyList(), availableAt = format.availableAt)
+        )
+    }
+
     private val progressRegex = Regex("""\[getter]\s+(\S+)\s+(\S+)\s+(\S+)""")
 
     private suspend fun runYtdlp(
@@ -865,21 +1034,16 @@ object MediaDownloader {
         host: MediaTransferHost,
         work: File,
         subtitles: List<SubtitleFile>,
+        cutter: MediaCutter?,
         onSubtitlesLeftOut: () -> Unit
     ): File = coroutineScope {
         val ctx = host.context
         host.setStage("Starting download…")
         val outExt = job.output.extension.lowercase(Locale.ROOT)
-        val audioTarget = outExt in setOf("mp3", "m4a", "opus", "ogg", "flac", "wav")
+        val audioTarget = outExt in audioTargets
         val src = job.source
-        val fallback = when {
-            audioTarget || src?.audioOnly == true -> "ba/b"
-            (src?.height ?: 0) > 0 -> "bv*[height<=${src!!.height}]+ba/b[height<=${src.height}]/bv*+ba/b"
-            else -> "bv*+ba/b"
-        }
-        val selector = src?.selector?.takeIf { it.isNotBlank() }?.let { "$it/$fallback" } ?: fallback
         val request = YoutubeDLRequest(job.url)
-        request.addOption("-f", selector)
+        request.addOption("-f", selectorFor(src, audioTarget))
         request.addOption("-o", File(work, "media.%(ext)s").absolutePath)
         request.addOption("--no-playlist")
         request.addOption("--newline")
@@ -902,7 +1066,7 @@ object MediaDownloader {
         }
         // Someone may have given it a name in the meantime; that one stays.
         val titleFile = File(work, "title.txt")
-        val isUnnamed = src?.placeholder != null && job.output.name.startsWith(src.placeholder)
+        val isUnnamed = isUnnamed(job)
         if (isUnnamed) {
             titleFile.delete()
             request.addCommands(listOf("--print-to-file", "before_dl:%(title)s", titleFile.absolutePath))
@@ -914,6 +1078,7 @@ object MediaDownloader {
             if (!isUnnamed || title != null) return
             title = runCatching { titleFile.useLines { it.firstOrNull() } }.getOrNull()
                 ?.let(::cleanMediaTitle)?.takeIf { it.isNotBlank() && it != "NA" }
+                ?.plus(cutter?.clip?.nameSuffix.orEmpty())
             title?.let(host::onTitle)
         }
         if (audioTarget) {
@@ -932,13 +1097,8 @@ object MediaDownloader {
                 request.addCommands(listOf("--print-to-file", "before_dl:%(.{${SongTags.FIELDS}})j", songFile.absolutePath))
             }
         }
-        job.session.userAgent?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }
-        job.session.referer?.takeIf { it.isNotBlank() }?.let { request.addOption("--referer", it) }
-        job.session.headers.forEach { (k, v) -> request.addOption("--add-header", "$k:$v") }
-        val cookieFile = job.session.cookies?.takeIf { it.isNotBlank() }?.let { writeCookies(ctx, job.url, it, work) }
-        cookieFile?.let { request.addOption("--cookies", it.absolutePath) }
+        val cookieFile = addSession(request, job, ctx, work)
         host.currentLimitKbps().takeIf { it > 0 }?.let { request.addOption("--limit-rate", "${it}K") }
-        MediaRuntime.applyNetworkOptions(request)
 
         val base = AtomicLong(0L)
         val lastDownloaded = AtomicLong(0L)
@@ -995,14 +1155,18 @@ object MediaDownloader {
             it.isFile && it.name.startsWith("media.") && !it.name.endsWith(".part") &&
                 !it.name.endsWith(".ytdl") && !it.name.contains(".part-Frag") && !it.name.endsWith(".temp")
         }?.maxByOrNull { it.length() } ?: throw MediaFailure("The download finished, but no file was saved. Try again or pick another quality")
-        host.onFinalizing("Saving…")
+        host.onFinalizing(if (cutter == null) "Saving…" else "Cutting out your part…")
+        val part = cutter?.cut(listOf(produced.absolutePath))?.first()
+        val fitting = cutter?.fit(subtitles) ?: subtitles
         val producedExt = produced.extension.lowercase(Locale.ROOT)
         readTitle()
         val name = title ?: job.output.nameWithoutExtension
         val target = MediaMuxer.uniqueTarget(
             if (producedExt == outExt && title == null) job.output else File(job.output.parentFile, "$name.$producedExt")
         )
-        if (subtitles.isEmpty()) {
+        if (part != null) {
+            MediaMuxer.mux(ctx, part, emptyList(), target, fitting, onSubtitlesLeftOut)
+        } else if (subtitles.isEmpty()) {
             MediaMuxer.moveFile(produced, target)
             target
         } else {

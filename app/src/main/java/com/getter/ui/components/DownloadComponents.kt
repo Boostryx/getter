@@ -135,6 +135,7 @@ import com.getter.core.loginSite
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import com.getter.core.isPartMissing
 import com.getter.core.isStreamableMediaTask
 import com.getter.core.tr
 import com.getter.ui.theme.LocalTransferCardSize
@@ -270,7 +271,7 @@ fun ClipboardGrabberBanner(
 }
 
 private fun resumeSupportInfo(item: DownloadTask): Boolean? {
-    if (item.status == DownloadStatus.COMPLETED) return null
+    if (item.status == DownloadStatus.COMPLETED || isPartMissing(item)) return null
     if (item.downloadedBytes <= 0L && item.totalBytes <= 0L) return null
     if (com.getter.media.MediaDownloadMode.isMedia(item.downloadMode)) return true
     return item.supportsRanges
@@ -866,7 +867,7 @@ fun DownloadTaskCard(
             // In Small a plain failed download is retried with the header's play button, so
             // the retry row only shows when it offers Refresh Address or Refresh URL.
             val showRetryRow = (isExpired || item.status == DownloadStatus.FAILED) &&
-                (!compact || isExpired || !item.refererUrl.isNullOrBlank())
+                (!compact || isExpired || !item.refererUrl.isNullOrBlank()) && !isPartMissing(item)
             if (showRetryRow) {
                 Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
                 FlowRow(

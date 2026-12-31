@@ -25,6 +25,8 @@ fun DownloadManagerCore.isStreamableMediaTask(task: DownloadTask): Boolean {
     // yt-dlp downloads have neither, and split video+audio needs merging first, so they can't stream.
     if (task.downloadMode == MediaDownloadMode.HLS || task.downloadMode == MediaDownloadMode.YTDLP) return false
     if (task.downloadMode == MediaDownloadMode.HTTP && !task.companionAudioUrl.isNullOrBlank()) return false
+    // It would play the whole video.
+    if (task.downloadMode == MediaDownloadMode.HTTP && clipOf(task) != null) return false
     return task.category == DownloadCategory.VIDEO ||
         task.category == DownloadCategory.MUSIC ||
         TorrentFileHelper.isPlayableMediaName(task.title)

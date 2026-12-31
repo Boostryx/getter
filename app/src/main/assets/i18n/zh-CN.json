@@ -1708,5 +1708,20 @@
  "The site's storage is switched off, so nobody can download this file right now.": "该网站的存储已停用，目前没有人能下载此文件。",
  "Folders by file type": "按文件类型设置文件夹",
  "Give videos, music, apps and other files a folder of their own": "为视频、音乐、应用和其他文件分别设置文件夹",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "文件会直接保存到您选择的文件夹。已有的文件保持原位，种子仍使用保存文件夹。"
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "文件会直接保存到您选择的文件夹。已有的文件保持原位，种子仍使用保存文件夹。",
+ "Save only a part": "只保存一部分",
+ "Part: from {0} to the end": "片段：从 {0} 到结尾",
+ "Part: {0} to {1}": "片段：{0} 至 {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "此网站只提供完整视频，因此会先全部下载再剪切。",
+ "Only this part is loaded, which saves time and data.": "只下载这一部分，节省时间和流量。",
+ "Start": "开始",
+ "End": "结束",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "由于不进行转换，片段可能会比所设的开始时间早几秒。",
+ "The video is only {0} long.": "视频只有 {0} 长。",
+ "The end has to come after the start.": "结束时间必须晚于开始时间。",
+ "Cutting out your part…": "正在剪切所选片段…",
+ "The video ends before the part you picked": "视频在所选片段之前就结束了",
+ "Couldn't cut this part out of the video. Try another quality": "无法从视频中剪切这一部分。请尝试其他画质",
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "每个视频都保存相同的片段。只提供完整视频的网站需要更长时间，因为会先全部下载再剪切。",
+ "Save all of it": "保存全部"
 }

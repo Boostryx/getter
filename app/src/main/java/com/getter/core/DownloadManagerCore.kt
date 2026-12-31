@@ -8,6 +8,7 @@ import com.getter.data.AppDatabase
 import com.getter.data.DownloadDao
 import com.getter.data.DownloadSegmentEntity
 import com.getter.data.DownloadTaskEntity
+import com.getter.media.MediaClip
 import com.getter.media.MediaPlaylistOptions
 import com.getter.media.MediaPlaylists
 import com.getter.service.DownloadForegroundService
@@ -689,14 +690,21 @@ object DownloadManagerCore {
         } else {
             enqueueVideoLinks(context, videoUrls, videoOptions, overrideCategory, startImmediately, group, fromIncognito)
         }
-        if (cleanUrls.isEmpty()) return videoCount
+        val clip = videoOptions?.clip
+        val (toCut, wholeFiles) = cleanUrls.partition { clip != null && context != null && MediaClip.canCut(resolveCleanFileName(it, null)) }
+        if (clip != null && context != null) for (url in toCut) {
+            val part = filePartRequest(url, resolveCleanFileName(url, null), clip, null, null, null, fromIncognito)
+            enqueueMediaDownload(context, part, startImmediately, overrideCategory?.let(SaveFolders::placeFor), group)
+        }
+        val otherCount = videoCount + toCut.size
+        if (wholeFiles.isEmpty()) return otherCount
 
         val sanitizedThreads = threads.coerceIn(1, 32)
         val newTasks = mutableListOf<DownloadTask>()
-        val reservedPaths = HashSet<String>(cleanUrls.size)
+        val reservedPaths = HashSet<String>(wholeFiles.size)
         val baseTime = System.currentTimeMillis()
         val initialStatus = if (startImmediately) DownloadStatus.QUEUED else DownloadStatus.PAUSED
-        cleanUrls.forEachIndexed { idx, rawUrl ->
+        wholeFiles.forEachIndexed { idx, rawUrl ->
             val taskId = UUID.randomUUID().toString()
             val taskTime = baseTime + idx
             hasExplicitTitle[taskId] = overrideCategory != null
@@ -752,7 +760,7 @@ object DownloadManagerCore {
                 notifyServiceStateChanged()
             }
         }
-        return newTasks.size + videoCount
+        return newTasks.size + otherCount
     }
 
     fun hasActiveDirectDownloads(): Boolean =
@@ -1076,7 +1084,8 @@ object DownloadManagerCore {
         val currentTasks = _activeDownloads.value
 
         val urlMatch = currentTasks.firstOrNull {
-            it.url.equals(cleanUrl, ignoreCase = true) || taskMatchesNormalizedUrl(it, normalizedUrl)
+            // With only a part of it there, getting the whole file makes sense.
+            (it.url.equals(cleanUrl, ignoreCase = true) || taskMatchesNormalizedUrl(it, normalizedUrl)) && clipOf(it) == null
         }
         if (urlMatch != null) {
             return DuplicateMatch(

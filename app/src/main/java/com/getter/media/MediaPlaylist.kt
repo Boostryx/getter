@@ -41,10 +41,20 @@ data class MediaPlaylistOptions(
     // mp4 / mkv for video. For audio m4a or mp3, or opus for the best sound, whatever it is saved as in the end.
     val container: String,
     val useFolder: Boolean,
-    val numberFiles: Boolean
+    val numberFiles: Boolean,
+    /** The part that is saved of each video. Null for all of it. */
+    val clip: MediaClip? = null
 ) {
     companion object {
-        fun of(maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioFormat: AudioOutputFormat, useFolder: Boolean = true, numberFiles: Boolean = true) =
+        fun of(
+            maxHeight: Int,
+            audioOnly: Boolean,
+            videoContainer: String,
+            audioFormat: AudioOutputFormat,
+            useFolder: Boolean = true,
+            numberFiles: Boolean = true,
+            clip: MediaClip? = null
+        ) =
             MediaPlaylistOptions(
                 maxHeight = if (audioOnly) 0 else maxHeight,
                 audioOnly = audioOnly,
@@ -54,7 +64,8 @@ data class MediaPlaylistOptions(
                     AudioOutputFormat.MP3 -> "mp3"
                 },
                 useFolder = useFolder,
-                numberFiles = numberFiles
+                numberFiles = numberFiles,
+                clip = clip
             )
     }
 }

@@ -2,6 +2,8 @@ package com.getter.core
 
 import android.content.Context
 import android.webkit.CookieManager
+import com.getter.media.MediaClip
+import com.getter.media.MediaCutter
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaDownloader
@@ -269,7 +271,7 @@ fun DownloadManagerCore.enqueueMediaDownload(
         title = destinationFile.name,
         url = format.url,
         refererUrl = referer,
-        totalBytes = format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate } ?: -1L,
+        totalBytes = format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate && request.clip == null } ?: -1L,
         downloadedBytes = 0L,
         speedBytesPerSec = 0L,
         activeThreads = 0,
@@ -363,7 +365,8 @@ fun DownloadManagerCore.enqueueMediaPlaylist(
             userAgent = null,
             refererUrl = null,
             container = container,
-            incognito = incognito
+            incognito = incognito,
+            clip = options.clip?.let { MediaClip.of(it.startSec, it.endSec, entry.durationSec.toInt()) }
         )
         runCatching { enqueueMediaDownload(context, request, startImmediately, savePlace = folder, group = group) }
             .onSuccess { added++ }
@@ -390,11 +393,13 @@ fun DownloadManagerCore.isVideoLink(url: String): Boolean =
     MediaPreferences.useYtdlp.value && MediaSniffer.isVideoPageUrl(url) &&
         (MediaSniffer.classify(url, null) != null || !MdmFileUtils.isDirectDownloadableUrl(url))
 
-/** The links of all downloads, with the pages their videos come from, to find out what is already there. */
+/** The links of all downloads of whole files, with the pages their videos come from, to find out what is already there. */
 fun DownloadManagerCore.linksInList(): Set<String> = buildSet {
     for (task in activeDownloads.value) {
+        val source = MediaSourceRef.decode(task.extractorSourceUrl)
+        if (source?.clip != null) continue
         add(normalizeComparableUrl(task.url))
-        MediaSourceRef.decode(task.extractorSourceUrl)?.pageUrl?.let { add(normalizeComparableUrl(it)) }
+        source?.pageUrl?.let { add(normalizeComparableUrl(it)) }
     }
 }
 
@@ -430,7 +435,8 @@ fun DownloadManagerCore.enqueueVideoLinks(
             refererUrl = null,
             container = container,
             incognito = fromIncognito,
-            isTitleUnknown = true
+            isTitleUnknown = true,
+            clip = options.clip
         )
         return runCatching { enqueueMediaDownload(app, request, startImmediately, folder, group) }
             .onFailure { android.util.Log.w("GetterCore", "Couldn't add a video link: $it") }
@@ -489,7 +495,7 @@ fun DownloadManagerCore.findExistingMediaDuplicate(request: MediaDownloadRequest
         val earlier = MediaSourceRef.decode(task.extractorSourceUrl)
         task.url == request.format.url && earlier != null && earlier.height == source.height &&
             earlier.audioOnly == source.audioOnly && earlier.selector == source.selector &&
-            earlier.sounds.map { it.key } == source.sounds.map { it.key }
+            earlier.sounds.map { it.key } == source.sounds.map { it.key } && earlier.clip == source.clip
     }?.let { return DuplicateMatch(DuplicateMatchType.SAME_URL, matchedTask = it, matchedFileName = it.title) }
     tasks.firstOrNull { it.title.equals(fileName, ignoreCase = true) }
         ?.let { return DuplicateMatch(DuplicateMatchType.SAME_FILE_NAME, matchedTask = it, matchedFileName = it.title) }
@@ -502,7 +508,7 @@ private fun DownloadManagerCore.mediaContainerFor(request: MediaDownloadRequest)
     request.container.lowercase(Locale.ROOT).ifBlank { request.format.ext }
 
 private fun DownloadManagerCore.mediaFileNameFor(request: MediaDownloadRequest): String =
-    cleanMediaTitle(request.title).ifBlank { "video" } + "." + mediaContainerFor(request)
+    cleanMediaTitle(request.title).ifBlank { "video" } + request.clip?.nameSuffix.orEmpty() + "." + mediaContainerFor(request)
 
 private fun DownloadManagerCore.mediaUserAgentFor(request: MediaDownloadRequest): String? =
     request.format.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: request.userAgent
@@ -523,14 +529,76 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     sounds = request.format.pickedSounds,
     soundKey = request.format.sound?.key,
     song = if (request.format.isAudioOnly) request.item.song else null,
-    placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null
+    placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null,
+    clip = request.clip,
+    availableAt = request.format.availableAt
 )
+
+/** To save only [clip] of the file behind a direct link. */
+fun DownloadManagerCore.filePartRequest(
+    url: String,
+    fileName: String,
+    clip: MediaClip,
+    cookies: String?,
+    userAgent: String?,
+    refererUrl: String?,
+    incognito: Boolean
+): MediaDownloadRequest {
+    val session = if (cookies == null && userAgent == null && !incognito) BrowserSession.forLink(appContext, url) else null
+    val container = MediaClip.containerFor(fileName)
+    val title = fileName.substringBeforeLast('.')
+    val format = MediaFormat(
+        id = "file",
+        url = url,
+        mode = MediaDownloadMode.HTTP,
+        ext = container,
+        isAudioOnly = MediaClip.isSound(fileName),
+        source = "file"
+    )
+    return MediaDownloadRequest(
+        title = title,
+        format = format,
+        item = MediaItem(title, url, null, 0.0, listOf(format), "file"),
+        cookies = cookies ?: session?.cookies,
+        userAgent = userAgent ?: session?.userAgent,
+        refererUrl = refererUrl,
+        container = container,
+        incognito = incognito,
+        clip = clip
+    )
+}
+
+/** Adds a [request] from [filePartRequest], in the folder that was picked for it or else the one of [category]. */
+fun DownloadManagerCore.enqueueFilePart(
+    context: Context,
+    request: MediaDownloadRequest,
+    category: DownloadCategory,
+    directoryPath: String?,
+    treeUri: String?,
+    startImmediately: Boolean
+): String {
+    val folder = SaveFolder(directoryPath?.trim()?.ifBlank { null }, treeUri?.trim()?.ifBlank { null })
+    val place = if (folder.path == null && folder.treeUri == null) SaveFolders.placeFor(category) else SavePlace(folder)
+    return enqueueMediaDownload(context, request, startImmediately, place)
+}
+
+/** The part of its video that a download saves, or null for all of it. */
+fun DownloadManagerCore.clipOf(taskId: String): MediaClip? =
+    activeDownloads.value.firstOrNull { it.id == taskId }?.let(::clipOf)
+
+internal fun clipOf(task: DownloadTask): MediaClip? = MediaSourceRef.decode(task.extractorSourceUrl)?.clip
+
+/** Whether trying [task] again can't help: the video has no such part. */
+internal fun isPartMissing(task: DownloadTask): Boolean = task.status == DownloadStatus.FAILED && task.errorMessage == MediaCutter.TOO_SHORT
 
 /** The page to open in the browser to get a fresh link: a video download's own page, else the referring page. */
 fun DownloadManagerCore.refreshPageUrlFor(task: DownloadTask): String? {
     val page = MediaSourceRef.decode(task.extractorSourceUrl)?.pageUrl
         ?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
-    return page ?: task.refererUrl?.takeIf { it.isNotBlank() }
+    val referer = task.refererUrl?.takeIf { it.isNotBlank() }
+    // A part of a file from a direct link: opening that would only start another download.
+    if (page == task.url && task.downloadMode == MediaDownloadMode.HTTP) return referer ?: page
+    return page ?: referer
 }
 
 /**
@@ -559,7 +627,8 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
         taskRefererUrl = task.refererUrl,
         pickedPageUrl = request.item.pageUrl,
         format = format,
-        pickedContainer = container
+        pickedContainer = container,
+        pickedClip = request.clip
     )
     if (action == MediaRefreshPolicy.Action.NEW_DOWNLOAD) return false
 
@@ -600,7 +669,7 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
         category = task.category
     }
     val totalBytes = if (restart) {
-        format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate } ?: -1L
+        format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate && request.clip == null } ?: -1L
     } else {
         task.totalBytes
     }
@@ -699,7 +768,7 @@ internal suspend fun DownloadManagerCore.tryRefreshMediaTask(task: DownloadTask)
         ?: return false
     // Without its languages it would be another video than the one that was started.
     if ((match.mode ?: MediaDownloadMode.HTTP) != task.downloadMode || match.pickedSounds.map { it.key } != source.sounds.map { it.key }) return false
-    val newSource = source.copy(streamUrl = match.url, sounds = match.pickedSounds).encode()
+    val newSource = source.copy(streamUrl = match.url, sounds = match.pickedSounds, availableAt = match.availableAt).encode()
     dao.updateResolvedMediaTask(
         taskId = task.id,
         title = task.title,

@@ -119,6 +119,7 @@ import kotlin.math.roundToInt
 import com.getter.core.isVideoLink
 import com.getter.core.tr
 import com.getter.media.AudioOutputFormat
+import com.getter.media.MediaClip
 import com.getter.media.MediaPlaylistOptions
 import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
@@ -547,6 +548,7 @@ fun BatchImportDialog(
     var rawInput by rememberSaveable(initialInput) { mutableStateOf(initialInput) }
     var selectedCategory by rememberSaveable { mutableStateOf<DownloadCategory?>(null) }
     var threads by rememberSaveable { mutableIntStateOf(defaultThreads.coerceIn(1, 32)) }
+    var clip by rememberSaveable { mutableStateOf<MediaClip?>(null) }
 
     val extractedUrls = remember(rawInput) {
         MdmFileUtils.extractAllHttpUrlsFromText(rawInput)
@@ -567,7 +569,8 @@ fun BatchImportDialog(
 
     val chosenUrls = extractedUrls.filter { selectionMap[it] == true }
     val hasVideos = chosenUrls.any { DownloadManagerCore.isVideoLink(it) }
-    fun videoOptions() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioFormat)
+    val canCut = hasVideos || chosenUrls.any { MediaClip.canCut(it.substringBefore('?').substringBefore('#')) }
+    fun videoOptions() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioFormat, clip = clip.takeIf { canCut })
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -769,6 +772,8 @@ fun BatchImportDialog(
                             }
                         }
                     }
+
+                    if (canCut) ClipButton(clip, videoSec = 0, loadsAll = false, forSeveral = true) { clip = it }
 
                     Column {
                         Text(

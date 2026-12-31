@@ -51,7 +51,9 @@ data class MediaFormat(
     /** What was picked of them. Empty for the usual one. */
     val pickedSounds: List<MediaSound> = emptyList(),
     /** For sound without a picture: its language. */
-    val sound: MediaSound? = null
+    val sound: MediaSound? = null,
+    /** YouTube refuses its addresses before this time, in seconds since 1970. 0 when they work at once. */
+    val availableAt: Long = 0L
 ) {
     /**
      * The usual name of the quality: 1080 also for an upright video (1080x1920) and a wide film (1920x804).
@@ -147,7 +149,11 @@ data class MediaSourceRef(
     /** Of a finished sound file, such as "Opus · 129 kbps". */
     val quality: String? = null,
     /** The name of the download until the video tools know the video's title. */
-    val placeholder: String? = null
+    val placeholder: String? = null,
+    /** Only this part of the video is saved. */
+    val clip: MediaClip? = null,
+    /** See [MediaFormat.availableAt]. */
+    val availableAt: Long = 0L
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", pageUrl)
@@ -163,6 +169,8 @@ data class MediaSourceRef(
         song?.let { put("song", it.toJson()) }
         quality?.let { put("q", it) }
         placeholder?.let { put("ph", it) }
+        clip?.let { put("clip", it.toJson()) }
+        if (availableAt > 0) put("at", availableAt)
     }.toString()
 
     companion object {
@@ -186,7 +194,9 @@ data class MediaSourceRef(
                     soundKey = o.optString("sk").takeIf { it.isNotBlank() },
                     song = SongTags.fromJson(o.optJSONObject("song")),
                     quality = o.optString("q").takeIf { it.isNotBlank() },
-                    placeholder = o.optString("ph").takeIf { it.isNotBlank() }
+                    placeholder = o.optString("ph").takeIf { it.isNotBlank() },
+                    clip = MediaClip.fromJson(o.optJSONObject("clip")),
+                    availableAt = o.optLong("at", 0L)
                 )
             }.getOrNull()?.takeIf { it.pageUrl.isNotBlank() }
         }
@@ -205,5 +215,7 @@ data class MediaDownloadRequest(
     val subtitles: List<MediaSubtitle> = emptyList(),
     val subtitleFiles: Boolean = false,
     /** Only a stand-in is known as [title]; the video tools find out the real one. */
-    val isTitleUnknown: Boolean = false
+    val isTitleUnknown: Boolean = false,
+    /** Only this part is saved. Null for the whole video. */
+    val clip: MediaClip? = null
 )

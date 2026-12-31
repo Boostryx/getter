@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.round
 import com.getter.core.DuplicateMatch
 import com.getter.core.UserPreferencesManager
 import com.getter.core.cleanMediaTitle
+import com.getter.core.clipOf
 import com.getter.core.findExistingMediaDuplicate
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -99,6 +100,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.core.DownloadManagerCore
 import com.getter.core.MdmFileUtils
 import com.getter.media.AudioOutputFormat
+import com.getter.media.MediaClip
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaExtractor
@@ -266,6 +268,7 @@ fun MediaFinderSheet(
         title: String,
         container: String,
         subtitles: List<MediaSubtitle>,
+        clip: MediaClip?,
         startNow: Boolean = true
     ) {
         val req = MediaDownloadRequest(
@@ -278,7 +281,8 @@ fun MediaFinderSheet(
             container = container,
             incognito = isIncognito,
             subtitles = subtitles,
-            subtitleFiles = MediaPreferences.subtitleFiles
+            subtitleFiles = MediaPreferences.subtitleFiles,
+            clip = clip
         )
         // A video download whose link is being refreshed takes this pick instead of a
         // second download being added.
@@ -655,8 +659,9 @@ fun MediaFinderSheet(
                             item = item,
                             stateKey = "${item.pageUrl}|$itemIndex",
                             canWait = refreshingId == null,
-                            onDownload = { format, title, container, subtitles, startNow ->
-                                download(item, format, title, container, subtitles, startNow)
+                            firstClip = remember(refreshingId) { refreshingId?.let(DownloadManagerCore::clipOf) },
+                            onDownload = { format, title, container, subtitles, clip, startNow ->
+                                download(item, format, title, container, subtitles, clip, startNow)
                             }
                         )
                     }
@@ -750,7 +755,9 @@ private fun MediaItemChooser(
     stateKey: String,
     // Not while the link of a download is refreshed: that goes on right away.
     canWait: Boolean,
-    onDownload: (MediaFormat, String, String, List<MediaSubtitle>, startNow: Boolean) -> Unit
+    // The part that the download whose link is refreshed saves.
+    firstClip: MediaClip?,
+    onDownload: (MediaFormat, String, String, List<MediaSubtitle>, MediaClip?, startNow: Boolean) -> Unit
 ) {
     if (item.drmProtected && item.formats.isEmpty()) {
         Card(
@@ -791,6 +798,7 @@ private fun MediaItemChooser(
         mutableStateOf(MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages))
     }
     var subtitleFiles by remember { mutableStateOf(MediaPreferences.subtitleFiles) }
+    var clip by remember(stateKey) { mutableStateOf(firstClip) }
 
     OutlinedTextField(
         value = title,
@@ -899,15 +907,18 @@ private fun MediaItemChooser(
                 MediaPreferences.subtitleLanguages = it.map { subtitle -> subtitle.language }
             }
         }
+        if (!item.isLive) {
+            ClipButton(clip, item.durationSec.toInt(), loadsAll = sel.mode == MediaDownloadMode.YTDLP) { clip = it }
+        }
         Spacer(Modifier.height(10.dp))
     }
     fun add(startNow: Boolean) {
         val f = sel?.let { MediaSounds.pick(it, sounds) } ?: return
         val picked = if (f.isAudioOnly) emptyList() else subtitles
-        val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty(), subtitleFiles)
-        onDownload(format, title.trim(), container, picked, startNow)
+        val (format, container) = resolveChoice(f, videoContainer, audioMp3, picked.isNotEmpty(), subtitleFiles, isPart = clip != null)
+        onDownload(format, title.trim(), container, picked, clip, startNow)
     }
-    val label = sel?.let { MediaSounds.pick(it, sounds) }?.let { listOfNotNull(it.qualityLabel, sizeLabel(it)).joinToString(" · ") }.orEmpty()
+    val label = sel?.let { MediaSounds.pick(it, sounds) }?.let { listOfNotNull(it.qualityLabel, sizeLabel(it.partOf(clip))).joinToString(" · ") }.orEmpty()
     VideoDownloadButtons(
         label = if (label.isBlank()) tr("Download") else tr("Download {0}", label),
         enabled = sel != null && title.isNotBlank(),
@@ -955,6 +966,10 @@ internal fun VideoDownloadButtons(
     }
 }
 
+/** With the size that [clip] will have, as far as that can be told. */
+private fun MediaFormat.partOf(clip: MediaClip?): MediaFormat =
+    if (clip == null) this else copy(sizeBytes = clip.share?.let { (sizeBytes * it).toLong() } ?: -1L, sizeIsEstimate = true)
+
 /** Already what "MP3" would make of it. */
 private fun isPlainMp3(f: MediaFormat): Boolean = f.mode == null && f.ext.equals("mp3", ignoreCase = true)
 
@@ -963,7 +978,8 @@ internal fun resolveChoice(
     videoContainer: String,
     audioMp3: Boolean,
     withSubtitles: Boolean,
-    subtitleFiles: Boolean
+    subtitleFiles: Boolean,
+    isPart: Boolean = false
 ): Pair<MediaFormat, String> {
     if (f.isAudioOnly) {
         if (audioMp3 && !isPlainMp3(f)) {
@@ -978,12 +994,12 @@ internal fun resolveChoice(
             else -> f.ext.ifBlank { "m4a" }
         }
         // Song details can only be written by Getter's own way of saving.
-        val needsDetails = f.mode == null && f.source == "yt-dlp" && MediaPreferences.songDetails.value && SongFiles.canHoldTags(ext)
-        return (if (needsDetails) f.copy(mode = MediaDownloadMode.HTTP) else f) to ext
+        val needsDetails = f.mode == null && !isPart && f.source == "yt-dlp" && MediaPreferences.songDetails.value && SongFiles.canHoldTags(ext)
+        return (if (needsDetails || (isPart && f.mode == null)) f.copy(mode = MediaDownloadMode.HTTP) else f) to ext
     }
-    // A plain file is saved as it is, but subtitles have to be put into it.
-    if (f.mode == null && withSubtitles) {
-        val keepsFormat = subtitleFiles && f.ext.lowercase(Locale.ROOT) in setOf("mp4", "mkv", "webm", "mov")
+    // A plain file is saved as it is, but subtitles have to be put into it, and a part has to be cut out of it.
+    if (f.mode == null && (withSubtitles || isPart)) {
+        val keepsFormat = (subtitleFiles || !withSubtitles) && f.ext.lowercase(Locale.ROOT) in setOf("mp4", "mkv", "webm", "mov")
         return f.copy(mode = MediaDownloadMode.HTTP) to if (keepsFormat) f.ext else videoContainer
     }
     if (f.mode == null) return f to f.ext.ifBlank { "mp4" }

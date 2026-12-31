@@ -1692,5 +1692,20 @@
  "The site's storage is switched off, so nobody can download this file right now.": "El almacenamiento del sitio está desactivado, así que nadie puede descargar este archivo ahora.",
  "Folders by file type": "Carpetas por tipo de archivo",
  "Give videos, music, apps and other files a folder of their own": "Da a los vídeos, la música, las apps y otros archivos su propia carpeta",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Los archivos van directamente a la carpeta que elijas. Los que ya tienes se quedan donde están, y los torrents siguen usando la carpeta de guardado."
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Los archivos van directamente a la carpeta que elijas. Los que ya tienes se quedan donde están, y los torrents siguen usando la carpeta de guardado.",
+ "Save only a part": "Guardar solo una parte",
+ "Part: from {0} to the end": "Parte: desde {0} hasta el final",
+ "Part: {0} to {1}": "Parte: {0} a {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "Este sitio solo ofrece el vídeo completo, así que se descarga entero y luego se corta.",
+ "Only this part is loaded, which saves time and data.": "Solo se descarga esta parte, lo que ahorra tiempo y datos.",
+ "Start": "Inicio",
+ "End": "Fin",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "Puede empezar unos segundos antes del inicio elegido, porque no se convierte nada.",
+ "The video is only {0} long.": "El vídeo solo dura {0}.",
+ "The end has to come after the start.": "El fin debe ir después del inicio.",
+ "Cutting out your part…": "Recortando tu parte…",
+ "The video ends before the part you picked": "El vídeo termina antes de la parte elegida",
+ "Couldn't cut this part out of the video. Try another quality": "No se pudo recortar esta parte del vídeo. Prueba otra calidad",
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Se guarda la misma parte de cada vídeo. Los sitios que solo ofrecen vídeos completos tardan más, porque se descarga todo y luego se corta.",
+ "Save all of it": "Guardar todo"
 }

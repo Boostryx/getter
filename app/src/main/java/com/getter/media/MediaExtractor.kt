@@ -574,6 +574,24 @@ object MediaExtractor {
         return listOf(parseYtdlpEntry(json, inputUrl))
     }
 
+    /**
+     * What the video tools picked for [info], with the addresses to load it from. Null when only they can load it.
+     * [info] is changed by this.
+     */
+    fun pickedFormat(info: JSONObject, pageUrl: String, isSound: Boolean): MediaFormat? {
+        if (info.has("entries") || info.optBoolean("is_live", false)) return null
+        val picked = info.optJSONArray("requested_formats") ?: JSONArray().put(JSONObject(info, FORMAT_FIELDS))
+        val formats = parseYtdlpEntry(info.put("formats", picked), pageUrl).formats
+        val format = formats.firstOrNull { it.isAudioOnly == isSound } ?: formats.firstOrNull().takeIf { isSound } ?: return null
+        val isSoundLost = !isSound && picked.length() > 1 && format.audioUrl == null
+        return format.takeIf { it.mode != MediaDownloadMode.YTDLP && !isSoundLost && it.url.startsWith("http") }
+    }
+
+    private val FORMAT_FIELDS = arrayOf(
+        "format_id", "vcodec", "acodec", "protocol", "url", "height", "width", "fps", "tbr", "abr", "ext", "filesize", "filesize_approx",
+        "has_drm", "language", "language_preference", "format_note", "http_headers", "extra_param_to_segment_url", "hls_aes", "fragments", "available_at"
+    )
+
     private fun parseYtdlpEntry(json: JSONObject, inputUrl: String): MediaItem {
         val title = json.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: titleFromUrl(inputUrl)
         val duration = json.optDouble("duration", 0.0).takeIf { it.isFinite() } ?: 0.0
@@ -601,6 +619,7 @@ object MediaExtractor {
             val size = o.optLong("filesize", 0L).takeIf { it > 0 } ?: o.optLong("filesize_approx", 0L).takeIf { it > 0 } ?: -1L
             val sizeExact = o.optLong("filesize", 0L) > 0
             val drm = o.optBoolean("has_drm", false)
+            val availableAt = o.optLong("available_at", 0L)
             val langPref = o.optInt("language_preference", 0)
             val note = o.optString("format_note").takeIf { it.isNotBlank() && it != "null" }
             val sound = MediaSound(
@@ -698,7 +717,8 @@ object MediaExtractor {
                 headers = v.headers,
                 note = v.note,
                 source = "yt-dlp",
-                sounds = if (isLive || sounds.size < 2) emptyList() else sounds
+                sounds = if (isLive || sounds.size < 2) emptyList() else sounds,
+                availableAt = fitting.maxOfOrNull { it.availableAt }.let { maxOf(it ?: 0L, v.availableAt) }
             )
         }
         for (a in audios) {
@@ -720,6 +740,7 @@ object MediaExtractor {
                 sizeIsEstimate = !a.sizeExact,
                 isAudioOnly = true,
                 ytdlpSelector = a.id,
+                availableAt = a.availableAt,
                 headers = a.headers,
                 note = a.note,
                 source = "yt-dlp",
