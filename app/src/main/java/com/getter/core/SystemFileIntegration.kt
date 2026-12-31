@@ -59,11 +59,25 @@ object SystemFileIntegration {
         }
 
         val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull().orEmpty()
+        val resolvedPath = pathOfDocument(docId)
+        val label = formatFolderDisplayName(
+            path = resolvedPath.orEmpty(),
+            treeUriString = treeUri.toString()
+        )
+        return PickedFolderResult(
+            fileSystemPath = resolvedPath,
+            treeUriString = treeUri.toString(),
+            displayLabel = label
+        )
+    }
+
+    /** Where the document [docId] of Android's own storage is, or null when it's somewhere else, such as in a cloud. */
+    private fun pathOfDocument(docId: String): String? {
         val externalRoot = runCatching {
             android.os.Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
         }.getOrDefault("/storage/emulated/0")
 
-        val resolvedPath: String? = when {
+        return when {
             docId.startsWith("primary:", ignoreCase = true) -> {
                 val rel = docId.substringAfter(":").trim('/')
                 if (rel.isEmpty()) externalRoot else "$externalRoot/$rel"
@@ -86,16 +100,6 @@ object SystemFileIntegration {
             }
             else -> null
         }
-
-        val label = formatFolderDisplayName(
-            path = resolvedPath.orEmpty(),
-            treeUriString = treeUri.toString()
-        )
-        return PickedFolderResult(
-            fileSystemPath = resolvedPath,
-            treeUriString = treeUri.toString(),
-            displayLabel = label
-        )
     }
 
     fun formatFolderDisplayName(path: String, treeUriString: String? = null): String {
@@ -553,6 +557,21 @@ object SystemFileIntegration {
         val uri = Uri.parse(path)
         if (uri.authority != STORAGE_AUTHORITY) return null
         return DocumentsContract.getDocumentId(uri).takeIf { '/' in it }?.substringBeforeLast('/')
+    }
+
+    /** The place of a finished file in words that people can follow. Files in picked folders only have an address for apps. */
+    fun readablePath(context: Context, task: DownloadTask): String {
+        val path = task.destinationPath
+        if (!path.startsWith("content://", ignoreCase = true)) return path
+        val uri = Uri.parse(path)
+        if (uri.authority == STORAGE_AUTHORITY) {
+            runCatching { pathOfDocument(DocumentsContract.getDocumentId(uri)) }.getOrNull()?.let { return it }
+        }
+        val name = displayNameOf(context, path) ?: task.title
+        mediaStoreRelativePath(context, path)?.let { folder ->
+            return File(android.os.Environment.getExternalStorageDirectory(), folder.trim('/') + "/" + name).path
+        }
+        return listOf(formatFolderDisplayName("", task.destinationTreeUri), name).filter { it.isNotBlank() }.joinToString(" / ")
     }
 
     /** What the folder picker calls a folder in the phone's own storage, or null for others. */

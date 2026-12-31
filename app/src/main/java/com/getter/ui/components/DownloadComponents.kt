@@ -1226,7 +1226,7 @@ fun DownloadDetailsBottomSheet(
                         if (nerdModeEnabled && !task.serverETag.isNullOrBlank()) {
                             DetailInfoRow("ETag", task.serverETag)
                         }
-                        DetailInfoRow(tr("Saved Path"), task.destinationPath)
+                        DetailInfoRow(tr("Saved Path"), rememberReadablePath(task))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2417,6 +2417,17 @@ fun ScheduleDownloadDialog(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun rememberReadablePath(task: DownloadTask): String {
+    val context = LocalContext.current
+    val start = task.destinationPath.takeUnless { it.startsWith("content://", ignoreCase = true) } ?: task.title
+    var path by remember(start) { mutableStateOf(start) }
+    LaunchedEffect(task.destinationPath, task.title) {
+        path = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SystemFileIntegration.readablePath(context, task) }
+    }
+    return path
+}
+
 /** How good a finished sound file is, such as "Opus · 129 kbps". */
 @Composable
 private fun rememberSoundQuality(task: DownloadTask): String? = remember(task.extractorSourceUrl, task.status) {
