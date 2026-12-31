@@ -374,8 +374,8 @@ class DownloadForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /**
-     * Android 15+ ends a dataSync service after 6 h in the background (per 24 h) and gives it a few seconds to
-     * stop. Pause every transfer and wait until each has saved its progress, then post the paused notification
+     * Only comes if Android limits this service after all (see [enterForeground]): it then ends it after 6 h in the
+     * background (per 24 h) and gives it a few seconds to stop. Pause every transfer and wait until each has saved its progress, then post the paused notification
      * from the real state. A new service can't start until the user opens Getter, so the notification's Resume
      * opens the app, and transfers paused here resume when it opens.
      */
@@ -457,12 +457,7 @@ class DownloadForegroundService : Service() {
             // startForeground (Android refuses it now, which is fine) or the app would be crashed for it.
             if (fgsRequired && !isForegroundStarted) {
                 runCatching {
-                    val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    } else {
-                        0
-                    }
-                    ServiceCompat.startForeground(this, NOTIFICATION_ID, buildSyncPlaceholderNotification(), fgsType)
+                    enterForeground(buildSyncPlaceholderNotification())
                     isForegroundStarted = true
                     isForeground = true
                 }
@@ -887,15 +882,28 @@ class DownloadForegroundService : Service() {
         return notification
     }
 
+    /**
+     * Android 15+ ends dataSync services after 6 hours in the background, which is too short for big torrents, seeding
+     * and recordings. specialUse services don't have that limit.
+     */
+    private fun enterForeground(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                return
+            } catch (e: SecurityException) {
+                // Not expected, but better a service with a limit than none.
+                android.util.Log.w("GetterService", "specialUse refused", e)
+            }
+        }
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+    }
+
     private fun promoteToForeground(notification: Notification) {
         if (!isForegroundStarted) {
             runCatching {
-                val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                } else {
-                    0
-                }
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+                enterForeground(notification)
                 isForegroundStarted = true
                 isForeground = true
                 ForegroundServiceLauncher.clearActionNeededNotification(applicationContext)
