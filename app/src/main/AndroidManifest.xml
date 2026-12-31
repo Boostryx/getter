@@ -381,7 +381,7 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|specialUse"
             android:stopWithTask="false">
-            <!-- Android 15 ends dataSync services after 6 hours, see foregroundType() in the service. -->
+            <!-- Android 15 ends dataSync services after 6 hours, see enterForeground() in the service. -->
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Downloads, torrents and recordings of live streams that the user started and that can take longer than 6 hours. A notification shows their progress and lets the user pause them." />
