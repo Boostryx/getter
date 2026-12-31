@@ -52,6 +52,8 @@ interface MediaTransferHost {
     fun onSubtitlesMissing()
     /** Subtitles that were saved next to the video. */
     fun onSubtitleFiles(files: List<File>)
+    /** The [quality] of a finished sound file. */
+    fun onSoundSaved(quality: String)
     fun setConnections(count: Int)
     fun onFinalizing(message: String)
     fun currentLimitKbps(): Int
@@ -144,6 +146,7 @@ object MediaDownloader {
                 added = files.size
                 host.onSubtitleFiles(files)
             }
+            if (job.source?.audioOnly == true) finishSong(job.source, saved, host, work)
             cleanup(host.context, host.taskId)
             if (added < wanted) host.onSubtitlesMissing()
             return saved
@@ -151,6 +154,17 @@ object MediaDownloader {
             retryNotices.remove(host.taskId)
         }
     }
+
+    private suspend fun finishSong(source: MediaSourceRef, file: File, host: MediaTransferHost, work: File) {
+        SongFiles.qualityOf(file)?.let(host::onSoundSaved)
+        if (!MediaPreferences.songDetails.value) return
+        val told = runCatching { SongTags.from(JSONObject(File(work, SONG_FILE).readLines().last { it.isNotBlank() })) }.getOrNull()
+        // The video tools have just read the page; before that, only the list with the song was known.
+        val tags = told?.orElse(source.song) ?: source.song ?: return
+        SongFiles.write(host.context, file, tags)
+    }
+
+    private const val SONG_FILE = "song.json"
 
     private data class Track(val name: String, val playlist: HlsMediaPlaylist) {
         val dir: String get() = name
@@ -908,6 +922,14 @@ object MediaDownloader {
             if (outExt == "mp3") {
                 request.addOption("--audio-format", "mp3")
                 request.addOption("--audio-quality", "0")
+            } else if (outExt == "m4a") {
+                // AAC is copied; only other sound has to be converted.
+                request.addOption("--audio-format", "m4a")
+                request.addOption("--audio-quality", "192K")
+            }
+            if (MediaPreferences.songDetails.value) {
+                val songFile = File(work, SONG_FILE).apply { delete() }
+                request.addCommands(listOf("--print-to-file", "before_dl:%(.{${SongTags.FIELDS}})j", songFile.absolutePath))
             }
         }
         job.session.userAgent?.takeIf { it.isNotBlank() }?.let { request.addOption("--user-agent", it) }

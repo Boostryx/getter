@@ -136,7 +136,7 @@ object MediaExtractor {
     }
 
     /** What the video tools call their lookup when they don't know the site and read its page. */
-    private val plainPageExtractors = setOf("generic", "html5mediaembed", "html5")
+    internal val plainPageExtractors = setOf("generic", "html5mediaembed", "html5")
 
     /** Whether the video tools know the site of [item], and with it which video its page is about. */
     fun isFromKnownSite(item: MediaItem): Boolean = item.extractor.lowercase(Locale.ROOT) !in plainPageExtractors + setOf("page", "hls")
@@ -577,7 +577,7 @@ object MediaExtractor {
     private fun parseYtdlpEntry(json: JSONObject, inputUrl: String): MediaItem {
         val title = json.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: titleFromUrl(inputUrl)
         val duration = json.optDouble("duration", 0.0).takeIf { it.isFinite() } ?: 0.0
-        val pageUrl = json.optString("webpage_url").takeIf { it.startsWith("http") } ?: inputUrl
+        val pageUrl = pageUrlForYtdlp(json, inputUrl)
         val extractor = json.optString("extractor_key").ifBlank { json.optString("extractor") }
         val isLive = json.optBoolean("is_live", false)
         val thumb = json.optString("thumbnail").takeIf { it.startsWith("http") }
@@ -735,12 +735,18 @@ object MediaExtractor {
             extractor = extractor,
             drmProtected = drmOnly,
             isLive = isLive,
-            subtitles = if (isLive) emptyList() else MediaSubtitles.parse(json)
+            subtitles = if (isLive) emptyList() else MediaSubtitles.parse(json),
+            song = SongTags.from(json)
         )
     }
 
-    private fun pageUrlForYtdlp(json: JSONObject, inputUrl: String): String =
-        json.optString("webpage_url").takeIf { it.startsWith("http") } ?: inputUrl
+    private fun pageUrlForYtdlp(json: JSONObject, inputUrl: String): String {
+        // Only there the better sound of a YouTube Music Premium account is offered.
+        val isMusic = MediaHttp.hostOf(inputUrl).equals("music.youtube.com", ignoreCase = true)
+        val id = json.optString("id")
+        if (isMusic && id.isNotBlank()) return "https://music.youtube.com/watch?v=$id"
+        return json.optString("webpage_url").takeIf { it.startsWith("http") } ?: inputUrl
+    }
 
     /** Best first, each id once: the lists on screen use it to tell the formats apart. */
     fun sortFormats(formats: List<MediaFormat>): List<MediaFormat> = formats.distinctBy { it.id }.sortedWith(
@@ -814,7 +820,11 @@ object MediaExtractor {
         val video = formats.filterNot { it.isAudioOnly }
         return when {
             // Songs have no video quality to prefer.
-            preferred == PreferredQuality.AUDIO || video.isEmpty() -> formats.firstOrNull { it.isAudioOnly }
+            preferred == PreferredQuality.AUDIO || video.isEmpty() -> {
+                val sound = formats.filter { it.isAudioOnly }
+                val aac = if (MediaPreferences.audioFormat.value == AudioOutputFormat.M4A) sound.firstOrNull { it.acodec?.startsWith("mp4a") == true } else null
+                aac ?: sound.firstOrNull()
+            }
             preferred == PreferredQuality.BEST -> video.first()
             // 1916x796 is a 1080p film as well.
             else -> video.firstOrNull { abs(it.qualityClass - preferred.maxHeight) <= preferred.maxHeight * 0.03 }

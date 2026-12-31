@@ -1679,5 +1679,8 @@
  "Subtitles as files: {0}": "Legendas como arquivos: {0}",
  "Choose": "Escolher",
  "Pick what to download": "Escolha o que baixar",
- "Not offered in your preferred quality ({0})": "Não disponível na sua qualidade preferida ({0})"
+ "Not offered in your preferred quality ({0})": "Não disponível na sua qualidade preferida ({0})",
+ "Almost as good, and also plays on iPhones and in most cars": "Quase tão bom, e também toca em iPhones e na maioria dos carros",
+ "Song details and cover": "Dados da música e capa",
+ "Writes title, artist, album and cover into sound files, for your music player": "Grava título, artista, álbum e capa nos arquivos de áudio, para o seu player de música"
 }

@@ -109,6 +109,7 @@ import com.getter.media.MediaPlaylists
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaRuntime
 import com.getter.media.MediaSounds
+import com.getter.media.SongFiles
 import com.getter.media.PreferredQuality
 import com.getter.media.MediaSubtitle
 import com.getter.media.MediaSubtitles
@@ -976,7 +977,9 @@ internal fun resolveChoice(
             f.acodec?.startsWith("mp4a", true) == true -> "m4a"
             else -> f.ext.ifBlank { "m4a" }
         }
-        return f to ext
+        // Song details can only be written by Getter's own way of saving.
+        val needsDetails = f.mode == null && f.source == "yt-dlp" && MediaPreferences.songDetails.value && SongFiles.canHoldTags(ext)
+        return (if (needsDetails) f.copy(mode = MediaDownloadMode.HTTP) else f) to ext
     }
     // A plain file is saved as it is, but subtitles have to be put into it.
     if (f.mode == null && withSubtitles) {
@@ -1051,6 +1054,7 @@ fun MediaSettingsPanel() {
     val channel by MediaPreferences.channel.collectAsStateWithLifecycle()
     val quality by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
     val quick by MediaPreferences.quickDownload.collectAsStateWithLifecycle()
+    val songDetails by MediaPreferences.songDetails.collectAsStateWithLifecycle()
     val container by MediaPreferences.container.collectAsStateWithLifecycle()
     val audioFormat by MediaPreferences.audioFormat.collectAsStateWithLifecycle()
     val connections by MediaPreferences.segmentConnections.collectAsStateWithLifecycle()
@@ -1234,6 +1238,11 @@ fun MediaSettingsPanel() {
         }
         Text(audioFormat.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+        SettingSwitch(
+            tr("Song details and cover"),
+            tr("Writes title, artist, album and cover into sound files, for your music player"),
+            songDetails
+        ) { MediaPreferences.setSongDetails(it) }
         SettingSwitch(
             tr("Prefer the most compatible video (H.264)"),
             tr("At the same quality, picks H.264 over VP9 / AV1 so it plays on every phone, TV and editor"),

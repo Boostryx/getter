@@ -65,12 +65,12 @@ import java.util.Locale
 
 /** What was picked in one playlist; kept while the sheet is open, so opening a video and coming back keeps it. */
 @Stable
-class PlaylistPicks(selected: Set<String>, maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioMp3: Boolean) {
+class PlaylistPicks(selected: Set<String>, maxHeight: Int, audioOnly: Boolean, videoContainer: String, audioFormat: AudioOutputFormat) {
     var selected by mutableStateOf(selected)
     var maxHeight by mutableIntStateOf(maxHeight)
     var audioOnly by mutableStateOf(audioOnly)
     var videoContainer by mutableStateOf(videoContainer)
-    var audioMp3 by mutableStateOf(audioMp3)
+    var audioFormat by mutableStateOf(audioFormat)
     var useFolder by mutableStateOf(true)
     var numberFiles by mutableStateOf(true)
 }
@@ -146,7 +146,7 @@ fun PlaylistPanel(
                 maxHeight = prefQuality.maxHeight.coerceAtLeast(0),
                 audioOnly = prefQuality == PreferredQuality.AUDIO,
                 videoContainer = prefContainer,
-                audioMp3 = prefAudio == AudioOutputFormat.MP3
+                audioFormat = prefAudio
             )
         }
     }
@@ -154,7 +154,7 @@ fun PlaylistPanel(
     var maxHeight by picks::maxHeight
     var audioOnly by picks::audioOnly
     var videoContainer by picks::videoContainer
-    var audioMp3 by picks::audioMp3
+    var audioFormat by picks::audioFormat
     var useFolder by picks::useFolder
     var numberFiles by picks::numberFiles
     var confirmCount by remember(playlist) { mutableStateOf<Int?>(null) }
@@ -164,7 +164,7 @@ fun PlaylistPanel(
     val pickable = playlist.downloadable
     val pickedEntries = pickable.filter { it.url in selected }
 
-    fun options() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioMp3, useFolder, numberFiles)
+    fun options() = MediaPlaylistOptions.of(maxHeight, audioOnly, videoContainer, audioFormat, useFolder, numberFiles)
 
     // The options and button sit below the list; on short screens the panel scrolls so they stay reachable.
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -328,13 +328,13 @@ fun PlaylistPanel(
                 maxHeight = maxHeight,
                 audioOnly = audioOnly,
                 videoContainer = videoContainer,
-                audioMp3 = audioMp3,
+                audioFormat = audioFormat,
                 onQuality = { height, audio ->
                     audioOnly = audio
                     if (!audio) maxHeight = height
                 },
                 onVideoContainer = { videoContainer = it },
-                onAudioMp3 = { audioMp3 = it }
+                onAudioFormat = { audioFormat = it }
             )
             CheckRow(tr("Save in a folder named after the playlist"), useFolder) { useFolder = it }
             CheckRow(tr("Number files in playlist order"), numberFiles) { numberFiles = it }
@@ -380,10 +380,10 @@ internal fun QualityPicker(
     maxHeight: Int,
     audioOnly: Boolean,
     videoContainer: String,
-    audioMp3: Boolean,
+    audioFormat: AudioOutputFormat,
     onQuality: (maxHeight: Int, audioOnly: Boolean) -> Unit,
     onVideoContainer: (String) -> Unit,
-    onAudioMp3: (Boolean) -> Unit
+    onAudioFormat: (AudioOutputFormat) -> Unit
 ) {
     val preferred by MediaPreferences.preferredQuality.collectAsStateWithLifecycle()
     val heights = remember(preferred) {
@@ -417,18 +417,21 @@ internal fun QualityPicker(
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.width(72.dp)
         )
-        val choices = if (audioOnly) listOf(tr("Original"), "MP3") else listOf("MP4", "MKV")
-        val selected = if (audioOnly) (if (audioMp3) 1 else 0) else (if (videoContainer == "mkv") 1 else 0)
+        val choices = if (audioOnly) AudioOutputFormat.entries.map { it.label } else listOf("MP4", "MKV")
+        val selected = if (audioOnly) audioFormat.ordinal else (if (videoContainer == "mkv") 1 else 0)
         SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
             choices.forEachIndexed { i, label ->
                 SegmentedButton(
                     selected = selected == i,
-                    onClick = { if (audioOnly) onAudioMp3(i == 1) else onVideoContainer(if (i == 1) "mkv" else "mp4") },
+                    onClick = { if (audioOnly) onAudioFormat(AudioOutputFormat.entries[i]) else onVideoContainer(if (i == 1) "mkv" else "mp4") },
                     shape = SegmentedButtonDefaults.itemShape(i, choices.size),
                     label = { AutoFitText(label) }
                 )
             }
         }
+    }
+    if (audioOnly) {
+        Text(audioFormat.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

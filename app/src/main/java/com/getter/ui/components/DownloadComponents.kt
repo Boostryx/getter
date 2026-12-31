@@ -362,6 +362,7 @@ fun DownloadTaskCard(
                 vertical = cardSize.contentPaddingVertical
             )
         ) {
+            val soundQuality = rememberSoundQuality(item)
             val speedPart = "${MdmFileUtils.formatByteCount(item.speedBytesPerSec)}/s"
             val etaPart = MdmFileUtils.formatDuration(item.remainingSeconds)
             val capTag = if (item.speedLimitKbps > 0) tr("Cap {0}", MdmFileUtils.formatSpeedLimitKbps(item.speedLimitKbps)) else ""
@@ -404,7 +405,9 @@ fun DownloadTaskCard(
                     }
                 }
                 DownloadStatus.COMPLETED -> {
-                    "${MdmFileUtils.formatByteCount(item.totalBytes.coerceAtLeast(item.downloadedBytes))} · ${item.category.displayName}"
+                    listOfNotNull(
+                        MdmFileUtils.formatByteCount(item.totalBytes.coerceAtLeast(item.downloadedBytes)), item.category.displayName, soundQuality
+                    ).joinToString(" · ")
                 }
                 DownloadStatus.NEEDS_REFRESH -> if (item.loginSite != null) {
                     tr("Login needed")
@@ -1150,11 +1153,9 @@ fun DownloadDetailsBottomSheet(
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = if (nerdModeEnabled) {
-                                "${task.category.displayName} · ${task.mimeType}"
-                            } else {
-                                task.category.displayName
-                            },
+                            text = listOfNotNull(
+                                task.category.displayName, rememberSoundQuality(task), task.mimeType.takeIf { nerdModeEnabled }
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2416,6 +2417,12 @@ fun ScheduleDownloadDialog(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/** How good a finished sound file is, such as "Opus · 129 kbps". */
+@Composable
+private fun rememberSoundQuality(task: DownloadTask): String? = remember(task.extractorSourceUrl, task.status) {
+    if (task.status == DownloadStatus.COMPLETED) com.getter.media.MediaSourceRef.decode(task.extractorSourceUrl)?.quality else null
+}
+
 @Composable
 fun DuplicateDownloadConfirmDialog(
     duplicateMatch: DuplicateMatch,
