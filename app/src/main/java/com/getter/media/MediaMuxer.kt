@@ -184,6 +184,15 @@ object MediaMuxer {
         runPieces(context, args, out)
     }
 
+    /** Copies [part] into [out], which can then be joined with others. Of a sound only [cut] is used. */
+    internal suspend fun cutPart(context: Context, part: File, out: File, cut: LivePlan.Cut?, oneSound: Boolean) {
+        fun seconds(value: Double) = "%.3f".format(Locale.ROOT, value)
+        val maps = if (cut == null) listOf("-map", "0:v?", "-map", "0:a?") else listOf("-map", "0:a:0", "-ss", seconds(cut.skip), "-t", seconds(cut.length))
+        val sound = if (oneSound) listOf("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2") else emptyList()
+        val args = listOf("-i", part.absolutePath) + maps + listOf("-c", "copy") + sound + listOf("-f", formatFor(out.extension), out.absolutePath)
+        runPieces(context, args, out)
+    }
+
     /** Joins [parts] in their order. Their times may start over in each; [list] is a scratch file. */
     suspend fun joinParts(context: Context, parts: List<StreamPart>, list: File, out: File) {
         list.writeText(partList(parts))

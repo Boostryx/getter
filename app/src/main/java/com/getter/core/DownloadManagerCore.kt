@@ -58,7 +58,6 @@ object DownloadManagerCore {
     const val DEFERRED_QUEUE_MESSAGE = "Queued · Waiting to start"
     const val INTERRUPTED_MESSAGE = "Interrupted by Android · Resumes automatically"
     const val TIME_LIMIT_MESSAGE = "Paused by Android's time limit · Open Getter to resume"
-    const val LIVE_BROADCAST_MESSAGE = "Live broadcasts can't be downloaded. Try again after the stream ends."
     internal const val DB_SEGMENT_SYNC_INTERVAL_MS = 1_500L
     internal const val DB_SEGMENT_SYNC_MIN_BYTES = 2L * 1024L * 1024L
 
@@ -1388,7 +1387,8 @@ object DownloadManagerCore {
                 }
                 .sortedWith(compareByDescending<DownloadTaskEntity> { it.priority }.thenBy { it.createdAt })
 
-            var activeSlots = runningJobs.size
+            // What is live can't wait, so recordings neither need nor take a place in the queue.
+            var activeSlots = runningJobs.size - allEntities.count { runningJobs.containsKey(it.id) && isLiveSource(it.extractorSourceUrl) }
             val ctxForFgs = appContext
             var foregroundReady = ctxForFgs == null || DownloadForegroundService.isForeground
             for (entity in queuedOldestFirst) {
@@ -1419,7 +1419,11 @@ object DownloadManagerCore {
                     continue
                 }
 
-                if (activeSlots >= maxConcurrent) break
+                val isLive = isLiveSource(entity.extractorSourceUrl)
+                if (activeSlots >= maxConcurrent && !isLive) {
+                    if (queuedOldestFirst.none { isLiveSource(it.extractorSourceUrl) }) break
+                    continue
+                }
 
                 if (!foregroundReady && ctxForFgs != null) {
                     foregroundReady = ForegroundServiceLauncher.start(
@@ -1460,7 +1464,7 @@ object DownloadManagerCore {
                     liveDownloadedBytes = entity.downloadedBytes
                 )
                 startDownloadExecution(domainTask, expectedEpoch = listedEpoch)
-                activeSlots++
+                if (!isLive) activeSlots++
             }
             notifyServiceStateChanged()
         }

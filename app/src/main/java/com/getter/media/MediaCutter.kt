@@ -23,7 +23,7 @@ internal class MediaCutter(private val context: Context, val clip: MediaClip, pr
         val length = clip.endSec?.let { listOf("-t", (it - clip.startSec).toString()) }.orEmpty()
         run(listOf("-ss", clip.startSec.toString()) + length + listOf("-copyts", "-i", inputs[0], "-map", "0:V:0?", "-map", "0:a?"), first)
         // The times of the whole video were kept, so they tell where the picture begins.
-        val times = timesOf(first)
+        val times = timesOf(context, first)
         // After its end, FFmpeg gives the last bit of a video.
         if (times == null || times.endInclusive <= clip.startSec) throw tooShort()
         startSec = times.start
@@ -35,11 +35,11 @@ internal class MediaCutter(private val context: Context, val clip: MediaClip, pr
     /** Cuts [files] that were made of [pieces], which begin a bit before the part and end after it. */
     suspend fun cutPieces(files: List<File>, pieces: List<StreamPieces>): List<File> {
         startSec = pieces[0].startSec
-        val videoClock = timesOf(files[0])?.start
+        val videoClock = timesOf(context, files[0])?.start
         return files.mapIndexed { i, file ->
             val listed = startSec - pieces[i].startSec
             // The lengths in a playlist are rounded. The times inside the files are exact, if both use the same clock.
-            val exact = if (i == 0 || videoClock == null) null else timesOf(file)?.let { videoClock - it.start }
+            val exact = if (i == 0 || videoClock == null) null else timesOf(context, file)?.let { videoClock - it.start }
             val skip = (exact?.takeIf { abs(it - listed) < 1.5 } ?: listed).coerceAtLeast(0.0)
             val skipArgs = if (skip > 0) listOf("-ss", seconds(skip)) else emptyList()
             val maps = if (i == 0) listOf("-map", "0:V:0?", "-map", "0:a?") else listOf("-map", "0:a:0")
@@ -73,14 +73,14 @@ internal class MediaCutter(private val context: Context, val clip: MediaClip, pr
         throw if ("No space left" in log) IOException("No space left on device") else MediaFailure("Couldn't cut this part out of the video. Try another quality")
     }
 
-    /** When the first picture or sound comes and when the last one ends, by the times inside the file. */
-    private suspend fun timesOf(file: File): ClosedFloatingPointRange<Double>? {
-        // Without an output FFmpeg only describes the file, and calls that an error.
-        val (_, log) = MediaRuntime.runFfmpeg(context, listOf("-hide_banner", "-nostdin", "-i", file.absolutePath))
-        return timesIn(log)
-    }
-
     companion object {
+        /** When the first picture or sound comes and when the last one ends, by the times inside the file. */
+        suspend fun timesOf(context: Context, file: File): ClosedFloatingPointRange<Double>? {
+            // Without an output FFmpeg only describes the file, and calls that an error.
+            val (_, log) = MediaRuntime.runFfmpeg(context, listOf("-hide_banner", "-nostdin", "-i", file.absolutePath))
+            return timesIn(log)
+        }
+
         private val described = Regex("""Duration: (\d+):(\d+):([0-9.]+), start: (-?[0-9.]+)""")
 
         /** Reads what FFmpeg says about a file. Null when there is nothing in it. */

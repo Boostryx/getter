@@ -110,6 +110,11 @@ object MediaPreferences {
         get() = prefs?.getBoolean("subtitle_files", false) ?: false
         set(value) { prefs?.edit()?.putBoolean("subtitle_files", value)?.apply() }
 
+    /** Recordings of live streams stop at this size. 0 for no limit. */
+    var recordLimitGb: Int
+        get() = prefs?.getInt("record_limit_gb", 5) ?: 5
+        set(value) { prefs?.edit()?.putInt("record_limit_gb", value)?.apply() }
+
     var lastAutoUpdateCheckMs: Long
         get() = prefs?.getLong("last_auto_update_ms", 0L) ?: 0L
         set(value) { prefs?.edit()?.putLong("last_auto_update_ms", value)?.apply() }

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
@@ -137,6 +138,7 @@ import java.util.Calendar
 import java.util.Locale
 import com.getter.core.isPartMissing
 import com.getter.core.isStreamableMediaTask
+import com.getter.core.stopRecording
 import com.getter.core.tr
 import com.getter.ui.theme.LocalTransferCardSize
 import com.getter.ui.theme.TransferCardScale
@@ -364,6 +366,8 @@ fun DownloadTaskCard(
             )
         ) {
             val soundQuality = rememberSoundQuality(item)
+            val isRecording = rememberIsRecording(item)
+            val canStop = isRecording && canSaveRecording(item)
             val speedPart = "${MdmFileUtils.formatByteCount(item.speedBytesPerSec)}/s"
             val etaPart = MdmFileUtils.formatDuration(item.remainingSeconds)
             val capTag = if (item.speedLimitKbps > 0) tr("Cap {0}", MdmFileUtils.formatSpeedLimitKbps(item.speedLimitKbps)) else ""
@@ -380,6 +384,8 @@ fun DownloadTaskCard(
                             stageHint.startsWith("Link refreshed", ignoreCase = true)
                         )
                     when {
+                        isRecording && stageHint?.startsWith("Recording") == true ->
+                            "${trDynamic(stageHint)} · ${MdmFileUtils.formatByteCount(item.downloadedBytes)}"
                         isTransientStage -> trDynamic(stageHint)
                         item.totalBytes > 0L ->
                             "${MdmFileUtils.formatByteCount(item.downloadedBytes)} / ${MdmFileUtils.formatByteCount(item.totalBytes)}"
@@ -601,7 +607,12 @@ fun DownloadTaskCard(
                                 IconButton(
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onTogglePauseResume()
+                                        // What is live goes on meanwhile, so it is stopped and saved, not paused.
+                                        if (canStop && item.status == DownloadStatus.DOWNLOADING) {
+                                            DownloadManagerCore.stopRecording(item.id)
+                                        } else {
+                                            onTogglePauseResume()
+                                        }
                                     },
                                     modifier = Modifier.size(actionButtonSize)
                                 ) {
@@ -613,12 +624,12 @@ fun DownloadTaskCard(
                                         label = "play_pause_icon"
                                     ) { isRunning ->
                                         Icon(
-                                            imageVector = if (isRunning) {
-                                                Icons.Filled.Pause
-                                            } else {
-                                                Icons.Filled.PlayArrow
+                                            imageVector = when {
+                                                isRunning && canStop -> Icons.Filled.Stop
+                                                isRunning -> Icons.Filled.Pause
+                                                else -> Icons.Filled.PlayArrow
                                             },
-                                            contentDescription = tr("Pause or Resume"),
+                                            contentDescription = if (isRunning && canStop) tr("Stop and save") else tr("Pause or Resume"),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp)
                                         )
@@ -696,7 +707,7 @@ fun DownloadTaskCard(
                 }
             }
 
-            val resumeSupported = resumeSupportInfo(item)
+            val resumeSupported = if (isRecording) null else resumeSupportInfo(item)
             // Small only keeps the warning that a download cannot resume.
             if (resumeSupported != null && !(compact && resumeSupported)) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -967,6 +978,12 @@ fun DownloadTaskCard(
                 }
             }
 
+            // In Small, the round button does it while the recording runs.
+            if (canStop && !(compact && item.status == DownloadStatus.DOWNLOADING)) {
+                Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
+                SaveRecordingButton(item)
+            }
+
             if (DownloadManagerCore.isStreamableMediaTask(item)) {
                 Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
                 Surface(
@@ -1113,6 +1130,7 @@ fun DownloadDetailsBottomSheet(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isRecording = rememberIsRecording(task)
     val hasRawHeaders = !task.rawResponseHeaders.isNullOrBlank() || !task.httpStatusLine.isNullOrBlank()
 
     ModalBottomSheet(
@@ -1330,6 +1348,10 @@ fun DownloadDetailsBottomSheet(
                         }
                     }
                 }
+            }
+
+            if (isRecording && canSaveRecording(task)) {
+                item { SaveRecordingButton(task, Modifier.fillMaxWidth()) }
             }
 
             if (task.status == DownloadStatus.COMPLETED) {

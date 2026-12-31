@@ -645,7 +645,7 @@ fun MediaFinderSheet(
                     }
                     val itemIndex = selectedItem.coerceIn(0, items.lastIndex)
                     val item = items[itemIndex]
-                    if (isPreferredMissing && focusUrl == null) {
+                    if (isPreferredMissing && focusUrl == null && !item.isLive) {
                         Text(
                             tr("This video isn't offered in your preferred quality ({0}). Pick another one.", preferredQuality.shortLabel),
                             style = MaterialTheme.typography.bodyMedium,
@@ -683,14 +683,7 @@ internal fun queueVideo(
 ) {
     runCatching { DownloadManagerCore.enqueueMediaDownload(context, request, startImmediately = startNow) }
         .onSuccess { onQueued(request.title, startNow) }
-        .onFailure { e ->
-            val message = if (e.message == DownloadManagerCore.LIVE_BROADCAST_MESSAGE) {
-                tr(DownloadManagerCore.LIVE_BROADCAST_MESSAGE)
-            } else {
-                tr("Couldn't start the download. Please try again.")
-            }
-            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        }
+        .onFailure { Toast.makeText(context, tr("Couldn't start the download. Please try again."), Toast.LENGTH_LONG).show() }
 }
 
 @Composable
@@ -788,9 +781,9 @@ private fun MediaItemChooser(
     val selected = remember(item, pickedId, sounds) {
         item.formats.firstOrNull { it.id == pickedId } ?: MediaExtractor.defaultChoice(recommended)
     }
-    var title by remember(stateKey) { mutableStateOf(cleanMediaTitle(item.title)) }
+    var title by remember(stateKey) { mutableStateOf(fileTitleOf(item)) }
     var titleEdited by remember(stateKey) { mutableStateOf(false) }
-    LaunchedEffect(item.title) { if (!titleEdited) title = cleanMediaTitle(item.title) }
+    LaunchedEffect(item.title) { if (!titleEdited) title = fileTitleOf(item) }
     var videoContainer by remember(stateKey) { mutableStateOf(prefContainer) }
     var audioMp3 by remember(stateKey) { mutableStateOf(prefAudio == AudioOutputFormat.MP3) }
     // The site's answer, and with it the subtitles, can come after the first qualities.
@@ -824,13 +817,13 @@ private fun MediaItemChooser(
         if (video.isNotEmpty()) {
             item { SectionLabel(tr("Video")) }
             items(video, key = { "v_" + it.id }) { f ->
-                FormatRow(f, selected?.id == f.id) { pickedId = f.id }
+                FormatRow(f, selected?.id == f.id, item.isLive) { pickedId = f.id }
             }
         }
         if (audio.isNotEmpty()) {
             item { SectionLabel(tr("Audio only")) }
             items(audio, key = { "a_" + it.id }) { f ->
-                FormatRow(f, selected?.id == f.id) { pickedId = f.id }
+                FormatRow(f, selected?.id == f.id, item.isLive) { pickedId = f.id }
             }
         }
         if (item.formats.size > recommended.size) {
@@ -907,7 +900,9 @@ private fun MediaItemChooser(
                 MediaPreferences.subtitleLanguages = it.map { subtitle -> subtitle.language }
             }
         }
-        if (!item.isLive) {
+        if (item.isLive) {
+            LiveOptions()
+        } else {
             ClipButton(clip, item.durationSec.toInt(), loadsAll = sel.mode == MediaDownloadMode.YTDLP) { clip = it }
         }
         Spacer(Modifier.height(10.dp))
@@ -920,9 +915,13 @@ private fun MediaItemChooser(
     }
     val label = sel?.let { MediaSounds.pick(it, sounds) }?.let { listOfNotNull(it.qualityLabel, sizeLabel(it.partOf(clip))).joinToString(" · ") }.orEmpty()
     VideoDownloadButtons(
-        label = if (label.isBlank()) tr("Download") else tr("Download {0}", label),
+        label = when {
+            item.isLive -> tr("Record {0}", sel?.qualityLabel.orEmpty())
+            label.isBlank() -> tr("Download")
+            else -> tr("Download {0}", label)
+        },
         enabled = sel != null && title.isNotBlank(),
-        canWait = canWait,
+        canWait = canWait && !item.isLive,
         onAdd = ::add
     )
 }
@@ -1018,7 +1017,7 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun FormatRow(f: MediaFormat, selected: Boolean, onSelect: () -> Unit) {
+private fun FormatRow(f: MediaFormat, selected: Boolean, isLive: Boolean, onSelect: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -1043,7 +1042,7 @@ private fun FormatRow(f: MediaFormat, selected: Boolean, onSelect: () -> Unit) {
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        sizeLabel(f)?.let {
+        (if (isLive) sizePerHour(f) else sizeLabel(f))?.let {
             Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
         }
     }
