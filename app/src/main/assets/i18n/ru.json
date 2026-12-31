@@ -1705,5 +1705,19 @@
  "The site's storage is switched off, so nobody can download this file right now.": "Хранилище сайта отключено, поэтому сейчас никто не может скачать этот файл.",
  "Folders by file type": "Папки по типам файлов",
  "Give videos, music, apps and other files a folder of their own": "Задайте видео, музыке, приложениям и другим файлам свои папки",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Файлы попадают прямо в выбранную папку. Уже скачанные остаются на месте, а торренты по-прежнему используют папку сохранения."
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Файлы попадают прямо в выбранную папку. Уже скачанные остаются на месте, а торренты по-прежнему используют папку сохранения.",
+ "Save only a part": "Сохранить только часть",
+ "Part: from {0} to the end": "Часть: с {0} до конца",
+ "Part: {0} to {1}": "Часть: {0} – {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "Этот сайт отдаёт только видео целиком, поэтому оно загружается полностью и затем обрезается.",
+ "Only this part is loaded, which saves time and data.": "Загружается только эта часть, что экономит время и трафик.",
+ "Start": "Начало",
+ "End": "Конец",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "Часть может начаться на несколько секунд раньше выбранного времени, потому что ничего не перекодируется.",
+ "The video is only {0} long.": "Длина видео всего {0}.",
+ "The end has to come after the start.": "Конец должен быть позже начала.",
+ "Whole video": "Всё видео",
+ "Cutting out your part…": "Вырезаем выбранную часть…",
+ "The video ends before the part you picked": "Видео заканчивается раньше выбранной части",
+ "Couldn't cut this part out of the video. Try another quality": "Не удалось вырезать эту часть видео. Попробуйте другое качество"
 }

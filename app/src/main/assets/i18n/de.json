@@ -1671,5 +1671,19 @@
  "The site's storage is switched off, so nobody can download this file right now.": "Der Speicher der Seite ist abgeschaltet, deshalb kann diese Datei gerade niemand herunterladen.",
  "Folders by file type": "Ordner nach Dateityp",
  "Give videos, music, apps and other files a folder of their own": "Gib Videos, Musik, Apps und anderen Dateien einen eigenen Ordner",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Dateien kommen direkt in den gewählten Ordner. Vorhandene Dateien bleiben, wo sie sind, und Torrents nutzen weiter den Speicherordner."
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Dateien kommen direkt in den gewählten Ordner. Vorhandene Dateien bleiben, wo sie sind, und Torrents nutzen weiter den Speicherordner.",
+ "Save only a part": "Nur einen Teil speichern",
+ "Part: from {0} to the end": "Teil: von {0} bis zum Ende",
+ "Part: {0} to {1}": "Teil: {0} bis {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "Diese Seite gibt nur das ganze Video heraus. Es wird daher komplett geladen und dann geschnitten.",
+ "Only this part is loaded, which saves time and data.": "Nur dieser Teil wird geladen. Das spart Zeit und Daten.",
+ "Start": "Anfang",
+ "End": "Ende",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "Der Teil kann ein paar Sekunden vor dem gewählten Anfang beginnen, weil nichts umgewandelt wird.",
+ "The video is only {0} long.": "Das Video ist nur {0} lang.",
+ "The end has to come after the start.": "Das Ende muss nach dem Anfang kommen.",
+ "Whole video": "Ganzes Video",
+ "Cutting out your part…": "Dein Teil wird ausgeschnitten…",
+ "The video ends before the part you picked": "Das Video endet vor dem gewählten Teil",
+ "Couldn't cut this part out of the video. Try another quality": "Dieser Teil konnte nicht aus dem Video geschnitten werden. Versuche eine andere Qualität"
 }

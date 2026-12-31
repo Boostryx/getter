@@ -1672,5 +1672,19 @@
  "The site's storage is switched off, so nobody can download this file right now.": "Penyimpanan situs dinonaktifkan, jadi saat ini tidak ada yang bisa mengunduh file ini.",
  "Folders by file type": "Folder menurut jenis file",
  "Give videos, music, apps and other files a folder of their own": "Beri video, musik, aplikasi, dan file lain foldernya sendiri",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "File langsung masuk ke folder yang Anda pilih. File yang sudah ada tetap di tempatnya, dan torrent tetap memakai folder penyimpanan."
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "File langsung masuk ke folder yang Anda pilih. File yang sudah ada tetap di tempatnya, dan torrent tetap memakai folder penyimpanan.",
+ "Save only a part": "Simpan sebagian saja",
+ "Part: from {0} to the end": "Bagian: dari {0} sampai akhir",
+ "Part: {0} to {1}": "Bagian: {0} sampai {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "Situs ini hanya memberikan video utuh, jadi semuanya diunduh lalu dipotong.",
+ "Only this part is loaded, which saves time and data.": "Hanya bagian ini yang diunduh, sehingga hemat waktu dan data.",
+ "Start": "Mulai",
+ "End": "Akhir",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "Bagian ini bisa mulai beberapa detik sebelum waktu yang Anda pilih, karena tidak ada yang dikonversi.",
+ "The video is only {0} long.": "Panjang video hanya {0}.",
+ "The end has to come after the start.": "Akhir harus setelah mulai.",
+ "Whole video": "Video utuh",
+ "Cutting out your part…": "Memotong bagian Anda…",
+ "The video ends before the part you picked": "Video berakhir sebelum bagian yang Anda pilih",
+ "Couldn't cut this part out of the video. Try another quality": "Bagian ini tidak bisa dipotong dari video. Coba kualitas lain"
 }

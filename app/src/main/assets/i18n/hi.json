@@ -1707,5 +1707,19 @@
  "The site's storage is switched off, so nobody can download this file right now.": "साइट का स्टोरेज बंद है, इसलिए अभी कोई भी यह फ़ाइल डाउनलोड नहीं कर सकता।",
  "Folders by file type": "फ़ाइल के प्रकार के अनुसार फ़ोल्डर",
  "Give videos, music, apps and other files a folder of their own": "वीडियो, संगीत, ऐप और दूसरी फ़ाइलों को उनका अपना फ़ोल्डर दें",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "फ़ाइलें सीधे आपके चुने हुए फ़ोल्डर में जाती हैं। मौजूदा फ़ाइलें वहीं रहती हैं, और टोरेंट सेव फ़ोल्डर का ही इस्तेमाल करते हैं।"
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "फ़ाइलें सीधे आपके चुने हुए फ़ोल्डर में जाती हैं। मौजूदा फ़ाइलें वहीं रहती हैं, और टोरेंट सेव फ़ोल्डर का ही इस्तेमाल करते हैं।",
+ "Save only a part": "केवल एक हिस्सा सेव करें",
+ "Part: from {0} to the end": "हिस्सा: {0} से अंत तक",
+ "Part: {0} to {1}": "हिस्सा: {0} से {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "यह साइट केवल पूरा वीडियो देती है, इसलिए पहले पूरा वीडियो डाउनलोड होता है और फिर काटा जाता है।",
+ "Only this part is loaded, which saves time and data.": "केवल यही हिस्सा डाउनलोड होता है, जिससे समय और डेटा बचता है।",
+ "Start": "शुरुआत",
+ "End": "अंत",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "यह चुनी हुई शुरुआत से कुछ सेकंड पहले शुरू हो सकता है, क्योंकि कुछ भी बदला नहीं जाता।",
+ "The video is only {0} long.": "वीडियो केवल {0} लंबा है।",
+ "The end has to come after the start.": "अंत शुरुआत के बाद होना चाहिए।",
+ "Whole video": "पूरा वीडियो",
+ "Cutting out your part…": "आपका हिस्सा काटा जा रहा है…",
+ "The video ends before the part you picked": "वीडियो चुने हुए हिस्से से पहले ही खत्म हो जाता है",
+ "Couldn't cut this part out of the video. Try another quality": "वीडियो से यह हिस्सा नहीं काटा जा सका। दूसरी क्वालिटी आज़माएँ"
 }

@@ -1682,5 +1682,19 @@
  "The site's storage is switched off, so nobody can download this file right now.": "Le stockage du site est désactivé : personne ne peut télécharger ce fichier pour le moment.",
  "Folders by file type": "Dossiers par type de fichier",
  "Give videos, music, apps and other files a folder of their own": "Donnez aux vidéos, à la musique, aux applis et aux autres fichiers leur propre dossier",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Les fichiers vont directement dans le dossier choisi. Ceux que vous avez déjà restent où ils sont, et les torrents gardent le dossier d'enregistrement."
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Les fichiers vont directement dans le dossier choisi. Ceux que vous avez déjà restent où ils sont, et les torrents gardent le dossier d'enregistrement.",
+ "Save only a part": "Enregistrer seulement une partie",
+ "Part: from {0} to the end": "Partie : de {0} à la fin",
+ "Part: {0} to {1}": "Partie : {0} à {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "Ce site ne fournit que la vidéo entière : elle est donc téléchargée en entier, puis coupée.",
+ "Only this part is loaded, which saves time and data.": "Seule cette partie est téléchargée, ce qui économise du temps et des données.",
+ "Start": "Début",
+ "End": "Fin",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "Elle peut commencer quelques secondes avant le début choisi, car rien n'est converti.",
+ "The video is only {0} long.": "La vidéo ne dure que {0}.",
+ "The end has to come after the start.": "La fin doit venir après le début.",
+ "Whole video": "Vidéo entière",
+ "Cutting out your part…": "Découpe de votre partie…",
+ "The video ends before the part you picked": "La vidéo se termine avant la partie choisie",
+ "Couldn't cut this part out of the video. Try another quality": "Impossible de découper cette partie de la vidéo. Essayez une autre qualité"
 }

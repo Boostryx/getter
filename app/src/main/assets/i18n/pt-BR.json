@@ -1686,5 +1686,19 @@
  "The site's storage is switched off, so nobody can download this file right now.": "O armazenamento do site está desativado, então ninguém pode baixar este arquivo agora.",
  "Folders by file type": "Pastas por tipo de arquivo",
  "Give videos, music, apps and other files a folder of their own": "Dê a vídeos, músicas, apps e outros arquivos uma pasta própria",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Os arquivos vão direto para a pasta escolhida. Os que você já tem ficam onde estão, e os torrents continuam usando a pasta de salvamento."
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "Os arquivos vão direto para a pasta escolhida. Os que você já tem ficam onde estão, e os torrents continuam usando a pasta de salvamento.",
+ "Save only a part": "Salvar só uma parte",
+ "Part: from {0} to the end": "Parte: de {0} até o fim",
+ "Part: {0} to {1}": "Parte: {0} a {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "Este site só fornece o vídeo inteiro, então ele é baixado por completo e depois cortado.",
+ "Only this part is loaded, which saves time and data.": "Só esta parte é baixada, o que economiza tempo e dados.",
+ "Start": "Início",
+ "End": "Fim",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "Pode começar alguns segundos antes do início escolhido, porque nada é convertido.",
+ "The video is only {0} long.": "O vídeo tem só {0}.",
+ "The end has to come after the start.": "O fim precisa vir depois do início.",
+ "Whole video": "Vídeo inteiro",
+ "Cutting out your part…": "Cortando a sua parte…",
+ "The video ends before the part you picked": "O vídeo termina antes da parte escolhida",
+ "Couldn't cut this part out of the video. Try another quality": "Não foi possível cortar esta parte do vídeo. Tente outra qualidade"
 }

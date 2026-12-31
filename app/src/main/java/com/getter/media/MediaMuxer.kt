@@ -25,7 +25,7 @@ object MediaMuxer {
 
     private val audioExts = setOf("m4a", "mp3", "opus", "ogg", "aac", "flac", "wav")
 
-    private fun baseArgs() = mutableListOf(
+    internal fun baseArgs() = mutableListOf(
         "-y", "-hide_banner", "-nostdin", "-loglevel", "error",
         "-fflags", "+genpts+discardcorrupt"
     )
@@ -241,7 +241,8 @@ object MediaMuxer {
         val inArgs = listOf("-i", input.absolutePath, "-map", "0:a:0", "-vn", "-dn", "-sn")
         when (ext) {
             "mp3" -> {
-                if (guessAudioExt(input) == "mp3") attempts += inArgs + listOf("-c:a", "copy")
+                // What is inside a cut part ("webm" here) only shows by trying.
+                if (guessAudioExt(input) in setOf("mp3", "webm")) attempts += inArgs + listOf("-c:a", "copy")
                 attempts += inArgs + listOf("-c:a", "libmp3lame", "-q:a", "2")
             }
             "m4a" -> {

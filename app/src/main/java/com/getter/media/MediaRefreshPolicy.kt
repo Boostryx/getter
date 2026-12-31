@@ -26,7 +26,8 @@ object MediaRefreshPolicy {
         taskRefererUrl: String?,
         pickedPageUrl: String,
         format: MediaFormat,
-        pickedContainer: String
+        pickedContainer: String,
+        pickedClip: MediaClip? = null
     ): Action {
         if (!MediaDownloadMode.isMedia(taskMode)) return Action.NEW_DOWNLOAD
         val taskPage = source?.pageUrl?.takeIf { it.isNotBlank() } ?: taskRefererUrl
@@ -41,7 +42,8 @@ object MediaRefreshPolicy {
             taskContainer.equals(pickedContainer.ifBlank { format.ext }, ignoreCase = true)
         val sameSounds = source == null || (source.sounds.map { it.key } == format.pickedSounds.map { it.key } &&
             (source.soundKey == null || source.soundKey == format.sound?.key))
-        return if (sameSounds && sameMode && sameKind && sameHeight && sameSelector && sameContainer) Action.RESUME else Action.RESTART
+        val sameClip = source == null || (source.clip?.isSamePartAs(pickedClip) ?: (pickedClip == null))
+        return if (sameClip && sameSounds && sameMode && sameKind && sameHeight && sameSelector && sameContainer) Action.RESUME else Action.RESTART
     }
 
     /** Same site, ignoring "www." and "m." and allowing a subdomain of the other (video.site.com, site.com). */

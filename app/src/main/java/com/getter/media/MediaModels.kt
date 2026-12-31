@@ -147,7 +147,9 @@ data class MediaSourceRef(
     /** Of a finished sound file, such as "Opus · 129 kbps". */
     val quality: String? = null,
     /** The name of the download until the video tools know the video's title. */
-    val placeholder: String? = null
+    val placeholder: String? = null,
+    /** Only this part of the video is saved. */
+    val clip: MediaClip? = null
 ) {
     fun encode(): String = JSONObject().apply {
         put("page", pageUrl)
@@ -163,6 +165,7 @@ data class MediaSourceRef(
         song?.let { put("song", it.toJson()) }
         quality?.let { put("q", it) }
         placeholder?.let { put("ph", it) }
+        clip?.let { put("clip", it.toJson()) }
     }.toString()
 
     companion object {
@@ -186,7 +189,8 @@ data class MediaSourceRef(
                     soundKey = o.optString("sk").takeIf { it.isNotBlank() },
                     song = SongTags.fromJson(o.optJSONObject("song")),
                     quality = o.optString("q").takeIf { it.isNotBlank() },
-                    placeholder = o.optString("ph").takeIf { it.isNotBlank() }
+                    placeholder = o.optString("ph").takeIf { it.isNotBlank() },
+                    clip = MediaClip.fromJson(o.optJSONObject("clip"))
                 )
             }.getOrNull()?.takeIf { it.pageUrl.isNotBlank() }
         }
@@ -205,5 +209,7 @@ data class MediaDownloadRequest(
     val subtitles: List<MediaSubtitle> = emptyList(),
     val subtitleFiles: Boolean = false,
     /** Only a stand-in is known as [title]; the video tools find out the real one. */
-    val isTitleUnknown: Boolean = false
+    val isTitleUnknown: Boolean = false,
+    /** Only this part is saved. Null for the whole video. */
+    val clip: MediaClip? = null
 )

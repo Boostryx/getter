@@ -1707,5 +1707,19 @@
  "The site's storage is switched off, so nobody can download this file right now.": "サイトのストレージが停止されているため、現在このファイルは誰もダウンロードできません。",
  "Folders by file type": "ファイルの種類別フォルダー",
  "Give videos, music, apps and other files a folder of their own": "動画、音楽、アプリなどのファイルにそれぞれ専用のフォルダーを設定します",
- "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "ファイルは選んだフォルダーに直接保存されます。既存のファイルは移動せず、トレントは引き続き保存フォルダーを使います。"
+ "Files go straight into the folder you pick. Files you already have stay where they are, and torrents keep using the save folder.": "ファイルは選んだフォルダーに直接保存されます。既存のファイルは移動せず、トレントは引き続き保存フォルダーを使います。",
+ "Save only a part": "一部だけ保存",
+ "Part: from {0} to the end": "範囲：{0} から最後まで",
+ "Part: {0} to {1}": "範囲：{0} ～ {1}",
+ "This site only gives out the whole video, so all of it is loaded and then cut.": "このサイトは動画全体しか提供しないため、すべて読み込んでから切り取ります。",
+ "Only this part is loaded, which saves time and data.": "この部分だけを読み込むので、時間とデータ量を節約できます。",
+ "Start": "開始",
+ "End": "終了",
+ "It may begin a few seconds before the start you set, because nothing is converted.": "変換しないため、設定した開始位置より数秒早く始まることがあります。",
+ "The video is only {0} long.": "この動画の長さは {0} です。",
+ "The end has to come after the start.": "終了は開始より後にしてください。",
+ "Whole video": "動画全体",
+ "Cutting out your part…": "選んだ部分を切り取っています…",
+ "The video ends before the part you picked": "選んだ部分の前に動画が終わっています",
+ "Couldn't cut this part out of the video. Try another quality": "この部分を切り取れませんでした。別の画質をお試しください"
 }

@@ -2,6 +2,7 @@ package com.getter.core
 
 import android.content.Context
 import android.webkit.CookieManager
+import com.getter.media.MediaClip
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaDownloader
@@ -269,7 +270,7 @@ fun DownloadManagerCore.enqueueMediaDownload(
         title = destinationFile.name,
         url = format.url,
         refererUrl = referer,
-        totalBytes = format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate } ?: -1L,
+        totalBytes = format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate && request.clip == null } ?: -1L,
         downloadedBytes = 0L,
         speedBytesPerSec = 0L,
         activeThreads = 0,
@@ -489,7 +490,7 @@ fun DownloadManagerCore.findExistingMediaDuplicate(request: MediaDownloadRequest
         val earlier = MediaSourceRef.decode(task.extractorSourceUrl)
         task.url == request.format.url && earlier != null && earlier.height == source.height &&
             earlier.audioOnly == source.audioOnly && earlier.selector == source.selector &&
-            earlier.sounds.map { it.key } == source.sounds.map { it.key }
+            earlier.sounds.map { it.key } == source.sounds.map { it.key } && earlier.clip == source.clip
     }?.let { return DuplicateMatch(DuplicateMatchType.SAME_URL, matchedTask = it, matchedFileName = it.title) }
     tasks.firstOrNull { it.title.equals(fileName, ignoreCase = true) }
         ?.let { return DuplicateMatch(DuplicateMatchType.SAME_FILE_NAME, matchedTask = it, matchedFileName = it.title) }
@@ -502,7 +503,7 @@ private fun DownloadManagerCore.mediaContainerFor(request: MediaDownloadRequest)
     request.container.lowercase(Locale.ROOT).ifBlank { request.format.ext }
 
 private fun DownloadManagerCore.mediaFileNameFor(request: MediaDownloadRequest): String =
-    cleanMediaTitle(request.title).ifBlank { "video" } + "." + mediaContainerFor(request)
+    cleanMediaTitle(request.title).ifBlank { "video" } + request.clip?.nameSuffix.orEmpty() + "." + mediaContainerFor(request)
 
 private fun DownloadManagerCore.mediaUserAgentFor(request: MediaDownloadRequest): String? =
     request.format.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value ?: request.userAgent
@@ -523,8 +524,13 @@ private fun DownloadManagerCore.mediaSourceFor(request: MediaDownloadRequest): M
     sounds = request.format.pickedSounds,
     soundKey = request.format.sound?.key,
     song = if (request.format.isAudioOnly) request.item.song else null,
-    placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null
+    placeholder = if (request.isTitleUnknown) cleanMediaTitle(request.title) else null,
+    clip = request.clip
 )
+
+/** The part of its video that a download saves, or null for all of it. */
+fun DownloadManagerCore.clipOf(taskId: String): MediaClip? =
+    activeDownloads.value.firstOrNull { it.id == taskId }?.let { MediaSourceRef.decode(it.extractorSourceUrl)?.clip }
 
 /** The page to open in the browser to get a fresh link: a video download's own page, else the referring page. */
 fun DownloadManagerCore.refreshPageUrlFor(task: DownloadTask): String? {
@@ -559,7 +565,8 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
         taskRefererUrl = task.refererUrl,
         pickedPageUrl = request.item.pageUrl,
         format = format,
-        pickedContainer = container
+        pickedContainer = container,
+        pickedClip = request.clip
     )
     if (action == MediaRefreshPolicy.Action.NEW_DOWNLOAD) return false
 
@@ -600,7 +607,7 @@ fun DownloadManagerCore.refreshMediaTaskFromPicker(context: Context, taskId: Str
         category = task.category
     }
     val totalBytes = if (restart) {
-        format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate } ?: -1L
+        format.sizeBytes.takeIf { it > 0 && !format.sizeIsEstimate && request.clip == null } ?: -1L
     } else {
         task.totalBytes
     }
