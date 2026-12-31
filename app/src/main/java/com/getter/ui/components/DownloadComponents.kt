@@ -409,7 +409,7 @@ fun DownloadTaskCard(
                         tr("Paused · {0} / {1}", MdmFileUtils.formatByteCount(item.downloadedBytes), MdmFileUtils.formatByteCount(item.totalBytes))
                     } else {
                         tr("Paused")
-                    }
+                    }.let { if (canStop) "$it · ${MdmFileUtils.formatByteCount(item.downloadedBytes)}" else it }
                 }
                 DownloadStatus.COMPLETED -> {
                     listOfNotNull(

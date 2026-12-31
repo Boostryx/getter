@@ -88,7 +88,9 @@ object MediaMuxer {
             Log.w(TAG, "mux attempt $label failed ($code): ${log.takeLast(400)}")
             // A sound file that neither its address nor the server called one.
             if (audio == null && "matches no streams" in log) {
-                return audioOnly(context, video, uniqueTarget(File(output.parentFile, output.nameWithoutExtension + "." + guessAudioExt(video))))
+                // Of a stream, such as a radio station, the sound is taken out of its pieces.
+                val type = guessAudioExt(video).let { if (it == "ts") "m4a" else it }
+                return audioOnly(context, video, uniqueTarget(File(output.parentFile, output.nameWithoutExtension + "." + type)))
             }
         }
         if (isMp4Family) {

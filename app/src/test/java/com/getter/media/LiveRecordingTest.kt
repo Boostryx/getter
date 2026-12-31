@@ -105,6 +105,20 @@ class LiveRecordingTest {
     }
 
     @Test
+    fun aStreamOnAPageIsWhatItsOwnListSays() {
+        fun format(id: String, audioUrl: String? = null) = MediaFormat(id = id, url = "https://live.example/$id.m3u8", audioUrl = audioUrl, mode = MediaDownloadMode.HLS)
+        val item = MediaItem("Cam", "https://live.example/", "https://live.example/p.jpg", 30.0, listOf(format("silent")), "HTML5MediaEmbed")
+        val stream = MediaItem("x", "https://live.example/", null, 0.0, listOf(format("v", "https://live.example/a.m3u8")), "hls", isLive = true)
+        val merged = MediaExtractor.withStream(item, stream)
+        assertEquals("Cam", merged.title)
+        assertEquals("HTML5MediaEmbed", merged.extractor)
+        assertEquals("https://live.example/a.m3u8", merged.formats.single().audioUrl)
+        assertTrue(merged.isLive)
+        assertEquals(0.0, merged.durationSec, 0.0)
+        assertEquals(30.0, MediaExtractor.withStream(item, stream.copy(isLive = false, durationSec = 28.0)).durationSec, 0.0)
+    }
+
+    @Test
     fun theDownloadRemembersThatItRecords() {
         val source = MediaSourceRef("https://live.example/", null, 720, false, isLive = true, recordLimitGb = 0)
         assertEquals(source, MediaSourceRef.decode(source.encode()))

@@ -122,7 +122,9 @@ data class MediaItem(
     val isLive: Boolean = false,
     val subtitles: List<MediaSubtitle> = emptyList(),
     /** For the case that only its sound is saved. */
-    val song: SongTags? = null
+    val song: SongTags? = null,
+    /** The list that all of its formats come from, if they are streams. */
+    val streamListUrl: String? = null
 ) {
     val videoFormats: List<MediaFormat> get() = formats.filterNot { it.isAudioOnly }
     val audioFormats: List<MediaFormat> get() = formats.filter { it.isAudioOnly }

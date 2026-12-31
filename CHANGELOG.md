@@ -25,6 +25,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - APKs and other files are no longer taken for web pages when a server labels them wrongly.
 - When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.
 - Holding a link to a video in the browser and tapping "Download with Getter" finds the video instead of calling it a web page.
+- Videos from some web pages are no longer saved without their sound.
 - "Open page" no longer leads back to the same window again and again.
 - Files saved to an SD card or another picked folder are sorted into Video, Music and so on again, and playlists and torrents keep their folders there.
 - Some servers refused downloads started in Getter's browser.
