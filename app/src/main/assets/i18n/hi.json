@@ -1718,9 +1718,9 @@
  "It may begin a few seconds before the start you set, because nothing is converted.": "यह चुनी हुई शुरुआत से कुछ सेकंड पहले शुरू हो सकता है, क्योंकि कुछ भी बदला नहीं जाता।",
  "The video is only {0} long.": "वीडियो केवल {0} लंबा है।",
  "The end has to come after the start.": "अंत शुरुआत के बाद होना चाहिए।",
- "Whole video": "पूरा वीडियो",
  "Cutting out your part…": "आपका हिस्सा काटा जा रहा है…",
  "The video ends before the part you picked": "वीडियो चुने हुए हिस्से से पहले ही खत्म हो जाता है",
  "Couldn't cut this part out of the video. Try another quality": "वीडियो से यह हिस्सा नहीं काटा जा सका। दूसरी क्वालिटी आज़माएँ",
- "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "हर वीडियो का यही हिस्सा सेव होता है। जो साइटें केवल पूरा वीडियो देती हैं, उनमें ज़्यादा समय लगता है, क्योंकि पहले सब कुछ डाउनलोड होता है और फिर काटा जाता है।"
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "हर वीडियो का यही हिस्सा सेव होता है। जो साइटें केवल पूरा वीडियो देती हैं, उनमें ज़्यादा समय लगता है, क्योंकि पहले सब कुछ डाउनलोड होता है और फिर काटा जाता है।",
+ "Save all of it": "पूरा सेव करें"
 }

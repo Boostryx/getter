@@ -13,6 +13,7 @@ import com.getter.core.UserPreferencesManager
 import com.getter.core.isWebPageName
 import com.getter.core.tr
 import com.getter.media.MediaClip
+import com.getter.media.MediaDownloader
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -809,6 +810,9 @@ fun PreFlightDownloadDialog(
 
     val canCut = probeResult != null && !isPageInstead && !isPageFile && !isRefused && MediaClip.canCut(fileName.trim())
 
+    val part = clip.takeIf { canCut }
+    val shownThreads = if (part == null) threads else MediaDownloader.MOST_PART_CONNECTIONS
+
     fun addDownload(startImmediately: Boolean) {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onConfirm(
@@ -822,7 +826,7 @@ fun PreFlightDownloadDialog(
             customDirectoryPath,
             customTreeUri,
             userEditedName,
-            clip.takeIf { canCut }
+            part
         )
     }
 
@@ -947,8 +951,8 @@ fun PreFlightDownloadDialog(
                                 latencyMs = res.latencyMs,
                                 detectedCdn = res.detectedCdn,
                                 supportsRanges = res.supportsRanges,
-                                activeThreads = if (res.supportsRanges) threads else 1,
-                                requestedThreads = threads,
+                                activeThreads = if (res.supportsRanges) shownThreads else 1,
+                                requestedThreads = shownThreads,
                                 hasRawHeaders = res.rawResponseHeaders.isNotBlank() || !res.httpStatusLine.isNullOrBlank(),
                                 onViewHeaders = { showRawHeadersDialog = true }
                             )
@@ -1026,6 +1030,7 @@ fun PreFlightDownloadDialog(
                             userEditedName = true
                         },
                         label = { Text(tr("Save as")) },
+                        supportingText = part?.let { { Text(fileName.trim().substringBeforeLast('.') + it.nameSuffix + "." + MediaClip.containerFor(fileName.trim())) } },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1075,7 +1080,8 @@ fun PreFlightDownloadDialog(
                         }
                     }
 
-                    Column {
+                    // A part has its own way of loading.
+                    if (part == null) Column {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

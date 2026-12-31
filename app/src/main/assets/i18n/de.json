@@ -1682,9 +1682,9 @@
  "It may begin a few seconds before the start you set, because nothing is converted.": "Der Teil kann ein paar Sekunden vor dem gewählten Anfang beginnen, weil nichts umgewandelt wird.",
  "The video is only {0} long.": "Das Video ist nur {0} lang.",
  "The end has to come after the start.": "Das Ende muss nach dem Anfang kommen.",
- "Whole video": "Ganzes Video",
  "Cutting out your part…": "Dein Teil wird ausgeschnitten…",
  "The video ends before the part you picked": "Das Video endet vor dem gewählten Teil",
  "Couldn't cut this part out of the video. Try another quality": "Dieser Teil konnte nicht aus dem Video geschnitten werden. Versuche eine andere Qualität",
- "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Von jedem Video wird derselbe Teil gespeichert. Seiten, die nur ganze Videos herausgeben, brauchen länger, weil alles geladen und dann geschnitten wird."
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Von jedem Video wird derselbe Teil gespeichert. Seiten, die nur ganze Videos herausgeben, brauchen länger, weil alles geladen und dann geschnitten wird.",
+ "Save all of it": "Alles speichern"
 }

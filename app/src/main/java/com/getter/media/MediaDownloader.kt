@@ -78,6 +78,8 @@ object MediaDownloader {
     private const val MAX_SEGMENT_ATTEMPTS = 8
     private const val TAG = "GetterMedia"
     private const val DETAILS_LIMIT_MS = 90_000L
+    /** A part is mostly small, and what is loaded ahead of it at its end is lost. */
+    const val MOST_PART_CONNECTIONS = 4
     // A fresh yt-dlp download reports progress long before this much arrives; more on the first line means it resumed.
     private const val RESUME_GRACE_BYTES = 512L * 1024
 
@@ -160,6 +162,13 @@ object MediaDownloader {
             cleanup(host.context, host.taskId)
             if (added < wanted) host.onSubtitlesMissing()
             return saved
+        } catch (e: MediaFailure) {
+            // Trying again can't help, so nothing is kept for it.
+            if (e.message == MediaCutter.TOO_SHORT) {
+                cleanup(host.context, host.taskId)
+                host.counter.set(0L)
+            }
+            throw e
         } finally {
             retryNotices.remove(host.taskId)
         }
@@ -666,7 +675,7 @@ object MediaDownloader {
             downloadRanged(job, host, parts)
             parts.map { it.file }
         } else {
-            downloadPart(job, host, parts, cutter)
+            downloadPart(job, host, work, parts, cutter)
         }
         val fitting = cutter?.fit(subtitles) ?: subtitles
         val outExt = job.output.extension.lowercase(Locale.ROOT)
@@ -681,23 +690,30 @@ object MediaDownloader {
     }
 
     /** Loads only what [cutter] needs, if the server lets Getter choose. Otherwise everything, to cut it afterwards. */
-    private suspend fun downloadPart(job: MediaJob, host: MediaTransferHost, parts: List<RangedFile>, cutter: MediaCutter): List<File> {
+    private suspend fun downloadPart(job: MediaJob, host: MediaTransferHost, work: File, parts: List<RangedFile>, cutter: MediaCutter): List<File> {
         for (p in parts) probePart(job, host, p)
         if (parts.any { !it.ranges || it.size <= 0 }) {
             downloadRanged(job, host, parts)
             host.onFinalizing("Cutting out your part…")
             return cutter.cut(parts.map { it.file.absolutePath })
         }
-        host.counter.set(0L)
-        cutter.clip.share?.let { share -> host.setTotalBytes((parts.sumOf { it.size } * share).toLong()) }
+        val pieces = LoadedPieces(File(work, "loaded"))
+        host.counter.set(pieces.size())
+        val expected = cutter.clip.share?.let { share -> (parts.sumOf { it.size } * share).toLong() } ?: 0L
+        fun showTotal() = host.setTotalBytes(maxOf(expected, if (expected > 0) host.counter.get() else 0L))
+        showTotal()
         host.setStage(null)
-        val connections = job.connections.coerceIn(1, 4)
+        val connections = job.connections.coerceIn(1, MOST_PART_CONNECTIONS)
         host.setConnections(connections)
         return coroutineScope {
             PartServer(parts.map { it.size }, connections) { file, range ->
-                val bytes = java.io.ByteArrayOutputStream((range.last - range.first + 1).toInt())
-                fetchRange(job, host, parts[file], range.first, range.last) { bytes.apply { reset() } }
-                bytes.toByteArray()
+                // After a pause, FFmpeg asks for the same pieces again.
+                pieces.getOrLoad("$file-${parts[file].size}", range) {
+                    val bytes = java.io.ByteArrayOutputStream((range.last - range.first + 1).toInt())
+                    fetchRange(job, host, parts[file], range.first, range.last) { bytes.apply { reset() } }
+                    showTotal()
+                    bytes.toByteArray()
+                }
             }.use { server ->
                 server.start(this)
                 val files = try {

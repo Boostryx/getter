@@ -1718,9 +1718,9 @@
  "It may begin a few seconds before the start you set, because nothing is converted.": "変換しないため、設定した開始位置より数秒早く始まることがあります。",
  "The video is only {0} long.": "この動画の長さは {0} です。",
  "The end has to come after the start.": "終了は開始より後にしてください。",
- "Whole video": "動画全体",
  "Cutting out your part…": "選んだ部分を切り取っています…",
  "The video ends before the part you picked": "選んだ部分の前に動画が終わっています",
  "Couldn't cut this part out of the video. Try another quality": "この部分を切り取れませんでした。別の画質をお試しください",
- "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "すべての動画から同じ部分を保存します。動画全体しか提供しないサイトでは、すべて読み込んでから切り取るため時間がかかります。"
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "すべての動画から同じ部分を保存します。動画全体しか提供しないサイトでは、すべて読み込んでから切り取るため時間がかかります。",
+ "Save all of it": "全体を保存"
 }

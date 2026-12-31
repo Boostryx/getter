@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
@@ -105,7 +106,7 @@ private fun ClipDialog(clip: MediaClip?, videoSec: Int, note: String, onDismiss:
         confirmButton = {
             TextButton(enabled = isPossible, onClick = { onPick(MediaClip.of(startSec, endSec, videoSec)) }) { Text(tr("Done")) }
         },
-        dismissButton = { TextButton(onClick = { onPick(null) }) { Text(tr("Whole video")) } }
+        dismissButton = { TextButton(onClick = { onPick(null) }) { Text(tr("Save all of it")) } }
     )
 }
 
@@ -120,6 +121,10 @@ private fun TimeField(label: String, time: String, isError: Boolean, modifier: M
         singleLine = true,
         isError = isError,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = modifier
+        // "1:99" is understood, but reads better as "2:39".
+        modifier = modifier.onFocusChanged { focus ->
+            val clean = MediaClip.seconds(time)?.let(MediaClip::clock).orEmpty()
+            if (!focus.isFocused && clean != time) onChange(clean)
+        }
     )
 }

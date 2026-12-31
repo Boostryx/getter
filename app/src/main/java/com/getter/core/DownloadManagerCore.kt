@@ -1084,7 +1084,8 @@ object DownloadManagerCore {
         val currentTasks = _activeDownloads.value
 
         val urlMatch = currentTasks.firstOrNull {
-            it.url.equals(cleanUrl, ignoreCase = true) || taskMatchesNormalizedUrl(it, normalizedUrl)
+            // With only a part of it there, getting the whole file makes sense.
+            (it.url.equals(cleanUrl, ignoreCase = true) || taskMatchesNormalizedUrl(it, normalizedUrl)) && clipOf(it) == null
         }
         if (urlMatch != null) {
             return DuplicateMatch(

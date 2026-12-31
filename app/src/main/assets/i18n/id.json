@@ -1683,9 +1683,9 @@
  "It may begin a few seconds before the start you set, because nothing is converted.": "Bagian ini bisa mulai beberapa detik sebelum waktu yang Anda pilih, karena tidak ada yang dikonversi.",
  "The video is only {0} long.": "Panjang video hanya {0}.",
  "The end has to come after the start.": "Akhir harus setelah mulai.",
- "Whole video": "Video utuh",
  "Cutting out your part…": "Memotong bagian Anda…",
  "The video ends before the part you picked": "Video berakhir sebelum bagian yang Anda pilih",
  "Couldn't cut this part out of the video. Try another quality": "Bagian ini tidak bisa dipotong dari video. Coba kualitas lain",
- "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Bagian yang sama disimpan dari setiap video. Situs yang hanya memberikan video utuh butuh waktu lebih lama, karena semuanya diunduh lalu dipotong."
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "Bagian yang sama disimpan dari setiap video. Situs yang hanya memberikan video utuh butuh waktu lebih lama, karena semuanya diunduh lalu dipotong.",
+ "Save all of it": "Simpan semuanya"
 }

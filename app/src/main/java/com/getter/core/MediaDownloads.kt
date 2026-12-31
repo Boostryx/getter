@@ -3,6 +3,7 @@ package com.getter.core
 import android.content.Context
 import android.webkit.CookieManager
 import com.getter.media.MediaClip
+import com.getter.media.MediaCutter
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaDownloadRequest
 import com.getter.media.MediaDownloader
@@ -392,11 +393,13 @@ fun DownloadManagerCore.isVideoLink(url: String): Boolean =
     MediaPreferences.useYtdlp.value && MediaSniffer.isVideoPageUrl(url) &&
         (MediaSniffer.classify(url, null) != null || !MdmFileUtils.isDirectDownloadableUrl(url))
 
-/** The links of all downloads, with the pages their videos come from, to find out what is already there. */
+/** The links of all downloads of whole files, with the pages their videos come from, to find out what is already there. */
 fun DownloadManagerCore.linksInList(): Set<String> = buildSet {
     for (task in activeDownloads.value) {
+        val source = MediaSourceRef.decode(task.extractorSourceUrl)
+        if (source?.clip != null) continue
         add(normalizeComparableUrl(task.url))
-        MediaSourceRef.decode(task.extractorSourceUrl)?.pageUrl?.let { add(normalizeComparableUrl(it)) }
+        source?.pageUrl?.let { add(normalizeComparableUrl(it)) }
     }
 }
 
@@ -581,7 +584,12 @@ fun DownloadManagerCore.enqueueFilePart(
 
 /** The part of its video that a download saves, or null for all of it. */
 fun DownloadManagerCore.clipOf(taskId: String): MediaClip? =
-    activeDownloads.value.firstOrNull { it.id == taskId }?.let { MediaSourceRef.decode(it.extractorSourceUrl)?.clip }
+    activeDownloads.value.firstOrNull { it.id == taskId }?.let(::clipOf)
+
+internal fun clipOf(task: DownloadTask): MediaClip? = MediaSourceRef.decode(task.extractorSourceUrl)?.clip
+
+/** Whether trying [task] again can't help: the video has no such part. */
+internal fun isPartMissing(task: DownloadTask): Boolean = task.status == DownloadStatus.FAILED && task.errorMessage == MediaCutter.TOO_SHORT
 
 /** The page to open in the browser to get a fresh link: a video download's own page, else the referring page. */
 fun DownloadManagerCore.refreshPageUrlFor(task: DownloadTask): String? {

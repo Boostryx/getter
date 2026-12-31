@@ -89,6 +89,8 @@ internal class MediaCutter(private val context: Context, val clip: MediaClip, pr
             return start.toDouble()..(hours.toInt() * 3600 + minutes.toInt() * 60 + seconds.toDouble())
         }
 
-        fun tooShort() = MediaFailure("The video ends before the part you picked")
+        const val TOO_SHORT = "The video ends before the part you picked"
+
+        fun tooShort() = MediaFailure(TOO_SHORT)
     }
 }

@@ -1719,9 +1719,9 @@
  "It may begin a few seconds before the start you set, because nothing is converted.": "由于不进行转换，片段可能会比所设的开始时间早几秒。",
  "The video is only {0} long.": "视频只有 {0} 长。",
  "The end has to come after the start.": "结束时间必须晚于开始时间。",
- "Whole video": "完整视频",
  "Cutting out your part…": "正在剪切所选片段…",
  "The video ends before the part you picked": "视频在所选片段之前就结束了",
  "Couldn't cut this part out of the video. Try another quality": "无法从视频中剪切这一部分。请尝试其他画质",
- "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "每个视频都保存相同的片段。只提供完整视频的网站需要更长时间，因为会先全部下载再剪切。"
+ "The same part is saved of each video. Sites that only give out whole videos take longer, because everything is loaded and then cut.": "每个视频都保存相同的片段。只提供完整视频的网站需要更长时间，因为会先全部下载再剪切。",
+ "Save all of it": "保存全部"
 }

@@ -24,7 +24,7 @@ data class MediaClip(
 
     companion object {
         fun fromJson(json: JSONObject?): MediaClip? = json?.let {
-            MediaClip(it.optInt("s"), if (it.has("e")) it.optInt("e") else null, it.optInt("of"))
+            MediaClip(it.optInt("s"), if (it.isNull("e")) null else it.optInt("e"), it.optInt("of"))
         }
 
         /** The part between two times, or null when that is the whole video. */
