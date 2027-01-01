@@ -147,4 +147,14 @@ class PageScanTest {
         val stream = PageScan.itemOf("$site/v/film.mp4", "Film", "video")!!.copy(isStream = true)
         assertEquals(listOf(true), PageScan.merge(listOfNotNull(item("v/film.mp4")), emptyList(), listOf(stream)).map { it.isStream })
     }
+
+    @Test
+    fun theTappedPlayerIsFound() {
+        fun stream(path: String, seconds: Double) = item(path, kind = "video")!!.copy(isStream = true, durationSec = seconds)
+        val items = listOf(stream("a.m3u8", 30.0), stream("b.m3u8", 95.2), item("c.mp4")!!, item("about")!!)
+        assertEquals("$site/c.mp4", PageScan.tapped(items, TappedMedia("$site/c.mp4?key=2", 95.0))?.url)
+        assertEquals("$site/b.m3u8", PageScan.tapped(items, TappedMedia("", 95.0))?.url)
+        assertNull("several could be it", PageScan.tapped(items, TappedMedia("", 400.0)))
+        assertEquals("only one plays", "$site/a.m3u8", PageScan.tapped(items.filterIndexed { i, _ -> i != 1 }, TappedMedia("", 0.0))?.url)
+    }
 }

@@ -80,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.browser.GrabOrder
 import com.getter.browser.GrabType
 import com.getter.browser.GrabbedItem
@@ -93,6 +94,7 @@ import com.getter.media.MediaExtractor
 import com.getter.media.MediaFormat
 import com.getter.media.MediaHttp
 import com.getter.media.MediaItem
+import com.getter.media.MediaPreferences
 import com.getter.ui.components.MediaPreviewLoader
 import com.getter.ui.components.usualSounds
 import java.util.Locale
@@ -109,7 +111,9 @@ internal class PageFinds(
     val items: List<GrabbedItem>,
     val isScanning: Boolean,
     /** The site itself is being asked for its videos, which takes a few seconds. */
-    val isAskingSite: Boolean = false
+    val isAskingSite: Boolean = false,
+    /** The one whose button on the page was tapped. */
+    val tappedKey: String? = null
 )
 
 internal class GrabberActions(
@@ -150,12 +154,13 @@ internal fun GrabberSheet(finds: PageFinds, actions: GrabberActions, onDismiss: 
     val pickedFormats = remember { mutableStateMapOf<String, String>() }
     val added = remember { mutableStateListOf<String>() }
     fun formatOf(item: GrabbedItem): MediaFormat? = item.media?.let { media -> formatFor(media, pickedFormats[item.key]) }
-    val shown = remember(items, shownFilter, order, words, if (order == GrabOrder.SIZE) sizes.toMap() else null) {
+    val shown = remember(items, shownFilter, order, words, finds.tappedKey, if (order == GrabOrder.SIZE) sizes.toMap() else null) {
         val matching = items.filter { item ->
             (shownFilter == ALL || if (shownFilter == FILES) item.type.isFile else item.type.name == shownFilter) &&
                 (words.isBlank() || item.title.contains(words.trim(), true) || item.url.contains(words.trim(), true))
         }
         PageScan.sorted(matching, order, sizes + matching.mapNotNull { item -> formatOf(item)?.let { item.key to it.sizeBytes } })
+            .sortedBy { it.key != finds.tappedKey }
     }
 
     suspend fun askSize(item: GrabbedItem) {
@@ -237,6 +242,7 @@ internal fun GrabberSheet(finds: PageFinds, actions: GrabberActions, onDismiss: 
                         format = format,
                         size = format?.sizeBytes ?: sizes[item.key] ?: -1L,
                         isChosen = item.key in chosen,
+                        isTapped = item.key == finds.tappedKey,
                         isAdded = item.key in added,
                         onChoose = if (canChoose) ({ if (!chosen.remove(item.key)) chosen.add(item.key) }) else null,
                         onPickFormat = { pickedFormats[item.key] = it.id },
@@ -297,6 +303,14 @@ private fun OrderButton(order: GrabOrder, onPick: (GrabOrder) -> Unit) {
                     }
                 )
             }
+            HorizontalDivider()
+            // Here too, as whoever is bothered by the button won't look for it in the settings.
+            val hasButtons by MediaPreferences.mediaButtons.collectAsStateWithLifecycle()
+            DropdownMenuItem(
+                text = { Text(tr("Download button on videos")) },
+                trailingIcon = { Checkbox(checked = hasButtons, onCheckedChange = null) },
+                onClick = { MediaPreferences.setMediaButtons(!hasButtons) }
+            )
         }
     }
 }
@@ -350,6 +364,8 @@ private fun GrabbedRow(
     format: MediaFormat?,
     size: Long,
     isChosen: Boolean,
+    /** Its button on the page was tapped. */
+    isTapped: Boolean,
     isAdded: Boolean,
     /** Null when it can't be downloaded together with others. */
     onChoose: (() -> Unit)?,
@@ -362,7 +378,13 @@ private fun GrabbedRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (isChosen) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface)
+            .background(
+                when {
+                    isChosen -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                    isTapped -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    else -> MaterialTheme.colorScheme.surface
+                }
+            )
             .clickable(enabled = !isProtected, onClick = onChoose ?: onAction)
             .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
     ) {

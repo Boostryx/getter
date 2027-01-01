@@ -436,6 +436,8 @@
  "Keep video tools up to date": "動画ツールを最新に保つ",
  "Checks once a day. Sites change often, and updates keep downloads working": "1日1回確認します。サイトは頻繁に変わるため、更新でダウンロードが動作し続けます",
  "Detect videos in the browser": "ブラウザで動画を検出",
+ "Download button on videos": "動画のダウンロードボタン",
+ "Shows a small button on the videos and players of a page. If it is in the way, drag it somewhere else": "ページの動画やプレーヤーに小さなボタンを表示します。邪魔なときは別の場所へドラッグしてください",
  "Smart lookup for popular sites (yt-dlp)": "人気サイトのスマート検索（yt-dlp）",
  "Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects": "1800 以上のサイト（YouTube、Vimeo、X、Reddit…）で実際のタイトルとすべての画質を取得します。オフにするとブラウザでの検出のみを使用します",
  "Use my browser sign-in": "ブラウザのログイン情報を使う",

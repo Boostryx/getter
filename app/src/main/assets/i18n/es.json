@@ -430,6 +430,8 @@
  "Keep video tools up to date": "Mantener actualizadas las herramientas de vídeo",
  "Checks once a day. Sites change often, and updates keep downloads working": "Comprueba una vez al día. Los sitios cambian a menudo y las actualizaciones mantienen las descargas funcionando",
  "Detect videos in the browser": "Detectar vídeos en el navegador",
+ "Download button on videos": "Botón de descarga en los vídeos",
+ "Shows a small button on the videos and players of a page. If it is in the way, drag it somewhere else": "Muestra un pequeño botón en los vídeos y reproductores de una página. Si estorba, arrástralo a otro sitio",
  "Smart lookup for popular sites (yt-dlp)": "Búsqueda inteligente en sitios populares (yt-dlp)",
  "Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects": "Títulos reales y todas las calidades en más de 1800 sitios (YouTube, Vimeo, X, Reddit…). Desactívalo para usar solo lo que detecta el navegador",
  "Use my browser sign-in": "Usar mi sesión del navegador",

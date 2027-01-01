@@ -60,6 +60,10 @@ object MediaPreferences {
     private val _snifferEnabled = MutableStateFlow(true)
     val snifferEnabled: StateFlow<Boolean> = _snifferEnabled.asStateFlow()
 
+    /** A small download button on the videos and players of a page. */
+    private val _mediaButtons = MutableStateFlow(true)
+    val mediaButtons: StateFlow<Boolean> = _mediaButtons.asStateFlow()
+
     private val _useYtdlp = MutableStateFlow(true)
     val useYtdlp: StateFlow<Boolean> = _useYtdlp.asStateFlow()
 
@@ -126,6 +130,7 @@ object MediaPreferences {
         val p = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs = p
         _snifferEnabled.value = p.getBoolean("sniffer_enabled", true)
+        _mediaButtons.value = p.getBoolean("media_buttons", true)
         _useYtdlp.value = p.getBoolean("use_ytdlp", true)
         _useBrowserCookies.value = p.getBoolean("use_browser_cookies", true)
         _autoUpdateYtdlp.value = p.getBoolean("auto_update_ytdlp", true)
@@ -140,6 +145,7 @@ object MediaPreferences {
     }
 
     fun setSnifferEnabled(v: Boolean) { _snifferEnabled.value = v; prefs?.edit()?.putBoolean("sniffer_enabled", v)?.apply() }
+    fun setMediaButtons(v: Boolean) { _mediaButtons.value = v; prefs?.edit()?.putBoolean("media_buttons", v)?.apply() }
     fun setUseYtdlp(v: Boolean) { _useYtdlp.value = v; prefs?.edit()?.putBoolean("use_ytdlp", v)?.apply() }
     fun setUseBrowserCookies(v: Boolean) { _useBrowserCookies.value = v; prefs?.edit()?.putBoolean("use_browser_cookies", v)?.apply() }
     fun setAutoUpdateYtdlp(v: Boolean) { _autoUpdateYtdlp.value = v; prefs?.edit()?.putBoolean("auto_update_ytdlp", v)?.apply() }

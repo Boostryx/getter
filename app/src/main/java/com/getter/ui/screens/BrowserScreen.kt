@@ -206,6 +206,7 @@ import com.getter.browser.ShieldHostRules
 import com.getter.browser.TabManager
 import com.getter.browser.WebFileNames
 import com.getter.browser.WebFileSaver
+import com.getter.browser.TappedMedia
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadTask
 import com.getter.core.DuplicateMatch
@@ -429,6 +430,7 @@ fun BrowserScreen(
     val mdmShimJs = remember { BridgeToken.inject(loadAssetScript(context, "mdm_shim.js"), bridgeToken) }
     val mdmPageJs = remember { loadAssetScript(context, "mdm_page.js") }
     val mediaSnifferJs = remember { BridgeToken.inject(loadAssetScript(context, "media_sniffer.js"), bridgeToken) }
+    val mediaButtonsJs = remember { BridgeToken.inject(loadAssetScript(context, "media_buttons.js"), bridgeToken) }
     val blobBridgeJs = remember { loadAssetScript(context, "blob_bridge.js") }
     val pageGraphicsJs = remember { loadAssetScript(context, "page_graphics.js") }
     val cosmeticFilterJs = remember {
@@ -534,6 +536,7 @@ fun BrowserScreen(
     val tabErrors = remember { mutableStateMapOf<String, String?>() }
     val heldTabs by remember { PageCrashGuard.start(context) }.collectAsStateWithLifecycle()
     var showGrabber by remember { mutableStateOf(false) }
+    var tappedMedia by remember { mutableStateOf<TappedMedia?>(null) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -1006,6 +1009,7 @@ fun BrowserScreen(
         if (webViewPool[activeTab.id] == null || !url.startsWith("http", ignoreCase = true)) {
             Toast.makeText(context, tr("Please load a web page first to grab links"), Toast.LENGTH_SHORT).show()
         } else {
+            tappedMedia = null
             showGrabber = true
         }
     }
@@ -1682,6 +1686,20 @@ fun BrowserScreen(
                         MediaSniffer.onScriptReport(tab.id, rawJson, pageUrl, liveTab.title, incognito = liveTab.isIncognito)
                     }
 
+                    @JavascriptInterface
+                    fun areMediaButtonsOn(token: String?): Boolean =
+                        BridgeToken.matches(bridgeToken, token) && MediaPreferences.snifferEnabled.value && MediaPreferences.mediaButtons.value
+
+                    @JavascriptInterface
+                    fun onMediaButton(token: String?, address: String?, seconds: Double) {
+                        if (!BridgeToken.matches(bridgeToken, token)) return
+                        scope.launch(Dispatchers.Main) {
+                            if (tabManager.activeTab.value.id != tab.id || showGrabber) return@launch
+                            tappedMedia = TappedMedia(address.orEmpty(), seconds.takeIf { it.isFinite() && it > 0 } ?: 0.0)
+                            showGrabber = true
+                        }
+                    }
+
                 },
                 "OPDHost"
             )
@@ -1702,6 +1720,9 @@ fun BrowserScreen(
                     }
                     if (mediaSnifferJs.isNotBlank()) {
                         WebViewCompat.addDocumentStartJavaScript(this, mediaSnifferJs, setOf("*"))
+                    }
+                    if (mediaButtonsJs.isNotBlank()) {
+                        WebViewCompat.addDocumentStartJavaScript(this, mediaButtonsJs, setOf("*"))
                     }
                     if (blobBridgeJs.isNotBlank()) {
                         WebViewCompat.addDocumentStartJavaScript(this, blobBridgeJs, setOf("*"))
@@ -1972,6 +1993,7 @@ fun BrowserScreen(
                     }
                     if (mediaSnifferJs.isNotBlank() && MediaPreferences.snifferEnabled.value) {
                         view?.evaluateJavascript(mediaSnifferJs, null)
+                        view?.evaluateJavascript(mediaButtonsJs, null)
                     }
                     if (cosmeticFilterJs.isNotBlank()) {
                         view?.evaluateJavascript(cosmeticFilterJs, null)
@@ -2079,6 +2101,7 @@ fun BrowserScreen(
                     }
                     if (mediaSnifferJs.isNotBlank() && MediaPreferences.snifferEnabled.value) {
                         view?.evaluateJavascript(mediaSnifferJs, null)
+                        view?.evaluateJavascript(mediaButtonsJs, null)
                     }
                     if (cosmeticFilterJs.isNotBlank()) {
                         view?.evaluateJavascript(cosmeticFilterJs, null)
@@ -4491,6 +4514,7 @@ fun BrowserScreen(
     if (showGrabber) {
         PageGrabber(
             tab = activeTab,
+            tapped = tappedMedia,
             currentWebView = { webViewPool[activeTab.id] },
             defaultMobileUa = defaultMobileUa,
             onStartDownload = onStartDownload,

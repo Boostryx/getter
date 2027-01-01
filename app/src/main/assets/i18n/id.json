@@ -425,6 +425,8 @@
  "Keep video tools up to date": "Jaga alat video tetap terbaru",
  "Checks once a day. Sites change often, and updates keep downloads working": "Memeriksa sekali sehari. Situs sering berubah, dan pembaruan menjaga unduhan tetap berfungsi",
  "Detect videos in the browser": "Deteksi video di browser",
+ "Download button on videos": "Tombol unduh di video",
+ "Shows a small button on the videos and players of a page. If it is in the way, drag it somewhere else": "Menampilkan tombol kecil di video dan pemutar pada halaman. Jika mengganggu, seret ke tempat lain",
  "Smart lookup for popular sites (yt-dlp)": "Pencarian pintar untuk situs populer (yt-dlp)",
  "Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects": "Judul asli dan setiap kualitas di 1800+ situs (YouTube, Vimeo, X, Reddit…). Matikan untuk hanya memakai deteksi browser",
  "Use my browser sign-in": "Gunakan login browser saya",

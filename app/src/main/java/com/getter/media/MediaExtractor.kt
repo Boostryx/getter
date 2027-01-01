@@ -288,11 +288,14 @@ object MediaExtractor {
         )
     }
 
-    /** Reads the stream [media] of an open page, without asking the site for more. Null when it can't be read. */
-    suspend fun readStream(context: Context, media: SniffedMedia, req: Request): MediaItem? = withContext(Dispatchers.IO) {
+    /**
+     * Reads the stream or file [media] of an open page, without asking the site for more. Null when it can't be read.
+     * Small files are left out as noises of the page, unless the user [asked][isAskedFor] for this one.
+     */
+    suspend fun readStream(context: Context, media: SniffedMedia, req: Request, isAskedFor: Boolean = false): MediaItem? = withContext(Dispatchers.IO) {
         MediaPreferences.init(context)
         try {
-            fromSniffed(context.applicationContext, media, req)
+            fromSniffed(context.applicationContext, media, req, isAskedFor)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -310,7 +313,7 @@ object MediaExtractor {
         StreamContent.of(head)
     }.getOrNull()
 
-    private suspend fun fromSniffed(context: Context, media: SniffedMedia, req: Request): MediaItem? {
+    private suspend fun fromSniffed(context: Context, media: SniffedMedia, req: Request, isAskedFor: Boolean = false): MediaItem? {
         val session = sessionFor(media, req)
         // A stream can load before the title of its page has changed, so the title it was seen with may be the last page's.
         val titleNow = req.pageTitle?.takeIf { !it.startsWith("http", true) && MediaSniffer.samePage(media.pageUrl, req.pageUrl) }.orEmpty()
@@ -321,7 +324,7 @@ object MediaExtractor {
             StreamKind.PROGRESSIVE -> {
                 val (size, type) = MediaHttp.probeSize(media.url, session)
                 if (type?.startsWith("text/html", true) == true) return null
-                if (size in 0..(200 * 1024L)) return null
+                if (size in 0..(if (isAskedFor) 0L else 200 * 1024L)) return null
                 val ext = (if (isKindUnknown(media.url, type)) MediaMuxer.soundTypeOf(MediaHttp.firstBytes(media.url, session, 12)) else null)
                     ?: extensionOf(media.url, type)
                 val isAudio = type?.startsWith("audio/", true) == true || ext in setOf("mp3", "m4a", "aac", "ogg", "opus", "wav", "flac")
