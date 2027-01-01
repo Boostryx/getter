@@ -42,6 +42,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Sound files are saved as sound, whatever their link looks like, and MP3s are no longer converted again.
 - When no video is found behind a link, a button opens the page in Getter's browser, where most videos are found once they play.
 - Long downloads, torrents and seeding no longer stop after 6 hours in the background on Android 15 and newer.
+- The download notification no longer shows a finished download as still running, or stays after a paused download was deleted.
 
 ## [1.1.0] - 2026-12-28
 

@@ -1583,19 +1583,14 @@ object DownloadManagerCore {
                 it.status == DownloadStatus.QUEUED ||
                 it.status == DownloadStatus.MERGING
         }
-        val hasPaused = _activeDownloads.value.any { it.status == DownloadStatus.PAUSED }
-
-        val serviceAction = when {
-            hasDownloading || hasPaused -> DownloadForegroundService.ACTION_SYNC_STATE
-            else -> DownloadForegroundService.ACTION_STOP_IF_IDLE
-        }
 
         if (hasDownloading) {
-            ForegroundServiceLauncher.start(ctx, serviceAction)
-        } else if (DownloadForegroundService.isRunning) {
+            ForegroundServiceLauncher.start(ctx, DownloadForegroundService.ACTION_SYNC_STATE)
+        } else if (DownloadForegroundService.isRunning || DownloadForegroundService.isNotificationShown(ctx)) {
+            // Also without the service: it updates or removes what an earlier one left in the notification bar.
             runCatching {
                 ctx.startService(Intent(ctx, DownloadForegroundService::class.java).apply {
-                    action = serviceAction
+                    action = DownloadForegroundService.ACTION_STOP_IF_IDLE
                 })
             }
         }
