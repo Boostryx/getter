@@ -1,6 +1,7 @@
 package com.getter.ui.browser
 
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -14,8 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,19 +31,40 @@ import com.getter.browser.BrowserTab
 import com.getter.browser.GrabType
 import com.getter.browser.GrabbedItem
 import com.getter.browser.PageScan
+import com.getter.browser.PageStreams
+import com.getter.core.DownloadManagerCore
+import com.getter.core.DuplicateMatch
+import com.getter.core.UserPreferencesManager
 import com.getter.core.browserFileName
+import com.getter.core.findExistingMediaDuplicate
 import com.getter.core.leadsToFile
+import com.getter.core.refreshMediaTaskFromPicker
 import com.getter.core.sanitizeFileName
 import com.getter.core.tr
+import com.getter.media.MediaDownloadRequest
+import com.getter.media.MediaExtractor
+import com.getter.media.MediaFormat
 import com.getter.media.MediaHttp
+import com.getter.media.MediaItem
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
+import com.getter.media.MediaSounds
+import com.getter.media.SniffedMedia
 import com.getter.media.StreamKind
+import com.getter.ui.components.DuplicateDownloadConfirmDialog
+import com.getter.ui.components.queueVideo
+import com.getter.ui.components.requestFor
+import com.getter.ui.components.usualSounds
+import com.getter.ui.components.videoAddedText
 import java.util.Locale
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -49,10 +74,7 @@ internal fun GrabButton(tab: BrowserTab, size: Dp, onClick: () -> Unit) {
     val isOn by MediaPreferences.snifferEnabled.collectAsStateWithLifecycle()
     val tabs by MediaSniffer.tabs.collectAsStateWithLifecycle()
     val media = tabs[tab.id]?.takeIf { isOn && !BrowserTab.isNewTabUrl(tab.url) }
-    // All streams of a page are mostly one video.
-    val count = media?.items.orEmpty().let { list ->
-        list.count { it.kind == StreamKind.PROGRESSIVE } + if (list.any { it.kind != StreamKind.PROGRESSIVE }) 1 else 0
-    }.coerceAtLeast(if (media?.hasPlayer == true) 1 else 0)
+    val count = (media?.count ?: 0).coerceAtLeast(if (media?.hasPlayer == true) 1 else 0)
     Box(contentAlignment = Alignment.TopEnd) {
         IconButton(onClick = onClick, modifier = Modifier.size(size)) {
             Icon(
@@ -76,16 +98,16 @@ internal fun PageGrabber(
     currentWebView: () -> WebView?,
     defaultMobileUa: String,
     onStartDownload: (BrowserDownload) -> Unit,
-    onFindVideo: (BrowserDownload) -> Unit,
     /** Gets the addresses, with the names of those that have one of their own. */
     onDownloadSeveral: (Map<String, String?>) -> Unit,
-    onPickQuality: () -> Unit,
+    onShowAllChoices: () -> Unit,
     onOpenLink: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val script = remember { loadAssetScript(context, "page_scan.js") }
     var scanned by remember(tab.id, tab.url) { mutableStateOf<List<GrabbedItem>>(emptyList()) }
+    var attempts by remember(tab.id, tab.url) { mutableIntStateOf(0) }
     var isScanning by remember(tab.id, tab.url) { mutableStateOf(true) }
     val tabs by MediaSniffer.tabs.collectAsStateWithLifecycle()
     val isSnifferOn by MediaPreferences.snifferEnabled.collectAsStateWithLifecycle()
@@ -96,6 +118,7 @@ internal fun PageGrabber(
             val raw = if (view == null) null else withTimeoutOrNull(LONGEST_SCAN_MS) {
                 suspendCancellableCoroutine<String?> { waiting -> view.evaluateJavascript(script) { if (waiting.isActive) waiting.resume(it) } }
             }
+            attempts++
             val earlier = scanned
             scanned = withContext(Dispatchers.Default) {
                 // Long lists often drop what was scrolled away, but it is still there to download.
@@ -108,31 +131,80 @@ internal fun PageGrabber(
     }
 
     val media = tabs[tab.id]?.takeIf { isSnifferOn }
-    val items = remember(scanned, media?.items) { PageScan.merge(scanned, media?.items.orEmpty()) }
-    val hasVideo = media != null && (media.hasPlayer || media.items.isNotEmpty()) || MediaSniffer.isVideoPageUrl(tab.url)
-
     fun cookiesFor(url: String) = runCatching { cookieManagerForTab(tab.isIncognito, currentWebView()).getCookie(url) }.getOrNull()
     fun userAgent() = currentWebView()?.settings?.userAgentString ?: defaultMobileUa
     fun refererOf(item: GrabbedItem) = item.headers.entries.firstOrNull { it.key.equals("Referer", true) }?.value ?: tab.url
 
+    val site = MediaExtractor.Request(
+        pageUrl = tab.url, pageTitle = tab.title, cookies = cookiesFor(tab.url), userAgent = userAgent(), incognito = tab.isIncognito,
+        pageSubtitles = MediaSniffer.subtitlesFor(tab.id, tab.url)
+    )
+    val loaded = media?.items.orEmpty()
+    val streams = rememberStreams(tab, loaded, scanned, attempts, site)
+    val files = loaded.filter { it.kind == StreamKind.PROGRESSIVE }
+    // Some sites never show a stream, like YouTube. There, the video tools know how to find the video.
+    val hasNothing = attempts > 0 && scanned.none { it.type.isFile }
+    val isSiteNeeded = streams.isEmpty() && files.isEmpty() && (media?.hasPlayer == true || isVideoPage(tab.url) || hasNothing)
+    val found = rememberSiteVideos(tab, isSiteNeeded, site)
+    val items = remember(scanned, files, streams, found, tab.title) { PageScan.merge(scanned, files, PageStreams.entriesOf(found.orEmpty()) + streams, tab.title) }
+    var duplicate by remember { mutableStateOf<Pair<DuplicateMatch, MediaDownloadRequest>?>(null) }
+
+    fun add(request: MediaDownloadRequest) = queueVideo(context, request, startNow = true) { title, startNow ->
+        Toast.makeText(context, videoAddedText(title, startNow), Toast.LENGTH_SHORT).show()
+    }
+
+    /** Returns whether the download was added. */
+    fun download(item: GrabbedItem, format: MediaFormat): Boolean {
+        val video = item.media ?: return false
+        val request = requestFor(video, MediaSounds.pick(format, usualSounds(video)), site.cookies, site.userAgent, tab.isIncognito)
+        // A download whose link ran out takes this one instead of a second download being added.
+        val refreshId = DownloadManagerCore.refreshingTaskId.value
+        if (refreshId != null && runCatching { DownloadManagerCore.refreshMediaTaskFromPicker(context, refreshId, request) }.getOrDefault(false)) {
+            Toast.makeText(context, tr("Link refreshed & resumed"), Toast.LENGTH_SHORT).show()
+            onDismiss()
+            return true
+        }
+        val existing = if (UserPreferencesManager.smartDuplicateDetection.value) DownloadManagerCore.findExistingMediaDuplicate(request) else null
+        if (existing != null) duplicate = existing to request else add(request)
+        return existing == null
+    }
+
+    duplicate?.let { (match, request) ->
+        DuplicateDownloadConfirmDialog(
+            duplicateMatch = match,
+            onDismiss = { duplicate = null },
+            onDownloadAnyway = {
+                duplicate = null
+                add(request)
+            }
+        )
+    }
+
     GrabberSheet(
-        finds = PageFinds(items, hasVideo, isScanning),
+        finds = PageFinds(items, isScanning, isAskingSite = isSiteNeeded && found == null),
         actions = GrabberActions(
             download = { item ->
                 val link = BrowserDownload(item.url, fileNameOf(item), cookiesFor(item.url).orEmpty(), userAgent(), refererOf(item), tab.isIncognito)
-                if (item.isStream) onFindVideo(link) else onStartDownload(link)
+                onStartDownload(link)
             },
-            downloadSeveral = { picked ->
+            downloadMedia = ::download,
+            downloadSeveral = { all ->
+                for ((item, format) in all) {
+                    val video = item.media ?: continue
+                    if (format != null) add(requestFor(video, MediaSounds.pick(format, usualSounds(video)), site.cookies, site.userAgent, tab.isIncognito))
+                }
+                val picked = all.map { it.first }.filterNot { it.isStream }
                 // The batch window reads one address per line and has room for no more than that.
                 if (picked.size == 1) {
                     val item = picked.single()
                     onStartDownload(BrowserDownload(item.url, fileNameOf(item), cookiesFor(item.url).orEmpty(), userAgent(), refererOf(item), tab.isIncognito))
-                } else {
+                } else if (picked.isNotEmpty()) {
                     onDownloadSeveral(picked.associate { it.url to ownNameOf(it) })
                 }
             },
             openLink = onOpenLink,
-            pickQuality = onPickQuality,
+            showAllChoices = onShowAllChoices,
+            onTypeKnown = { item, type -> MediaSniffer.onTypeKnown(tab.id, item.url, type, item.headers.ifEmpty { mapOf("Referer" to tab.url) }, tab.url, tab.title) },
             sessionFor = { item ->
                 MediaHttp.Session(
                     cookies = cookiesFor(item.url),
@@ -148,6 +220,64 @@ internal fun PageGrabber(
     )
 }
 
+/** A page of a site with videos, but not its start page, which is about none of them. */
+private fun isVideoPage(url: String): Boolean =
+    MediaSniffer.isVideoPageUrl(url) && url.substringAfter("://").substringAfter('/', "").substringBefore('#').trim('/').isNotEmpty()
+
+private const val MOST_GUESSES = 12
+private const val MOST_ATTEMPTS = 3
+
+/** Reads the streams of the page, a few at a time. Each shows up at once, and gets its qualities a moment later. */
+@Composable
+private fun rememberStreams(
+    tab: BrowserTab, loaded: List<SniffedMedia>, scanned: List<GrabbedItem>, scans: Int, site: MediaExtractor.Request
+): List<GrabbedItem> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val read = remember(tab.id) { mutableStateMapOf<String, MediaItem>() }
+    val failures = remember(tab.id) { mutableStateMapOf<String, Int>() }
+    val reading = remember(tab.id) { HashSet<String>() }
+    val turns = remember { Semaphore(4) }
+    val played = loaded.filter { it.kind != StreamKind.PROGRESSIVE }
+    val playedKeys = played.mapTo(HashSet()) { it.key }
+    val guesses = PageStreams.guesses(scanned, tab.url, tab.title).filterNot { it.key in playedKeys }.take(MOST_GUESSES)
+    // Each look at the page gives those another chance that couldn't be read.
+    LaunchedEffect(playedKeys, guesses.size, scans) {
+        for (stream in played + guesses) {
+            val key = stream.key
+            if (key in read || (failures[key] ?: 0) >= MOST_ATTEMPTS || !reading.add(key)) continue
+            scope.launch {
+                val item = turns.withPermit { MediaExtractor.readStream(context, stream, site) }
+                if (item != null) read[key] = item else failures[key] = (failures[key] ?: 0) + 1
+                reading.remove(key)
+            }
+        }
+    }
+    fun streamOf(media: SniffedMedia, isGuess: Boolean) =
+        PageStreams.Stream(media, read[media.key], hasFailed = (failures[media.key] ?: 0) >= MOST_ATTEMPTS, isGuess = isGuess)
+    return PageStreams.entries(played.map { streamOf(it, false) } + guesses.map { streamOf(it, true) })
+}
+
+/** What the video tools find on the page once [isNeeded]. Null while they look. */
+@Composable
+private fun rememberSiteVideos(tab: BrowserTab, isNeeded: Boolean, site: MediaExtractor.Request): List<MediaItem>? {
+    val context = LocalContext.current
+    var found by remember(tab.id, tab.url) { mutableStateOf<List<MediaItem>?>(null) }
+    LaunchedEffect(tab.id, tab.url, isNeeded) {
+        if (!isNeeded || found != null) return@LaunchedEffect
+        // Most players load their stream in the meantime, which is faster.
+        delay(1_200)
+        found = try {
+            MediaExtractor.extract(context, site).items
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+    return found
+}
+
 /** A song that the page names gets that name, and so does anything whose address has no file name. */
 private fun fileNameOf(item: GrabbedItem): String = ownNameOf(item) ?: browserFileName(item.url, null, item.mimeType)
 
@@ -155,7 +285,9 @@ private fun ownNameOf(item: GrabbedItem): String? {
     val name = item.title.takeUnless { it.startsWith("http", true) }?.let(::sanitizeFileName).orEmpty()
     val hasTitleOnly = item.isNamed || item.type != GrabType.LINK && !leadsToFile(item.url)
     return when {
-        !hasTitleOnly || name.isBlank() || item.extension.isEmpty() -> null
+        !hasTitleOnly || name.isBlank() -> null
+        // The server knows the right ending, and takes the place of this one.
+        item.extension.isEmpty() -> "$name.bin"
         name.endsWith(".${item.extension}", ignoreCase = true) -> name
         else -> "$name.${item.extension.lowercase(Locale.ROOT)}"
     }

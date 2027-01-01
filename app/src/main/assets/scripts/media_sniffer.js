@@ -18,21 +18,46 @@
           this.artwork = Array.from(from.artwork || []);
         }
       };
-      Object.defineProperty(Navigator.prototype, "mediaSession", {
-        configurable: true,
-        enumerable: true,
-        value: { metadata: null, playbackState: "none", setActionHandler() {}, setPositionState() {} },
-      });
+      let song = null;
+      const session = {
+        get metadata() {
+          return song;
+        },
+        set metadata(value) {
+          song = value;
+          // Some players set the picture or the address of the song only after this.
+          setTimeout(() => nameOf(), 400);
+        },
+        playbackState: "none",
+        setActionHandler() {},
+        setPositionState() {},
+      };
+      Object.defineProperty(Navigator.prototype, "mediaSession", { configurable: true, enumerable: true, value: session });
     }
   } catch (e) {}
+
+  // Old script libraries give lists and texts a toJSON of their own, which turns what is sent into something else.
+  const asJson = (value) => {
+    const owners = [Array.prototype, String.prototype, Object.prototype];
+    const theirs = owners.map((one) => Object.getOwnPropertyDescriptor(one, "toJSON"));
+    owners.forEach((one) => {
+      delete one.toJSON;
+    });
+    try {
+      return JSON.stringify(value);
+    } finally {
+      owners.forEach((one, i) => theirs[i] && Object.defineProperty(one, "toJSON", theirs[i]));
+    }
+  };
 
   const seen = new Set();
   let sent = 0;
   const send = (payload) => {
-    if (sent > 200) return;
+    // Some music sites stay on one page for hours.
+    if (sent > 3000) return;
     sent++;
     try {
-      host.onMediaFound(opdToken, JSON.stringify(payload));
+      host.onMediaFound(opdToken, asJson(payload));
     } catch (e) {}
   };
   const report = (url, kind, mime, duration) => {
@@ -205,28 +230,43 @@
     } catch (e) {}
   };
 
+  let lastPlayer = null;
   const onMedia = (e) => {
     try {
       const el = e.target;
       if (!el || !(el instanceof HTMLMediaElement)) return;
+      if (e.type !== "loadedmetadata") lastPlayer = el;
       reportSubtitles(el);
       const src = el.currentSrc || el.src;
       if (!src) return;
       const lower = src.toLowerCase().split("?")[0];
       const kind = /\.m3u8?$/.test(lower) ? "hls" : /\.mpd$/.test(lower) ? "dash" : "file";
       report(src, kind, el instanceof HTMLAudioElement ? "audio/*" : "", el.duration);
-      if (e.type === "playing") setTimeout(() => nameOf(el, src), 1500);
+      if (e.type === "playing") setTimeout(nameOf, 1500);
     } catch (err) {}
   };
-  // Music players tell the phone which song is playing, mostly a moment after it began.
-  const nameOf = (el, src) => {
+  // Music players tell the phone which song is playing. Of a stream, only the player knows the address, so it is left out.
+  let lastSong = "";
+  const nameOf = () => {
     try {
       const song = navigator.mediaSession && navigator.mediaSession.metadata;
-      if (!song || !song.title || el.paused || (el.currentSrc || el.src) !== src || !/^https?:/i.test(src)) return;
-      const name = (song.artist ? song.artist + " - " : "") + song.title;
-      if (seen.has("name|" + src + name)) return;
-      seen.add("name|" + src + name);
-      send({ kind: "name", url: src, name: name.slice(0, 200) });
+      if (!song || !song.title) return;
+      const src = lastPlayer ? lastPlayer.currentSrc || lastPlayer.src || "" : "";
+      const url = /^https?:/i.test(src) ? src : "";
+      const key = url + "|" + song.artist + "|" + song.title;
+      if (key === lastSong) return;
+      lastSong = key;
+      const pictures = Array.from(song.artwork || []).filter((one) => one && one.src);
+      const picture = pictures.length ? new URL(pictures[pictures.length - 1].src, location.href).href : "";
+      const text = (value) => {
+        let plain = String(value || "");
+        try {
+          // Some pages give "Today&#39;s Hits" as the name.
+          if (/&#?\w+;/.test(plain)) plain = new DOMParser().parseFromString(plain, "text/html").body.textContent;
+        } catch (err) {}
+        return plain.slice(0, 200);
+      };
+      send({ kind: "song", url: url, title: text(song.title), artist: text(song.artist), album: text(song.album), picture: picture.slice(0, 2000) });
     } catch (err) {}
   };
   ["loadedmetadata", "play", "playing"].forEach((t) => document.addEventListener(t, onMedia, true));

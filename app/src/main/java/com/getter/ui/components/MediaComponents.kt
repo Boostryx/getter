@@ -913,7 +913,7 @@ internal fun resolveChoice(
         }
         val ext = when {
             f.mode == null -> f.ext
-            f.mode == MediaDownloadMode.HLS -> "m4a"
+            f.mode == MediaDownloadMode.HLS -> if (f.acodec == "mp3") "mp3" else "m4a"
             f.acodec?.startsWith("opus", true) == true -> "opus"
             f.acodec?.startsWith("mp4a", true) == true -> "m4a"
             else -> f.ext.ifBlank { "m4a" }

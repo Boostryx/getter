@@ -15,6 +15,7 @@ import com.getter.media.MediaExtractor
 import com.getter.media.MediaFormat
 import com.getter.media.MediaItem
 import com.getter.media.MediaPreferences
+import com.getter.media.MediaSound
 import com.getter.media.MediaSounds
 import com.getter.media.MediaSubtitle
 import com.getter.media.MediaSubtitles
@@ -138,25 +139,7 @@ object QuickVideos {
             ask(video, QuickVideo.Question.Pick(outcome, isQualityMissing = isOnlyQualityMissing(outcome)))
             return
         }
-        val subtitles = if (choice.format.isAudioOnly) emptyList() else {
-            MediaSubtitles.remembered(choice.item.subtitles, MediaPreferences.subtitleLanguages)
-        }
-        val (format, container) = resolveChoice(
-            choice.format, MediaPreferences.container.value, MediaPreferences.audioFormat.value == AudioOutputFormat.MP3,
-            subtitles.isNotEmpty(), MediaPreferences.subtitleFiles
-        )
-        val request = MediaDownloadRequest(
-            title = cleanMediaTitle(choice.item.title),
-            format = format,
-            item = choice.item,
-            cookies = video.search.cookies,
-            userAgent = video.search.userAgent,
-            refererUrl = null,
-            container = container,
-            incognito = video.search.isIncognito,
-            subtitles = subtitles,
-            subtitleFiles = MediaPreferences.subtitleFiles
-        )
+        val request = requestFor(choice.item, choice.format, video.search.cookies, video.search.userAgent, video.search.isIncognito)
         val existing = if (UserPreferencesManager.smartDuplicateDetection.value) DownloadManagerCore.findExistingMediaDuplicate(request) else null
         if (existing != null) ask(video, QuickVideo.Question.Duplicate(existing, request)) else download(app, video.id, request)
     }
@@ -197,6 +180,31 @@ object QuickVideos {
     }
 }
 
+/** [format] of [item], with the subtitles and file types that are usually wanted. */
+internal fun requestFor(item: MediaItem, format: MediaFormat, cookies: String?, userAgent: String?, isIncognito: Boolean): MediaDownloadRequest {
+    val subtitles = if (format.isAudioOnly) emptyList() else MediaSubtitles.remembered(item.subtitles, MediaPreferences.subtitleLanguages)
+    val (resolved, container) = resolveChoice(
+        format, MediaPreferences.container.value, MediaPreferences.audioFormat.value == AudioOutputFormat.MP3,
+        subtitles.isNotEmpty(), MediaPreferences.subtitleFiles
+    )
+    return MediaDownloadRequest(
+        title = cleanMediaTitle(item.title),
+        format = resolved,
+        item = item,
+        cookies = cookies,
+        userAgent = userAgent,
+        refererUrl = null,
+        container = container,
+        incognito = isIncognito,
+        subtitles = subtitles,
+        subtitleFiles = MediaPreferences.subtitleFiles
+    )
+}
+
+/** The languages that are usually wanted, as far as [item] has them. */
+internal fun usualSounds(item: MediaItem, languages: List<String> = MediaPreferences.soundLanguages): List<MediaSound> =
+    MediaSounds.remembered(MediaSounds.offered(item, item.videoFormats.firstOrNull { it.sounds.isNotEmpty() }), languages)
+
 internal class QuickChoice(val item: MediaItem, val format: MediaFormat)
 
 /** What to download of [outcome] without asking, or null when only the user can tell. */
@@ -207,8 +215,7 @@ internal fun quickChoice(
 ): QuickChoice? {
     val video = quickVideoOf(outcome) ?: return null
     if (video.isLive || cleanMediaTitle(video.title).isBlank()) return null
-    val offered = MediaSounds.offered(video, video.videoFormats.firstOrNull { it.sounds.isNotEmpty() })
-    val sounds = MediaSounds.remembered(offered, soundLanguages)
+    val sounds = usualSounds(video, soundLanguages)
     val format = MediaExtractor.preferredChoice(video, preferred, sounds) ?: return null
     return QuickChoice(video, MediaSounds.pick(format, sounds))
 }

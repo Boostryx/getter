@@ -434,14 +434,15 @@ object DownloadManagerCore {
                 userAgent = userAgent ?: session?.userAgent,
                 refererUrl = if (debridResult != null) null else refererUrl
             )
-            val resolvedName = resolveCleanFileName(
+            val hasFile = probe.responseCode in 200..299 && probe.loginSite == null
+            val givenName = resolveCleanFileName(
                 url = effectiveUrl,
                 customTitle = probe.dispositionFileName?.takeIf { it.isNotBlank() }
                     ?: debridResult?.fileName?.takeIf { it.isNotBlank() }
                     ?: fallbackName
             )
             // Without the file, the answer only describes the error.
-            val hasFile = probe.responseCode in 200..299 && probe.loginSite == null
+            val resolvedName = (if (hasFile && !probe.detectedHtmlPage) nameWithServerExtension(givenName, probe.mimeType) else null) ?: givenName
             val rawMime = probe.mimeType?.takeIf { it.isNotBlank() && hasFile }
                 ?: inferMimeType(resolvedName, effectiveUrl)
             val isHtml = hasFile && probe.detectedHtmlPage && !isWebPageName(resolvedName)
@@ -710,7 +711,8 @@ object DownloadManagerCore {
         wholeFiles.forEachIndexed { idx, rawUrl ->
             val taskId = UUID.randomUUID().toString()
             val taskTime = baseTime + idx
-            hasExplicitTitle[taskId] = overrideCategory != null || rawUrl in names
+            // A name with a stand-in ending gets the right one from the server.
+            hasExplicitTitle[taskId] = overrideCategory != null || names[rawUrl]?.endsWith(".bin") == false
             val resolvedTitle = names[rawUrl] ?: resolveCleanFileName(rawUrl, null)
             val mimeType = inferMimeType(resolvedTitle, rawUrl)
             val category = overrideCategory ?: MdmFileUtils.classifyCategory(resolvedTitle, rawUrl, mimeType)

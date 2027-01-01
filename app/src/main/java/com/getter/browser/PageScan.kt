@@ -5,6 +5,7 @@ import com.getter.core.MdmFileUtils
 import com.getter.core.grabbedFileName
 import com.getter.core.leadsToFile
 import com.getter.core.tr
+import com.getter.media.MediaItem
 import com.getter.media.MediaSniffer
 import com.getter.media.SniffedMedia
 import com.getter.media.StreamKind
@@ -52,17 +53,35 @@ data class GrabbedItem(
     val isNamed: Boolean = false,
     /** Only found in the page's code, so there may be nothing at the address. */
     val isGuess: Boolean = false,
-    val headers: Map<String, String> = emptyMap()
+    val headers: Map<String, String> = emptyMap(),
+    /** The qualities of a stream or of a video that the site names, once they are known. */
+    val media: MediaItem? = null,
+    val pictureUrl: String? = null,
+    /** Tells it from others with the same address. */
+    val id: String? = null
 ) {
+    /** The page loaded it, so it is most likely what the user came for. */
+    val isPlayed: Boolean get() = isStream || headers.isNotEmpty()
+
+    /** Its qualities are still being read. */
+    val isReading: Boolean get() = isStream && media == null
+
     val isMedia: Boolean get() = type == GrabType.VIDEO || type == GrabType.MUSIC
 
     /** Tells one thing from another. Media addresses often get a new signature each time. */
-    val key: String get() = if (isMedia) MediaSniffer.dedupeKey(url) else url
+    val key: String get() = id ?: if (isMedia) MediaSniffer.dedupeKey(url) else url
 }
 
 /** Makes one list of what `page_scan.js` sees on a page and what the page has loaded so far. */
 object PageScan {
     private val pictureEndings = setOf("jpg", "jpeg", "png", "webp", "gif", "svg", "bmp", "avif", "ico")
+    private val codeAndFeeds = setOf("js", "css", "xml", "rss", "atom")
+    private val siteEndings = setOf("com", "net", "org", "info", "app", "dev", "social", "online", "site", "xyz", "club", "live", "cloud", "space", "blog", "tube")
+    private val shortFileEndings = setOf("7z", "gz", "xz", "db", "md", "ps", "py", "sh", "so", "rm", "ai", "ts", "nb", "pk")
+
+    /** "github.com/video-dev/hls.js" is the page of a project, and "site.org/@name@other.de" the one of a person. */
+    private fun isPageEnding(ending: String): Boolean =
+        ending in codeAndFeeds || ending in siteEndings || (ending.length == 2 && ending.all { it.isLetter() } && ending !in shortFileEndings)
 
     /** [raw] is the answer of evaluateJavascript: the list as a JSON text, in quotes. */
     fun parse(raw: String?): List<GrabbedItem> {
@@ -88,7 +107,7 @@ object PageScan {
         // Only seen in the page's code or among its requests, so it may be a piece of a stream.
         if ((kind == "text" || kind == "data") && stream == null) return null
         val name = grabbedFileName(title, url)
-        val isFile = leadsToFile(url)
+        val isFile = leadsToFile(url) && !(kind == "link" && isPageEnding(name.substringAfterLast('.').lowercase(Locale.ROOT)))
         val extension = if (isFile) name.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.length <= 5 }.orEmpty() else ""
         val type = when {
             isStream -> GrabType.VIDEO
@@ -109,7 +128,7 @@ object PageScan {
         }
         return GrabbedItem(
             url = url,
-            title = title.ifBlank { name },
+            title = if (title.isBlank() || (extension.isNotEmpty() && isOnlyALabel(title))) grabbedFileName("", url) else title,
             type = type,
             extension = extension.uppercase(Locale.ROOT),
             isStream = isStream,
@@ -122,22 +141,23 @@ object PageScan {
     }
 
     /**
-     * What the page [loaded] goes first, because it was really played. Streams that the page loaded are left out:
-     * one video has many of them, and the video window puts them together.
+     * What the page [loaded] goes first, because it was really played, with the newest at the top. [streams] are made
+     * by [PageStreams].
      */
-    fun merge(scanned: List<GrabbedItem>, loaded: List<SniffedMedia>): List<GrabbedItem> {
-        val streams = loaded.filter { it.kind != StreamKind.PROGRESSIVE }.mapTo(HashSet()) { it.key }
+    fun merge(scanned: List<GrabbedItem>, loaded: List<SniffedMedia>, streams: List<GrabbedItem> = emptyList(), pageTitle: String = ""): List<GrabbedItem> {
         val items = LinkedHashMap<String, GrabbedItem>()
-        for (media in loaded) {
+        streams.associateByTo(items) { it.key }
+        for (media in loaded.asReversed()) {
             if (media.kind != StreamKind.PROGRESSIVE) continue
             val isSound = media.mimeType?.startsWith("audio/", ignoreCase = true) == true
             val item = itemOf(media.url, "", if (isSound) "audio" else "video", media.durationSec) ?: continue
             // An address without a name says nothing, but the page's title does.
             val title = media.name.ifBlank { if (item.extension.isEmpty()) media.pageTitle.ifBlank { item.title } else item.title }
-            items[item.key] = item.copy(title = title, isNamed = media.name.isNotBlank(), mimeType = media.mimeType, headers = media.headers)
+            items[item.key] = item.copy(title = title, isNamed = media.name.isNotBlank(), mimeType = media.mimeType, headers = media.headers, pictureUrl = media.song?.coverUrl)
         }
         for (item in scanned) {
-            if (item.isStream && item.key in streams) continue
+            // One whose name hid that it is a stream is among them already.
+            if (item.isStream || items[item.key]?.isStream == true) continue
             val known = items[item.key]
             items[item.key] = when {
                 known == null -> item
@@ -151,7 +171,48 @@ object PageScan {
                 else -> known
             }
         }
-        return withoutCopies(items.values.toList())
+        return withoutCopies(named(titled(items.values.toList(), pageTitle)))
+    }
+
+    private val lengthOrSize = Regex("[\\d:.,\\s]+(?:[kmg]i?b)?", RegexOption.IGNORE_CASE)
+    private val buttonWords = Regex(
+        "(?:(?:log ?in|sign in|sign up|click|tap) (?:to|here to) )?(?:free |direct )?(?:download|play|listen|open|save|get|click here|here|link|share url|(?:video|audio|media) player)" +
+            "(?: (?:now|here|this|the|for free|free|files?|track|song|audio|video|mp3|mp4|wav|flac|ogg|zip|pdf|apk|hd|link|\\d+p?|kbps))*[:.!]*",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** "Download 1 file" and "02:14" are written next to files, but say nothing about them. */
+    internal fun isOnlyALabel(title: String): Boolean = title.trim().let { lengthOrSize.matches(it) || buttonWords.matches(it) }
+
+    private val technicalWords = Regex("(?i)hls|dash|video|audio|stream|master|index|playlist|source|media|file|play|high|medium|low|avc|vp9|av1|h26[45]|hevc|aac|res|mp4|webm|hd|sd|[a-f0-9]{8,}|[^a-z]+")
+
+    /** "m2-res_480p.mp4" or "a81fc2d09b.mp4". */
+    private fun isTechnicalName(title: String): Boolean =
+        technicalWords.replace(title.substringBeforeLast('.'), " ").split(' ').none { it.length > 2 }
+
+    private val quality = Regex("(?<![0-9])([0-9]{3,4}p)(?![a-z0-9])", RegexOption.IGNORE_CASE)
+
+    /** "480p", when the address says it. */
+    fun qualityIn(url: String): String? = quality.findAll(url.substringBefore('?')).lastOrNull()?.groupValues?.get(1)?.lowercase(Locale.ROOT)
+
+    /** One video is often there as a file for each quality, which only say that. They get the title of the page. */
+    private fun titled(items: List<GrabbedItem>, pageTitle: String): List<GrabbedItem> {
+        if (pageTitle.isBlank()) return items
+        val nameless = items.filter { it.type == GrabType.VIDEO && !it.isStream && !it.isNamed && isTechnicalName(it.title) }
+        // Otherwise they are different videos, and the page is about none of them.
+        if (nameless.distinctBy { it.url.substringBefore('?').substringBeforeLast('/') }.size != 1) return items
+        return items.map { if (it in nameless) it.copy(title = pageTitle, isNamed = true) else it }
+    }
+
+    /**
+     * Many files that are called the same, in whatever language, are told apart by their own names. Two are mostly the
+     * same song in two sizes, and there is no use in names that are the same as well, like "stream.mp3".
+     */
+    private fun named(items: List<GrabbedItem>): List<GrabbedItem> {
+        fun canRename(item: GrabbedItem) = item.extension.isNotEmpty() && !item.isNamed && !item.isStream && item.type != GrabType.PICTURE && item.type != GrabType.LINK
+        val often = items.filter(::canRename).groupBy { it.title }
+            .filterValues { same -> same.size > 2 && same.distinctBy { grabbedFileName("", it.url) }.size == same.size }.keys
+        return items.map { if (it.title in often && canRename(it)) it.copy(title = grabbedFileName("", it.url)) else it }
     }
 
     /** Lists of songs often have several addresses for each: to play it, to download it. One with a file name is best. */
@@ -164,12 +225,17 @@ object PageScan {
 
     /** Whether the answer to a request for [item] shows that there is no such file. */
     fun isGone(item: GrabbedItem, code: Int, mimeType: String?): Boolean =
-        item.isGuess && (code == 404 || code == 410 || code == 400 || mimeType?.contains("text/html", ignoreCase = true) == true)
+        item.isGuess && (code == 404 || code == 410 || code == 400 || notMedia.any { mimeType?.startsWith(it, ignoreCase = true) == true })
+
+    private val notMedia = listOf("text/html", "text/markdown", "application/json", "image/")
 
     /** The server's [mimeType] tells what an address without a file name leads to. */
     fun withType(item: GrabbedItem, mimeType: String?): GrabbedItem {
         val type = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        if (item.extension.isNotEmpty() || item.type == GrabType.LINK || item.isStream) return item
+        if (item.type == GrabType.LINK || item.isStream) return item
+        // "song.flac" can also be the address of a page that wants a login first.
+        if (type == "text/html" && item.headers.isEmpty()) return item.copy(type = GrabType.LINK, extension = "")
+        if (item.extension.isNotEmpty()) return item
         val kind = when {
             type.startsWith("audio/") -> GrabType.MUSIC
             type.startsWith("video/") -> GrabType.VIDEO
@@ -182,7 +248,7 @@ object PageScan {
     /** [sizes] are by [GrabbedItem.key], as far as they are known. */
     fun sorted(items: List<GrabbedItem>, order: GrabOrder, sizes: Map<String, Long>): List<GrabbedItem> = when (order) {
         GrabOrder.PAGE -> items
-        GrabOrder.TYPE -> items.sortedBy { it.type }
+        GrabOrder.TYPE -> items.sortedWith(compareBy({ !it.isPlayed }, { it.type }))
         GrabOrder.NAME -> items.sortedBy { it.title.lowercase(Locale.getDefault()) }
         GrabOrder.SIZE -> items.sortedWith(compareBy({ it.type == GrabType.LINK }, { -(sizes[it.key] ?: -1L) }))
     }

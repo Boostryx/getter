@@ -23,9 +23,12 @@ data class SniffedMedia(
     val mimeType: String?,
     val detectedAt: Long = System.currentTimeMillis(),
     val durationSec: Double = 0.0,
-    /** The song, as the page's player calls it. */
-    val name: String = ""
+    /** What the page's player calls it. */
+    val song: SongTags? = null
 ) {
+    /** "Artist - Song", or empty. */
+    val name: String get() = listOfNotNull(song?.artist, song?.title).joinToString(" - ")
+
     val key: String get() = MediaSniffer.dedupeKey(url)
 }
 

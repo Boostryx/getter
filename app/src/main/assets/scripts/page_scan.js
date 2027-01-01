@@ -5,13 +5,29 @@
   const isPicture = new RegExp("\\.(?:" + PICTURES + ")(?:[?#]|$)", "i");
   const hasMedia = new RegExp("\\.(?:" + MEDIA + ")(?![a-z0-9])", "i");
   const MOST = 4000;
+  // Old script libraries give lists and texts a toJSON of their own, which turns what is sent into something else.
+  const asJson = (value) => {
+    const owners = [Array.prototype, String.prototype, Object.prototype];
+    const theirs = owners.map((one) => Object.getOwnPropertyDescriptor(one, "toJSON"));
+    owners.forEach((one) => {
+      delete one.toJSON;
+    });
+    try {
+      return JSON.stringify(value);
+    } finally {
+      owners.forEach((one, i) => theirs[i] && Object.defineProperty(one, "toJSON", theirs[i]));
+    }
+  };
   const found = [];
   const known = new Map();
 
   const add = (url, title, kind, seconds, width, height, base) => {
     try {
       if (!url || typeof url !== "string" || url.length > 4096 || found.length >= MOST) return;
-      const at = new URL(url.trim(), base || document.baseURI);
+      let at = new URL(url.trim(), base || document.baseURI);
+      // Some pages put their own address in front of a whole one: "https://site.comhttps://cdn.com/a.mp3".
+      const doubled = /[^.](https?)$/.exec(at.hostname);
+      if (doubled && at.pathname.startsWith("//")) at = new URL(doubled[1] + ":" + at.pathname + at.search);
       if (at.protocol !== "http:" && at.protocol !== "https:") return;
       at.hash = "";
       // Some pages give their own address as the one of their video.
@@ -50,12 +66,15 @@
   // What is written next to a player or button, mostly the name of the song.
   const nameNear = (el) => {
     const own = el.getAttribute("title") || el.getAttribute("aria-label") || el.getAttribute("data-title") || el.getAttribute("data-name");
-    if (own) return own;
+    // Mostly of a button: "Play Some Song".
+    if (own) return own.replace(/^(?:play|pause|download|listen to)[\s:]+(?=\S)/i, "");
     let at = el;
     for (let i = 0; i < 3 && at; i++, at = at.parentElement) {
       const text = (at.innerText || "").trim();
-      if (text && text.length < 160) return text.split("\n").map((line) => line.trim()).filter((line) => line.length > 2)[0] || "";
-      if (text) return "";
+      if (text.length >= 160) return "";
+      // The length of a song and the words on its buttons are not its name.
+      const line = text.split("\n").map((one) => one.trim()).filter((one) => one.length > 2 && !/^(?:[\d:.,/\s-]+|play|pause|listen|stop|mute|share(?: url)?:?|download|volume|loading.*|like)$/i.test(one))[0];
+      if (line) return line;
     }
     return "";
   };
@@ -170,5 +189,5 @@
       if (entry.initiatorType === "video" || entry.initiatorType === "audio" || isMedia.test(entry.name)) add(entry.name, "", "text", 0, 0, 0);
     });
   } catch (e) {}
-  return JSON.stringify(found);
+  return asJson(found);
 })();

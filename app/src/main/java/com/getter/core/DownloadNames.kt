@@ -3,6 +3,7 @@ package com.getter.core
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
+import com.getter.browser.WebFileNames
 import com.getter.media.MediaDownloadMode
 import java.util.Locale
 
@@ -139,8 +140,8 @@ private fun fileEnding(name: String): String? {
 private fun extensionForMime(mime: String?): String? {
     val clean = mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
         ?.takeIf { it.isNotBlank() && it != "application/octet-stream" } ?: return null
-    return runCatching { MimeTypeMap.getSingleton().getExtensionFromMimeType(clean) }.getOrNull()
-        ?.takeIf { it.isNotBlank() }
+    return WebFileNames.extensionForMime(clean)
+        ?: runCatching { MimeTypeMap.getSingleton().getExtensionFromMimeType(clean) }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
 /**

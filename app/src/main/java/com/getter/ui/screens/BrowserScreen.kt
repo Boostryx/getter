@@ -2956,7 +2956,7 @@ fun BrowserScreen(
                             )
                             Text(
                                 text = if (MediaDownloadMode.isMedia(refreshTargetTask.downloadMode)) {
-                                    tr("Play the video, then tap the icon next to the address and “Video on this page” to resume ({0}%)", refreshTargetTask.progressPercent)
+                                    tr("Play the video, then tap the icon next to the address and download it again to resume ({0}%)", refreshTargetTask.progressPercent)
                                 } else {
                                     tr("Tap the download button on this page to resume ({0}%)", refreshTargetTask.progressPercent)
                                 },
@@ -4494,12 +4494,11 @@ fun BrowserScreen(
             currentWebView = { webViewPool[activeTab.id] },
             defaultMobileUa = defaultMobileUa,
             onStartDownload = onStartDownload,
-            onFindVideo = onFindVideo,
             onDownloadSeveral = { files ->
                 showGrabber = false
                 onRedirectToBatchDownload?.invoke(files, activeTab.isIncognito, activeTab.url)
             },
-            onPickQuality = {
+            onShowAllChoices = {
                 showGrabber = false
                 showMediaSheet = true
             },
