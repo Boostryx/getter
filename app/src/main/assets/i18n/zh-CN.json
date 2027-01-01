@@ -1604,6 +1604,8 @@
  "Made automatically, so expect some mistakes": "自动生成，可能有错误",
  "Getting subtitles…": "正在获取字幕…",
  "Some subtitles couldn't be added to {0}": "部分字幕无法添加到 {0}",
+ "Has gaps: about {0} s are missing": "有缺口：约缺少 {0} 秒",
+ "The server sent nothing: there is no file at this link.": "服务器没有发送任何内容：此链接没有文件。",
  "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "如果网站提供了此文件的校验和，粘贴到这里即可检查文件是否完整且未被更改。",
  "Checksum from the website": "网站上的校验和",
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "这不是完整的校验和。Getter 支持 MD5、SHA-1、SHA-256 和 SHA-512。",

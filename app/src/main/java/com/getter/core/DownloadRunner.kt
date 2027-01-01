@@ -211,6 +211,9 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 )
             }
 
+            if (probe.responseCode == HttpURLConnection.HTTP_NO_CONTENT || probe.responseCode == HttpURLConnection.HTTP_RESET) {
+                throw IllegalStateException("The server sent nothing: there is no file at this link.")
+            }
             if (probe.responseCode !in 200..299) {
                 throw IllegalStateException("Server returned HTTP ${probe.responseCode}")
             }

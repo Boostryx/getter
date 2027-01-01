@@ -1603,6 +1603,8 @@
  "Made automatically, so expect some mistakes": "自動生成のため、誤りを含むことがあります",
  "Getting subtitles…": "字幕を取得中…",
  "Some subtitles couldn't be added to {0}": "一部の字幕を {0} に追加できませんでした",
+ "Has gaps: about {0} s are missing": "途中に欠けがあります: 約 {0} 秒分",
+ "The server sent nothing: there is no file at this link.": "サーバーから何も送られませんでした。このリンクにファイルはありません。",
  "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "サイトにこのファイルのチェックサムがある場合は、貼り付けるとファイルが完全で変更されていないか確認できます。",
  "Checksum from the website": "サイトのチェックサム",
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "完全なチェックサムではありません。Getter は MD5、SHA-1、SHA-256、SHA-512 に対応しています。",

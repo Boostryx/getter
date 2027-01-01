@@ -1568,6 +1568,8 @@
  "Made automatically, so expect some mistakes": "Dibuat otomatis, mungkin ada kesalahan",
  "Getting subtitles…": "Mengambil subtitel…",
  "Some subtitles couldn't be added to {0}": "Beberapa subtitel tidak dapat ditambahkan ke {0}",
+ "Has gaps: about {0} s are missing": "Ada celah: sekitar {0} dtk hilang",
+ "The server sent nothing: there is no file at this link.": "Server tidak mengirim apa pun: tidak ada berkas di tautan ini.",
  "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Jika situs web menampilkan checksum untuk file ini, tempelkan untuk melihat apakah file diterima lengkap dan tidak berubah.",
  "Checksum from the website": "Checksum dari situs web",
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Ini bukan checksum yang lengkap. Getter mengenali MD5, SHA-1, SHA-256, dan SHA-512.",

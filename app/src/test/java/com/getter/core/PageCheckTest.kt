@@ -56,4 +56,12 @@ class PageCheckTest {
         assertArrayEquals(all, input.readBytes())
         assertArrayEquals(ByteArray(3), PageCheck.peek(BufferedInputStream(ByteArray(3).inputStream())))
     }
+
+    @Test
+    fun aPageInPlaceOfAFileIsAPageWhateverItIsCalled() {
+        assertTrue(isPage(page, type = "application/pdf", url = "https://example.com/manual.pdf"))
+        assertTrue(isPage(page, name = "archive.zip"))
+        assertFalse(isPage(page, name = "page.html"))
+        assertFalse(isPage("%PDF-1.7".toByteArray(), type = "application/pdf", url = "https://example.com/manual.pdf"))
+    }
 }

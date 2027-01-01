@@ -1582,6 +1582,8 @@
  "Made automatically, so expect some mistakes": "Criadas automaticamente, podem ter erros",
  "Getting subtitles…": "Obtendo legendas…",
  "Some subtitles couldn't be added to {0}": "Algumas legendas não puderam ser adicionadas a {0}",
+ "Has gaps: about {0} s are missing": "Tem falhas: faltam cerca de {0} s",
+ "The server sent nothing: there is no file at this link.": "O servidor não enviou nada: não há arquivo neste link.",
  "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Se o site mostra uma soma de verificação deste arquivo, cole-a para saber se ele chegou completo e sem alterações.",
  "Checksum from the website": "Soma de verificação do site",
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Esta não é uma soma de verificação completa. O Getter reconhece MD5, SHA-1, SHA-256 e SHA-512.",

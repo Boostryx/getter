@@ -30,6 +30,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
@@ -71,6 +72,7 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
     dao?.updateTaskStatus(taskId = task.id, status = DownloadStatus.DOWNLOADING.name, errorCode = null, errorMessage = null)
 
     val subtitleFiles = ArrayList<File>()
+    var missingSeconds = 0.0
     val host = object : MediaTransferHost {
         override val context: Context = ctx
         override val taskId: String = task.id
@@ -121,6 +123,16 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
                     dao?.updateTaskTotalBytes(task.id, -1L)
                 }
             }
+        }
+
+        override fun onGaps(seconds: Double) {
+            missingSeconds = seconds
+        }
+
+        // Without a size there would be nothing to save if Getter is closed before the next regular update.
+        override fun onRecordingStored() {
+            val stored = counter.get()
+            scope.launch { runCatching { dao?.updateTaskDownloadedBytes(task.id, stored) } }
         }
 
         override fun onRecordingStopped(reason: String) = toastOnMain(trDynamic(reason))
@@ -202,6 +214,8 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
     speedReporterJob.cancel()
 
     val finalBytes = result.length()
+    // Stays on the card, so nobody takes it for the whole video.
+    val gaps = if (missingSeconds > 0) "Has gaps: about ${maxOf(1, missingSeconds.roundToInt())} s are missing" else null
     val resolvedMime = inferMimeType(result.name, result.absolutePath)
     val category = MdmFileUtils.classifyCategory(result.name, task.url, resolvedMime)
     if (result.absolutePath != task.destinationPath) {
@@ -225,7 +239,7 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
             status = DownloadStatus.COMPLETED,
             mimeType = resolvedMime,
             errorCode = null,
-            errorMessage = null
+            errorMessage = gaps
         )
     }
     dao?.updateTaskProgressAndState(
@@ -236,7 +250,7 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         supportsRanges = true,
         mimeType = resolvedMime,
         errorCode = null,
-        errorMessage = null
+        errorMessage = gaps
     )
     val completedTask = task.copy(
         title = result.name,
@@ -249,7 +263,7 @@ internal suspend fun DownloadManagerCore.executeMediaTask(task: DownloadTask, co
         category = category,
         status = DownloadStatus.COMPLETED,
         errorCode = null,
-        errorMessage = null
+        errorMessage = gaps
     )
     val savedTask = onTaskCompletedCleanly(ctx, completedTask, result, resolvedMime)
     if (!exportSideFiles(ctx, savedTask, result, subtitleFiles)) {
