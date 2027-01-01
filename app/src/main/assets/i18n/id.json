@@ -1721,6 +1721,8 @@
  "{0} couldn't load this torrent because nobody shares it right now.": "{0} tidak bisa memuat torrent ini karena saat ini tidak ada yang membagikannya.",
  "{0} couldn't load this torrent.": "{0} tidak bisa memuat torrent ini.",
  "{0} no longer has this torrent. Open its link again.": "{0} tidak lagi memiliki torrent ini. Buka tautannya lagi.",
+ "{0} sent a file of the wrong size. Try again later.": "{0} mengirim berkas dengan ukuran yang salah. Coba lagi nanti.",
+ "Files of this torrent that {0} gives no link for: {1}": "Berkas torrent ini yang tidak diberi tautan oleh {0}: {1}",
  "No files are picked yet. Open the torrent's link again.": "Belum ada berkas yang dipilih. Buka lagi tautan torrent ini.",
  "Loads torrents too: open a magnet link or .torrent file and tap the name of your service.": "Juga memuat torrent: buka tautan magnet atau berkas .torrent lalu ketuk nama layanan Anda."
 }

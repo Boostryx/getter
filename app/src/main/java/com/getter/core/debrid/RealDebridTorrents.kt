@@ -19,9 +19,6 @@ internal class RealDebridTorrents(private val calls: DebridCalls) : DebridTorren
         return DebridTorrentId(added?.optString("id")?.ifBlank { null } ?: throw calls.failure(Problem.NOT_LOADED), isNew = true)
     }
 
-    override suspend fun find(magnet: String): String? =
-        torrentsLike(magnet).let { found -> found.firstOrNull { it.status in IN_PROGRESS || it.status == DOWNLOADED } ?: found.firstOrNull() }?.id
-
     override suspend fun look(id: String): DebridTorrent {
         val torrent = calls.get("/torrents/info/$id") as? JSONObject ?: throw calls.failure(Problem.GONE)
         val name = torrent.optString("original_filename").ifBlank { torrent.optString("filename") }
@@ -51,8 +48,14 @@ internal class RealDebridTorrents(private val calls: DebridCalls) : DebridTorren
     /** Newest first. */
     private suspend fun torrentsLike(magnet: String): List<Known> {
         val hash = magnetHash(magnet) ?: throw calls.failure(Problem.BAD_LINK)
-        val list = calls.get("/torrents?limit=1000") as? JSONArray ?: return emptyList()
-        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+        val all = LinkedHashMap<String, JSONObject>()
+        for (page in 1..MOST_PAGES) {
+            val list = calls.get("/torrents?limit=$PAGE_SIZE&page=$page") as? JSONArray ?: break
+            val before = all.size
+            for (i in 0 until list.length()) list.optJSONObject(i)?.let { all[it.optString("id")] = it }
+            if (list.length() < PAGE_SIZE || all.size == before) break
+        }
+        return all.values
             .filter { it.optString("hash").equals(hash, ignoreCase = true) }
             .sortedByDescending { it.optString("added") }
             .map { Known(it.optString("id"), it.optString("status")) }
@@ -81,6 +84,8 @@ internal class RealDebridTorrents(private val calls: DebridCalls) : DebridTorren
 
     private companion object {
         const val DOWNLOADED = "downloaded"
+        const val PAGE_SIZE = 1000
+        const val MOST_PAGES = 20
         val IN_PROGRESS = setOf("magnet_conversion", "waiting_files_selection", "queued", "downloading", "compressing", "uploading")
     }
 }

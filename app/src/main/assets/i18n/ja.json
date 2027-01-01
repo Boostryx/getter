@@ -1756,6 +1756,8 @@
  "{0} couldn't load this torrent because nobody shares it right now.": "今は誰も共有していないため、{0} はこのトレントを読み込めませんでした。",
  "{0} couldn't load this torrent.": "{0} はこのトレントを読み込めませんでした。",
  "{0} no longer has this torrent. Open its link again.": "{0} にこのトレントはもうありません。リンクをもう一度開いてください。",
+ "{0} sent a file of the wrong size. Try again later.": "{0} から送られたファイルのサイズが正しくありません。後でもう一度お試しください。",
+ "Files of this torrent that {0} gives no link for: {1}": "{0} がリンクを提供していないこのトレントのファイル: {1}",
  "No files are picked yet. Open the torrent's link again.": "ファイルがまだ選ばれていません。トレントのリンクをもう一度開いてください。",
  "Loads torrents too: open a magnet link or .torrent file and tap the name of your service.": "トレントも読み込めます。マグネットリンクか .torrent ファイルを開いて、サービス名をタップしてください。"
 }

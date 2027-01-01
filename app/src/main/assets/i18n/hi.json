@@ -1756,6 +1756,8 @@
  "{0} couldn't load this torrent because nobody shares it right now.": "{0} यह टोरेंट लोड नहीं कर सका क्योंकि अभी इसे कोई साझा नहीं कर रहा।",
  "{0} couldn't load this torrent.": "{0} यह टोरेंट लोड नहीं कर सका।",
  "{0} no longer has this torrent. Open its link again.": "{0} के पास अब यह टोरेंट नहीं है। इसका लिंक फिर से खोलें।",
+ "{0} sent a file of the wrong size. Try again later.": "{0} ने गलत आकार की फ़ाइल भेजी। बाद में फिर से कोशिश करें।",
+ "Files of this torrent that {0} gives no link for: {1}": "इस टोरेंट की फ़ाइलें जिनका लिंक {0} ने नहीं दिया: {1}",
  "No files are picked yet. Open the torrent's link again.": "अभी कोई फ़ाइल नहीं चुनी गई है। टोरेंट का लिंक फिर से खोलें।",
  "Loads torrents too: open a magnet link or .torrent file and tap the name of your service.": "टोरेंट भी लोड करता है: कोई मैग्नेट लिंक या .torrent फ़ाइल खोलें और अपनी सेवा के नाम पर टैप करें।"
 }

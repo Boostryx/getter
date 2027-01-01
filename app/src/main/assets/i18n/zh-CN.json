@@ -1757,6 +1757,8 @@
  "{0} couldn't load this torrent because nobody shares it right now.": "{0} 无法加载此种子，因为目前没有人分享它。",
  "{0} couldn't load this torrent.": "{0} 无法加载此种子。",
  "{0} no longer has this torrent. Open its link again.": "{0} 上已没有此种子，请重新打开它的链接。",
+ "{0} sent a file of the wrong size. Try again later.": "{0} 发送的文件大小不正确。请稍后重试。",
+ "Files of this torrent that {0} gives no link for: {1}": "{0} 未提供链接的此种子文件数：{1}",
  "No files are picked yet. Open the torrent's link again.": "还没有选择文件，请重新打开种子的链接。",
  "Loads torrents too: open a magnet link or .torrent file and tap the name of your service.": "也能加载种子：打开磁力链接或 .torrent 文件，然后点按你的服务名称。"
 }

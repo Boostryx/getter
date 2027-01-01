@@ -1731,6 +1731,8 @@
  "{0} couldn't load this torrent because nobody shares it right now.": "{0} n'a pas pu charger ce torrent, car personne ne le partage en ce moment.",
  "{0} couldn't load this torrent.": "{0} n'a pas pu charger ce torrent.",
  "{0} no longer has this torrent. Open its link again.": "{0} n'a plus ce torrent. Ouvrez à nouveau son lien.",
+ "{0} sent a file of the wrong size. Try again later.": "{0} a envoyé un fichier de mauvaise taille. Réessayez plus tard.",
+ "Files of this torrent that {0} gives no link for: {1}": "Fichiers de ce torrent pour lesquels {0} ne donne pas de lien : {1}",
  "No files are picked yet. Open the torrent's link again.": "Aucun fichier n'est encore choisi. Ouvrez à nouveau le lien du torrent.",
  "Loads torrents too: open a magnet link or .torrent file and tap the name of your service.": "Charge aussi les torrents : ouvrez un lien magnet ou un fichier .torrent et touchez le nom de votre service."
 }

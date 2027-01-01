@@ -49,7 +49,7 @@ class DebridTorrentsTest {
 
     @Test
     fun realDebridFilesArePickedBeforeItLoads() = runBlocking {
-        answer("GET /torrents?limit=1000", "", 204)
+        answer("GET /torrents?limit=1000&page=1", "", 204)
         answer("POST /torrents/addMagnet", """{"id":"A1","uri":"x"}""", 201)
         assertEquals(DebridTorrentId("A1", isNew = true), realDebrid.add(magnet))
         answer(
@@ -89,18 +89,17 @@ class DebridTorrentsTest {
     @Test
     fun goesOnWithATorrentThatIsBeingLoaded() = runBlocking {
         answer(
-            "GET /torrents?limit=1000",
+            "GET /torrents?limit=1000&page=1",
             """[{"id":"old","hash":"$hash","status":"dead","added":"2026-01-01"},{"id":"now","hash":"$hash","status":"downloading","added":"2026-02-01"},
                 {"id":"other","hash":"ffff","status":"downloading","added":"2026-03-01"}]"""
         )
         assertEquals(DebridTorrentId("now", isNew = false), realDebrid.add(magnet))
-        assertEquals("now", realDebrid.find(magnet))
         assertFalse(asked.any { "addMagnet" in it })
     }
 
     @Test
     fun addsATorrentAgainWhenOnlyAPartOfItWasLoaded() = runBlocking {
-        answer("GET /torrents?limit=1000", """[{"id":"part","hash":"$hash","status":"downloaded","added":"2026-01-01"}]""")
+        answer("GET /torrents?limit=1000&page=1", """[{"id":"part","hash":"$hash","status":"downloaded","added":"2026-01-01"}]""")
         answer("GET /torrents/info/part", """{"status":"downloaded","files":[{"id":1,"path":"/a","bytes":1,"selected":1},{"id":2,"path":"/b","bytes":1,"selected":0}]}""")
         answer("POST /torrents/addMagnet", """{"id":"new"}""", 201)
         assertEquals("new", realDebrid.add(magnet).id)
@@ -123,9 +122,9 @@ class DebridTorrentsTest {
 
     @Test
     fun saysWhyAServiceRefuses() {
-        answer("GET /torrents?limit=1000", """{"error":"bad_token","error_code":8}""", 401)
+        answer("GET /torrents?limit=1000&page=1", """{"error":"bad_token","error_code":8}""", 401)
         assertEquals("Real-Debrid doesn't accept your key. Check it in Settings.", failure { realDebrid.add(magnet) })
-        answer("GET /torrents?limit=1000", "[]")
+        answer("GET /torrents?limit=1000&page=1", "[]")
         answer("POST /torrents/addMagnet", """{"error":"infringing_file","error_code":35}""", 451)
         assertEquals("Real-Debrid blocks this torrent.", failure { realDebrid.add(magnet) })
         answer("POST /v4/magnet/upload", """{"status":"error","error":{"code":"AUTH_BAD_APIKEY","message":"The auth apikey is invalid"}}""")
@@ -188,5 +187,41 @@ class DebridTorrentsTest {
             "magnet:?xt=urn:btih:$hash&dn=My%20Show%26&tr=udp%3A%2F%2Fone.test%3A80%2F",
             magnetOf(hash, "My Show&", trackers.take(1))
         )
+    }
+
+    @Test
+    fun looksThroughAllPagesOfALongList() = runBlocking {
+        val first = (1..1000).joinToString(",", "[", "]") { """{"id":"o$it","hash":"ffff","status":"downloaded","added":"2026-03-01"}""" }
+        answer("GET /torrents?limit=1000&page=1", first)
+        answer("GET /torrents?limit=1000&page=2", """[{"id":"mine","hash":"$hash","status":"downloading","added":"2026-01-01"}]""")
+        assertEquals(DebridTorrentId("mine", isNew = false), realDebrid.add(magnet))
+        // A full last page is followed by an empty answer.
+        answer("GET /torrents?limit=1000&page=2", "", 204)
+        answer("POST /torrents/addMagnet", """{"id":"new"}""", 201)
+        assertEquals("new", realDebrid.add(magnet).id)
+        // A server that doesn't know pages is not asked again and again.
+        answer("GET /torrents?limit=1000&page=2", first)
+        asked.clear()
+        realDebrid.add(magnet)
+        assertEquals(2, asked.count { "/torrents?" in it })
+    }
+
+    @Test
+    fun allDebridFilesWithoutALinkAreCounted() = runBlocking {
+        answer("POST /v4.1/magnet/status", """{"status":"success","data":{"magnets":[{"id":77,"filename":"Show","statusCode":4,"size":30}]}}""")
+        answer(
+            "POST /v4/magnet/files",
+            """{"status":"success","data":{"magnets":[{"id":"77","files":[{"n":"one.mkv","s":10},{"n":"empty.txt","s":0},
+               {"n":"two.mkv","s":20,"l":"https://alldebrid.com/f/b"}]}]}}"""
+        )
+        val ready = allDebrid.look("77") as DebridTorrent.Ready
+        assertEquals(listOf("two.mkv"), ready.files.map { it.name })
+        assertEquals(1, ready.missing)
+    }
+
+    @Test
+    fun allDebridAnswerWithoutAnIdIsNoTorrent() {
+        answer("POST /v4/magnet/upload", """{"status":"success","data":{"magnets":[{"ready":false}]}}""")
+        assertTrue("couldn't load" in failure { allDebrid.add(magnet) })
     }
 }

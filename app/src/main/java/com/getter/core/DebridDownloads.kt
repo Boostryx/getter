@@ -15,14 +15,20 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Adds a card that waits until [service] has the torrent of [magnet], and then turns into downloads of its files. */
-fun DownloadManagerCore.enqueueDebridTorrent(context: Context, service: DebridService, magnet: String, name: String) {
+/**
+ * Adds a card that waits until [service] has the torrent of [magnet], and then turns into downloads of its files.
+ * [torrentId] is the one whose files were picked: an account can have the same torrent more than once.
+ */
+fun DownloadManagerCore.enqueueDebridTorrent(context: Context, service: DebridService, torrentId: String, magnet: String, name: String) {
     init(context)
-    val hash = magnetHash(magnet)
-    val waiting = activeDownloads.value.firstOrNull { it.downloadMode == service.waitMode && magnetHash(it.url) == hash }
-    if (waiting != null) {
-        resumeDownload(waiting.id)
+    val waiting = activeDownloads.value.filter { it.downloadMode == service.waitMode }
+    waiting.firstOrNull { it.extractorSourceUrl == torrentId }?.let {
+        resumeDownload(it.id)
         return
+    }
+    // The service lost the one an older card waited for.
+    magnetHash(magnet)?.let { hash ->
+        waiting.filter { it.status == DownloadStatus.FAILED && magnetHash(it.url) == hash }.forEach { deleteDownload(it.id, deleteFileFromDisk = false) }
     }
     val category = DownloadCategory.GENERAL
     // Nothing is saved here. It has an ending of its own so it can't be the name of a real file.
@@ -32,14 +38,16 @@ fun DownloadManagerCore.enqueueDebridTorrent(context: Context, service: DebridSe
         listOf(
             newDebridTask(
                 title = name.ifBlank { tr("Torrent") }, url = magnet, mode = service.waitMode, category = category,
-                mimeType = "application/x-bittorrent", path = file.absolutePath, treeUri = null, createdAt = System.currentTimeMillis()
+                mimeType = "application/x-bittorrent", path = file.absolutePath, treeUri = null, createdAt = System.currentTimeMillis(), source = torrentId
             )
         )
     )
 }
 
 /** Downloads [files], which [service] has ready, as one group. */
-fun DownloadManagerCore.enqueueDebridFiles(context: Context, service: DebridService, magnet: String, name: String, files: List<DebridFile>) {
+fun DownloadManagerCore.enqueueDebridFiles(
+    context: Context, service: DebridService, magnet: String, name: String, files: List<DebridFile>, inFolder: Boolean = files.size > 1
+) {
     init(context)
     // Files added later join the ones of the same torrent.
     val group = TaskGroup(UUID.nameUUIDFromBytes("debrid ${magnetHash(magnet) ?: magnet}".toByteArray()).toString(), name)
@@ -51,15 +59,13 @@ fun DownloadManagerCore.enqueueDebridFiles(context: Context, service: DebridServ
             val mimeType = inferMimeType(title, title)
             val category = MdmFileUtils.classifyCategory(title, title, mimeType)
             val usual = SaveFolders.placeFor(category)
-            val place = if (files.size > 1) usual.subfolder(MediaPlaylists.folderName(name)) else usual
+            val place = if (inFolder) usual.subfolder(MediaPlaylists.folderName(name)) else usual
             val destination = resolveDestinationFile(title, place, extraReservedPaths = reserved)
             reserved.add(destination.absolutePath)
             newDebridTask(
                 title = destination.name, url = file.link.orEmpty(), mode = service.fileMode, category = category, mimeType = mimeType,
-                path = destination.absolutePath, treeUri = place.folder.treeUri, createdAt = now + i
+                path = destination.absolutePath, treeUri = place.folder.treeUri, createdAt = now + i, source = file.link
             ).copy(
-                // Stays when the address of the file itself takes the place of the link.
-                refererUrl = file.link,
                 totalBytes = file.size.takeIf { it > 0 } ?: -1L,
                 groupId = group.id,
                 groupName = group.name
@@ -69,12 +75,14 @@ fun DownloadManagerCore.enqueueDebridFiles(context: Context, service: DebridServ
 }
 
 private fun newDebridTask(
-    title: String, url: String, mode: String, category: DownloadCategory, mimeType: String, path: String, treeUri: String?, createdAt: Long
+    title: String, url: String, mode: String, category: DownloadCategory, mimeType: String, path: String, treeUri: String?, createdAt: Long, source: String?
 ) = DownloadTask(
     id = UUID.randomUUID().toString(), title = title, url = url, totalBytes = -1L, downloadedBytes = 0L, speedBytesPerSec = 0L,
     activeThreads = 0, status = DownloadStatus.QUEUED, category = category, mimeType = mimeType, destinationPath = path,
     requestedThreads = UserPreferencesManager.maxThreadsPerTask.value.coerceIn(1, 32), downloadMode = mode,
-    destinationTreeUri = treeUri, createdAt = createdAt
+    // What the service calls it: the torrent of a waiting card, or the link of a file. It stays when a file gets its real address,
+    // and no other server may see it.
+    extractorSourceUrl = source, destinationTreeUri = treeUri, createdAt = createdAt
 )
 
 private fun DownloadManagerCore.addDebridTasks(tasks: List<DownloadTask>) {
@@ -94,6 +102,12 @@ private fun DownloadManagerCore.addDebridTasks(tasks: List<DownloadTask>) {
 /** Whether a download needs no place in the queue: it is live, or it only waits for a debrid service. */
 internal fun runsBesideQueue(source: String?, mode: String?): Boolean = isLiveSource(source) || DebridService.waitingIn(mode) != null
 
+/**
+ * How many bytes a file has that a service just gave an address for: what it [said] then, or else what its list of files says ([listed]).
+ * Torrents packed into archives only have a size from then on.
+ */
+internal fun debridFileSize(said: Long, listed: Long): Long = if (said > 0) said else listed
+
 /** Waits until [service] has the torrent of [task], and puts its files in the place of [task]. */
 internal suspend fun DownloadManagerCore.waitForDebrid(task: DownloadTask, service: DebridService, epoch: Long) {
     val ctx = appContext ?: throw IllegalStateException("Download engine not ready")
@@ -109,18 +123,23 @@ internal suspend fun DownloadManagerCore.waitForDebrid(task: DownloadTask, servi
     updateInMemoryTask(task.id) { it.copy(status = DownloadStatus.DOWNLOADING, errorCode = null) }
     show("Waiting for ${service.label}…")
 
-    var id: String? = null
+    val id = task.extractorSourceUrl ?: throw DebridFailure("${service.label} no longer has this torrent. Open its link again.")
+    var incomplete = 0
     var asked = 0
     var problems = 0
     while (true) {
         try {
-            val known = id ?: torrents.find(task.url)
-                ?: throw DebridFailure("${service.label} no longer has this torrent. Open its link again.")
-            id = known
-            when (val torrent = torrents.look(known)) {
-                is DebridTorrent.Ready -> {
+            when (val torrent = torrents.look(id)) {
+                // The missing links can come a moment later.
+                is DebridTorrent.Ready -> if (torrent.missing == 0 || ++incomplete > 3) {
                     if (currentTaskEpoch(task.id) != epoch) return
-                    enqueueDebridFiles(ctx, service, task.url, torrent.name.ifBlank { task.title }, torrent.files)
+                    // This card may have brought some of them before.
+                    val there = activeDownloads.value.filter { it.createdAt >= task.createdAt }.mapNotNullTo(HashSet()) { it.extractorSourceUrl }
+                    enqueueDebridFiles(
+                        ctx, service, task.url, torrent.name.ifBlank { task.title }, torrent.files.filter { it.link !in there },
+                        inFolder = torrent.files.size + torrent.missing > 1
+                    )
+                    if (torrent.missing > 0) throw DebridFailure("Files of this torrent that ${service.label} gives no link for: ${torrent.missing}")
                     transientStageMessages.remove(task.id)
                     // Deleting waits for this job to end, so it can't be done from here.
                     deleteDownload(task.id, deleteFileFromDisk = false)

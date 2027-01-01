@@ -6,7 +6,7 @@ import com.getter.torrent.TorrentFileHelper
 /** A paid service that loads torrents and files of other sites, and hands them out as direct downloads. */
 enum class DebridService(
     val label: String,
-    internal val api: String,
+    internal var api: String,
     /** The download mode of a card that waits until the service has a torrent. */
     internal val waitMode: String,
     /** The download mode of a file the service hands out. */
@@ -44,7 +44,8 @@ sealed interface DebridTorrent {
     /** The service looks for the list of files ([percent] is null), or loads them. */
     data class Loading(override val name: String, val percent: Int?) : DebridTorrent
 
-    data class Ready(override val name: String, val files: List<DebridFile>) : DebridTorrent
+    /** [missing] is how many more files the torrent has that the service gives no link for. */
+    data class Ready(override val name: String, val files: List<DebridFile>, val missing: Int = 0) : DebridTorrent
 }
 
 /** The service says no, with a reason people can read. */
@@ -60,9 +61,6 @@ internal data class DebridTorrentId(val id: String, val isNew: Boolean)
 internal interface DebridTorrents {
     /** Hands the torrent over, or goes on with the one that is there. */
     suspend fun add(magnet: String): DebridTorrentId
-
-    /** The torrent of [magnet] that was added before. */
-    suspend fun find(magnet: String): String?
 
     suspend fun look(id: String): DebridTorrent
 

@@ -126,8 +126,8 @@ internal fun DebridOffer(preview: TorrentMetadataPreview, onPick: (DebridRequest
 
 private sealed interface DebridStep {
     data object Asking : DebridStep
-    data class Pick(val id: String, val name: String, val files: List<DebridFile>, val isReady: Boolean) : DebridStep
-    data class NotThere(val name: String) : DebridStep
+    data class Pick(val id: String, val name: String, val files: List<DebridFile>, val isReady: Boolean, val missing: Int = 0) : DebridStep
+    data class NotThere(val id: String, val name: String) : DebridStep
     data class Failed(val message: String) : DebridStep
 }
 
@@ -169,7 +169,7 @@ fun DebridTorrentDialog(request: DebridRequest, onDismiss: () -> Unit, onAdded: 
             try {
                 DebridTorrents.of(service).pick(pick.id, picked)
                 addedHere = null
-                DownloadManagerCore.enqueueDebridTorrent(context, service, request.magnet, pick.name)
+                DownloadManagerCore.enqueueDebridTorrent(context, service, pick.id, request.magnet, pick.name)
                 onAdded()
             } catch (e: CancellationException) {
                 throw e
@@ -193,7 +193,10 @@ fun DebridTorrentDialog(request: DebridRequest, onDismiss: () -> Unit, onAdded: 
                     CircularProgressIndicator(Modifier.size(28.dp))
                     Text(tr("Asking for the files of this torrent…"), style = MaterialTheme.typography.bodyMedium)
                 }
-                is DebridStep.Pick -> DebridFileList(now.name, now.files, picked, onPicked = { picked = it })
+                is DebridStep.Pick -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (now.missing > 0) MissingFiles(service, now.missing, onRetry = { attempt++ })
+                    DebridFileList(now.name, now.files, picked, onPicked = { picked = it })
+                }
                 is DebridStep.NotThere -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(now.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -209,7 +212,7 @@ fun DebridTorrentDialog(request: DebridRequest, onDismiss: () -> Unit, onAdded: 
                 DebridStep.Asking -> Unit
                 is DebridStep.Pick -> Button(onClick = { download(now) }, enabled = picked.isNotEmpty() && !isSending) { Text(tr("Download"), maxLines = 1) }
                 is DebridStep.NotThere -> Button(onClick = {
-                    DownloadManagerCore.enqueueDebridTorrent(context, service, request.magnet, now.name)
+                    DownloadManagerCore.enqueueDebridTorrent(context, service, now.id, request.magnet, now.name)
                     onAdded()
                 }) { Text(tr("Wait for it"), maxLines = 1) }
                 is DebridStep.Failed -> Button(onClick = { attempt++ }) { Text(tr("Retry"), maxLines = 1) }
@@ -217,6 +220,19 @@ fun DebridTorrentDialog(request: DebridRequest, onDismiss: () -> Unit, onAdded: 
         },
         dismissButton = { TextButton(onClick = ::close) { Text(tr("Cancel"), maxLines = 1) } }
     )
+}
+
+@Composable
+private fun MissingFiles(service: DebridService, count: Int, onRetry: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            tr("Files of this torrent that {0} gives no link for: {1}", service.label, count),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onRetry) { Text(tr("Retry"), maxLines = 1) }
+    }
 }
 
 @Composable
@@ -276,9 +292,9 @@ private suspend fun askService(request: DebridRequest, linkName: String, onAdded
     while (step == null) {
         when (val now = torrents.look(torrent.id)) {
             is DebridTorrent.NeedsFiles -> step = DebridStep.Pick(torrent.id, now.name.ifBlank { linkName }, now.files, isReady = false)
-            is DebridTorrent.Ready -> step = DebridStep.Pick(torrent.id, now.name.ifBlank { linkName }, now.files, isReady = true)
+            is DebridTorrent.Ready -> step = DebridStep.Pick(torrent.id, now.name.ifBlank { linkName }, now.files, isReady = true, missing = now.missing)
             // Real-Debrid is still looking for the list of files.
-            is DebridTorrent.Loading -> if (now.percent == null) delay(1_500) else step = DebridStep.NotThere(now.name.ifBlank { linkName })
+            is DebridTorrent.Loading -> if (now.percent == null) delay(1_500) else step = DebridStep.NotThere(torrent.id, now.name.ifBlank { linkName })
         }
     }
     step

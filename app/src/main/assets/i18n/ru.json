@@ -1754,6 +1754,8 @@
  "{0} couldn't load this torrent because nobody shares it right now.": "{0} не смог загрузить этот торрент: сейчас его никто не раздаёт.",
  "{0} couldn't load this torrent.": "{0} не смог загрузить этот торрент.",
  "{0} no longer has this torrent. Open its link again.": "У {0} больше нет этого торрента. Откройте его ссылку ещё раз.",
+ "{0} sent a file of the wrong size. Try again later.": "{0} прислал файл неверного размера. Попробуйте позже.",
+ "Files of this torrent that {0} gives no link for: {1}": "Файлы этого торрента, для которых {0} не даёт ссылку: {1}",
  "No files are picked yet. Open the torrent's link again.": "Файлы ещё не выбраны. Откройте ссылку торрента ещё раз.",
  "Loads torrents too: open a magnet link or .torrent file and tap the name of your service.": "Загружает и торренты: откройте magnet-ссылку или файл .torrent и нажмите на название сервиса."
 }
