@@ -1387,8 +1387,8 @@ object DownloadManagerCore {
                 }
                 .sortedWith(compareByDescending<DownloadTaskEntity> { it.priority }.thenBy { it.createdAt })
 
-            // What is live can't wait, so recordings neither need nor take a place in the queue.
-            var activeSlots = runningJobs.size - allEntities.count { runningJobs.containsKey(it.id) && isLiveSource(it.extractorSourceUrl) }
+            // What is live can't wait, so recordings neither need nor take a place in the queue. Waiting for a debrid service takes none either.
+            var activeSlots = runningJobs.size - allEntities.count { runningJobs.containsKey(it.id) && runsBesideQueue(it.extractorSourceUrl, it.downloadMode) }
             val ctxForFgs = appContext
             var foregroundReady = ctxForFgs == null || DownloadForegroundService.isForeground
             for (entity in queuedOldestFirst) {
@@ -1419,9 +1419,9 @@ object DownloadManagerCore {
                     continue
                 }
 
-                val isLive = isLiveSource(entity.extractorSourceUrl)
-                if (activeSlots >= maxConcurrent && !isLive) {
-                    if (queuedOldestFirst.none { isLiveSource(it.extractorSourceUrl) }) break
+                val needsNoSlot = runsBesideQueue(entity.extractorSourceUrl, entity.downloadMode)
+                if (activeSlots >= maxConcurrent && !needsNoSlot) {
+                    if (queuedOldestFirst.none { runsBesideQueue(it.extractorSourceUrl, it.downloadMode) }) break
                     continue
                 }
 
@@ -1464,7 +1464,7 @@ object DownloadManagerCore {
                     liveDownloadedBytes = entity.downloadedBytes
                 )
                 startDownloadExecution(domainTask, expectedEpoch = listedEpoch)
-                if (!isLive) activeSlots++
+                if (!needsNoSlot) activeSlots++
             }
             notifyServiceStateChanged()
         }

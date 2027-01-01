@@ -11,6 +11,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
 - A folder of its own for each file type, such as videos on the SD card and music in your Music folder: Settings > Save Folder > Folders by file type.
 - Save only a part of a video or its sound: set a start and an end, and Getter loads just that part from most sites. Works for single videos, playlists, batches and direct links to video and sound files.
+- Torrents through Real-Debrid and AllDebrid: open a magnet link or .torrent file, tap your service and pick the files. They come as normal downloads, and if the service has to load the torrent first, Getter waits for it.
 - Record live streams: Getter records from now on until the stream ends or you tap "Stop and save". You choose how big a recording may get, and it stops by itself before your storage is full.
 - "Later" for videos and playlists: add them to your downloads now and start them when you want.
 - Choose the language of the sound when a video comes in several, or keep more than one in the same video.
@@ -29,6 +30,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - "Open page" no longer leads back to the same window again and again.
 - Files saved to an SD card or another picked folder are sorted into Video, Music and so on again, and playlists and torrents keep their folders there.
 - Some servers refused downloads started in Getter's browser.
+- A file whose name is taken becomes "film (1).mkv" instead of "film.mkv (1)", which players didn't recognise.
 - YouTube videos that started right after they were found could fail with "Download link expired".
 - Links you paste, share or add in a batch use your sign-ins from Getter's browser, so members-only files no longer fail with error 403. Turn this off with "Use my browser sign-in" in Settings > Media Downloads.
 - Sites that hand out a cookie on the way to the file and want it back no longer refuse the download.

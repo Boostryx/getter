@@ -258,8 +258,10 @@ object MediaPlaylists {
     }
 
     /** A folder name made from the playlist title, safe on Android storage. */
-    fun folderName(playlist: MediaPlaylist): String {
-        val cleaned = playlist.title
+    fun folderName(playlist: MediaPlaylist): String = folderName(playlist.title)
+
+    fun folderName(title: String): String {
+        val cleaned = title
             .replace(Regex("[\\u0000-\\u001F\\u007F]"), "")
             .replace(Regex("[\\\\/:*?\"<>|]"), " ")
             .replace(Regex("\\s+"), " ")

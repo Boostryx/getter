@@ -1,5 +1,6 @@
 package com.getter.core
 
+import com.getter.core.debrid.DebridService
 import android.content.Context
 import com.getter.media.MediaDownloadMode
 import com.getter.service.DownloadForegroundService
@@ -141,7 +142,30 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 return@launch
             }
 
-            if (DebridClient.isSupportedDebridHost(activeTask.url) && DebridClient.hasAnyConfiguredKey()) {
+            DebridService.waitingIn(activeTask.downloadMode)?.let { service ->
+                waitForDebrid(activeTask, service, execEpoch)
+                return@launch
+            }
+
+            // A file of a torrent at a debrid service. Its link stays in refererUrl, to get a new address when this one expires.
+            val debridService = DebridService.ofFile(activeTask.downloadMode)
+            var unlockedName: String? = null
+            if (debridService != null && activeTask.url == activeTask.refererUrl) {
+                val unlocked = DebridClient.unlock(debridService, activeTask.url)
+                unlockedName = unlocked.fileName
+                activeTask = activeTask.copy(url = unlocked.directUrl)
+                updateInMemoryTask(activeTask.id) { it.copy(url = unlocked.directUrl) }
+                dao?.updateTaskUrlForRefresh(
+                    taskId = activeTask.id,
+                    newUrl = unlocked.directUrl,
+                    refererUrl = activeTask.refererUrl,
+                    cookies = null,
+                    userAgent = activeTask.userAgent,
+                    status = DownloadStatus.DOWNLOADING.name
+                )
+            }
+
+            if (debridService == null && DebridClient.isSupportedDebridHost(activeTask.url) && DebridClient.hasAnyConfiguredKey()) {
                 val debridAttempt = DebridClient.unrestrictIfApplicable(activeTask.url)
                 if (debridAttempt.isFailure) {
                     throw debridAttempt.exceptionOrNull() ?: IllegalStateException("Debrid unlock failed")
@@ -203,7 +227,8 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
             if (probe.isStorageOff) throw IllegalStateException(StorageRefusal.MESSAGE)
             if (probe.responseCode == HttpURLConnection.HTTP_UNAUTHORIZED ||
                 probe.responseCode == HttpURLConnection.HTTP_FORBIDDEN ||
-                probe.responseCode == HttpURLConnection.HTTP_GONE
+                probe.responseCode == HttpURLConnection.HTTP_GONE ||
+                (debridService != null && unlockedName == null && probe.responseCode == HttpURLConnection.HTTP_NOT_FOUND)
             ) {
                 throw ExpiredDownloadUrlException(
                     httpCode = probe.responseCode,
@@ -223,9 +248,10 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 )
             }
 
-            val cdName = probe.dispositionFileName?.takeIf { it.isNotBlank() }
+            val cdName = unlockedName?.takeIf { it.isNotBlank() }
+                ?: probe.dispositionFileName?.takeIf { it.isNotBlank() }
                 ?: nameWithServerExtension(activeTask.title, probe.mimeType)
-            val userProvidedTitle = hasExplicitTitle[activeTask.id] ?: looksNamedByUser(task)
+            val userProvidedTitle = hasExplicitTitle[activeTask.id] ?: (debridService == null && looksNamedByUser(task))
             if (!cdName.isNullOrBlank() && !userProvidedTitle && activeTask.downloadedBytes == 0L) {
                 val sanitizedCdName = sanitizeFileName(cdName)
                 if (sanitizedCdName.isNotBlank() && sanitizedCdName != activeTask.title) {
@@ -845,10 +871,13 @@ internal suspend fun DownloadManagerCore.tryAutoRefreshExpiredTask(task: Downloa
         if (tryRefreshMediaTask(task)) return true
     }
 
+    val debridService = DebridService.ofFile(task.downloadMode)
     val debridCandidate = listOfNotNull(task.refererUrl, task.url)
-        .firstOrNull { DebridClient.isSupportedDebridHost(it) }
+        .firstOrNull { debridService != null || DebridClient.isSupportedDebridHost(it) }
     if (debridCandidate != null && DebridClient.hasAnyConfiguredKey()) {
-        val debridRes = runCatching { DebridClient.unrestrictIfApplicable(debridCandidate).getOrNull() }
+        val debridRes = runCatching {
+            if (debridService != null) DebridClient.unlock(debridService, debridCandidate) else DebridClient.unrestrictIfApplicable(debridCandidate).getOrNull()
+        }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull()
         if (debridRes != null && debridRes.directUrl.startsWith("http", ignoreCase = true)) {
