@@ -50,7 +50,7 @@ object StreamSubtitles {
                     if (missing.get() > pieces.size / 20) return@withPermit null
                     repeat(3) {
                         ensureActive()
-                        runCatching { MediaHttp.fetchBytes(piece.uri, session, piece.byteRange?.header, limit = PIECE_BYTES) }
+                        runCatching { MediaHttp.fetchBytes(piece.uri, session, piece.byteRange, limit = PIECE_BYTES) }
                             .onSuccess { return@withPermit String(it, Charsets.UTF_8) }
                     }
                     missing.incrementAndGet()

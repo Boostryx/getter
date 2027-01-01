@@ -413,7 +413,8 @@ fun DownloadTaskCard(
                 }
                 DownloadStatus.COMPLETED -> {
                     listOfNotNull(
-                        MdmFileUtils.formatByteCount(item.totalBytes.coerceAtLeast(item.downloadedBytes)), item.category.displayName, soundQuality
+                        MdmFileUtils.formatByteCount(item.totalBytes.coerceAtLeast(item.downloadedBytes)), item.category.displayName, soundQuality,
+                        item.errorMessage?.let { trDynamic(it) }
                     ).joinToString(" · ")
                 }
                 DownloadStatus.NEEDS_REFRESH -> if (item.loginSite != null) {

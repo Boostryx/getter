@@ -37,6 +37,11 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - When a site's storage is switched off, Getter says so instead of calling the link expired.
 - When a download is passed on to another server of the same site, Getter no longer sends it logins and cookies that belong to the first one.
 - Videos with ad breaks or other changes in the middle are saved whole instead of being cut at the first one.
+- A video with pieces that the server doesn't have says so on its card instead of looking complete, and error pages no longer end up inside videos.
+- The last seconds of a stream that ends just as you start the download are no longer missing.
+- Some servers send the whole file for every piece of a video. Getter now loads it once, instead of using many times the data and saving a broken video.
+- A recording can be saved even if Getter was closed right after it began.
+- A sign-in page is no longer saved as a PDF, ZIP or other file, and links without a file no longer give an empty one.
 - Finished videos that a site doesn't mark as finished can be downloaded instead of being called live broadcasts.
 - Videos that a page loads in the background are found in the browser.
 - Videos with their main language inside the picture file no longer get another language instead.

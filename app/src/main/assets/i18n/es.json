@@ -1588,6 +1588,8 @@
  "Made automatically, so expect some mistakes": "Creados automáticamente, pueden tener errores",
  "Getting subtitles…": "Obteniendo subtítulos…",
  "Some subtitles couldn't be added to {0}": "No se pudieron añadir algunos subtítulos a {0}",
+ "Has gaps: about {0} s are missing": "Tiene huecos: faltan unos {0} s",
+ "The server sent nothing: there is no file at this link.": "El servidor no envió nada: no hay ningún archivo en este enlace.",
  "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Si el sitio web muestra una suma de verificación de este archivo, pégala para saber si llegó completo y sin cambios.",
  "Checksum from the website": "Suma de verificación del sitio",
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "No es una suma de verificación completa. Getter reconoce MD5, SHA-1, SHA-256 y SHA-512.",

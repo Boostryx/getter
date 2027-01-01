@@ -652,6 +652,7 @@ private fun linkProblem(result: PreFlightProbeResult, browserGotFile: Boolean): 
     val code = result.responseCode
     return when {
         !result.isHtmlWarning && !result.isRefused -> null
+        result.isEmptyAnswer -> tr("The server sent nothing: there is no file at this link.")
         result.isStorageOff -> tr("The site's storage is switched off, so nobody can download this file right now.")
         code == 404 || code == 410 -> tr("The file isn't there anymore (error {0}).", code)
         browserGotFile -> tr("The site gave this file to the browser, but not to Getter. Retry, or tap the download on the site's page again.") +

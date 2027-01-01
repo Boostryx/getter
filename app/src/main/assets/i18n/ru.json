@@ -1601,6 +1601,8 @@
  "Made automatically, so expect some mistakes": "Созданы автоматически, возможны ошибки",
  "Getting subtitles…": "Загрузка субтитров…",
  "Some subtitles couldn't be added to {0}": "Не удалось добавить часть субтитров в {0}",
+ "Has gaps: about {0} s are missing": "Есть пропуски: не хватает около {0} с",
+ "The server sent nothing: there is no file at this link.": "Сервер ничего не прислал: по этой ссылке нет файла.",
  "If the website shows a checksum for this file, paste it to see whether the file arrived complete and unchanged.": "Если на сайте указана контрольная сумма этого файла, вставьте её, чтобы узнать, скачан ли файл полностью и без изменений.",
  "Checksum from the website": "Контрольная сумма с сайта",
  "This isn't a complete checksum. Getter knows MD5, SHA-1, SHA-256 and SHA-512.": "Это не полная контрольная сумма. Getter понимает MD5, SHA-1, SHA-256 и SHA-512.",

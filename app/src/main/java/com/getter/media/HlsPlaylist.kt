@@ -71,6 +71,12 @@ data class HlsKey(val method: String, val uri: String?, val iv: ByteArray?, val 
 
 data class HlsByteRange(val offset: Long, val length: Long) {
     val header: String get() = "bytes=$offset-${offset + length - 1}"
+
+    companion object {
+        /** Where the part begins that the server sent, or null if it doesn't say. */
+        fun startIn(contentRange: String?): Long? =
+            contentRange?.let { Regex("bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE).find(it) }?.groupValues?.get(1)?.toLongOrNull()
+    }
 }
 
 data class HlsInit(val uri: String, val byteRange: HlsByteRange?)
@@ -103,6 +109,14 @@ data class HlsMediaPlaylist(
         segments.size == earlier.segments.size &&
             segments.lastOrNull()?.sequence == earlier.segments.lastOrNull()?.sequence &&
             segments.lastOrNull()?.durationSec == earlier.segments.lastOrNull()?.durationSec
+
+    /** This list, with the pieces of [earlier] that were dropped from it since. */
+    fun withDropped(earlier: HlsMediaPlaylist): HlsMediaPlaylist {
+        val first = segments.firstOrNull()?.sequence ?: return earlier
+        val dropped = earlier.segments.filter { it.sequence < first }
+        if (dropped.isEmpty()) return this
+        return copy(segments = (dropped + segments).mapIndexed { i, piece -> piece.copy(index = i) })
+    }
 
     /**
      * The pieces in runs that share a start block, which [contentOf] reads. After an ad break a stream often goes
