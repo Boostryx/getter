@@ -6,13 +6,58 @@
   const opdToken = '__OPD_BRIDGE_TOKEN__';
   if (!host || typeof host.onMediaFound !== "function") return;
 
+  // A WebView lacks what pages use in Chrome to tell which song is playing. With it they name their songs here too.
+  try {
+    if (window.isSecureContext && !("mediaSession" in navigator) && !window.MediaMetadata) {
+      window.MediaMetadata = class MediaMetadata {
+        constructor(init) {
+          const from = init || {};
+          this.title = String(from.title || "");
+          this.artist = String(from.artist || "");
+          this.album = String(from.album || "");
+          this.artwork = Array.from(from.artwork || []);
+        }
+      };
+      let song = null;
+      const session = {
+        get metadata() {
+          return song;
+        },
+        set metadata(value) {
+          song = value;
+          // Some players set the picture or the address of the song only after this.
+          setTimeout(() => nameOf(), 400);
+        },
+        playbackState: "none",
+        setActionHandler() {},
+        setPositionState() {},
+      };
+      Object.defineProperty(Navigator.prototype, "mediaSession", { configurable: true, enumerable: true, value: session });
+    }
+  } catch (e) {}
+
+  // Old script libraries give lists and texts a toJSON of their own, which turns what is sent into something else.
+  const asJson = (value) => {
+    const owners = [Array.prototype, String.prototype, Object.prototype];
+    const theirs = owners.map((one) => Object.getOwnPropertyDescriptor(one, "toJSON"));
+    owners.forEach((one) => {
+      delete one.toJSON;
+    });
+    try {
+      return JSON.stringify(value);
+    } finally {
+      owners.forEach((one, i) => theirs[i] && Object.defineProperty(one, "toJSON", theirs[i]));
+    }
+  };
+
   const seen = new Set();
   let sent = 0;
   const send = (payload) => {
-    if (sent > 200) return;
+    // Some music sites stay on one page for hours.
+    if (sent > 3000) return;
     sent++;
     try {
-      host.onMediaFound(opdToken, JSON.stringify(payload));
+      host.onMediaFound(opdToken, asJson(payload));
     } catch (e) {}
   };
   const report = (url, kind, mime, duration) => {
@@ -61,6 +106,24 @@
     if (/dash\+xml/i.test(ct)) return "dash";
     return null;
   };
+  const text4 = (bytes, at) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  // Players load a stream in small pieces. Only a file that can be played by itself counts.
+  const isWholeFile = (bytes, ct, size) => {
+    if (!bytes || bytes.length < 12 || (size > 0 && size < 100 * 1024)) return false;
+    if (/mp2t/i.test(ct) || bytes[0] === 0x47) return false;
+    if (/mp4|quicktime|m4a|3gpp/i.test(ct) || text4(bytes, 4) === "ftyp") return text4(bytes, 4) === "ftyp" && size > 300 * 1024;
+    if (/webm|matroska/i.test(ct)) return bytes[0] === 0x1a && bytes[1] === 0x45 && size > 300 * 1024;
+    return true;
+  };
+  // The length of the whole file, or 0 for an answer that only has a later part of it.
+  const sizeOf = (header) => {
+    const range = header("content-range");
+    if (range) {
+      const parts = /bytes\s+(\d+)-\d+\/(\d+)/i.exec(range);
+      return parts && parts[1] === "0" ? parseInt(parts[2], 10) : 0;
+    }
+    return parseInt(header("content-length") || "0", 10);
+  };
   const isBinaryMedia = (ct) => /^(video|audio)\//i.test(ct) && !/mpegurl/i.test(ct);
 
   const origFetch = window.fetch;
@@ -76,7 +139,20 @@
             const url = res.url || reqUrl;
             const byType = kindFromType(ct);
             if (byType) return report(url, byType, ct);
-            if (isBinaryMedia(ct) || !res.body) return;
+            if (!res.body) return;
+            if (isBinaryMedia(ct)) {
+              const size = sizeOf((name) => res.headers.get(name));
+              if (size <= 0) return;
+              const start = res.clone().body.getReader();
+              start
+                .read()
+                .then((chunk) => {
+                  if (chunk && isWholeFile(chunk.value, ct, size)) report(url, "answer", ct);
+                  start.cancel().catch(() => {});
+                })
+                .catch(() => {});
+              return;
+            }
             const len = parseInt(res.headers.get("content-length") || "0", 10);
             if (len > 8 * 1024 * 1024) return;
             const reader = res.clone().body.getReader();
@@ -117,8 +193,17 @@
             const ct = (this.getResponseHeader("content-type") || "").toLowerCase();
             const byType = kindFromType(ct);
             if (byType) return report(url, byType, ct);
-            if (isBinaryMedia(ct)) return;
             const rt = this.responseType;
+            if (isBinaryMedia(ct)) {
+              const size = sizeOf((name) => this.getResponseHeader(name));
+              if (size <= 0 || !this.response) return;
+              const check = (buffer) => {
+                if (isWholeFile(new Uint8Array(buffer), ct, size)) report(url, "answer", ct);
+              };
+              if (rt === "arraybuffer") check(this.response.slice(0, 64));
+              else if (rt === "blob") this.response.slice(0, 64).arrayBuffer().then(check, () => {});
+              return;
+            }
             let kind = null;
             if (rt === "" || rt === "text") kind = kindFromText(this.responseText);
             else if (rt === "arraybuffer" && this.response) kind = kindFromBytes(new Uint8Array(this.response, 0, Math.min(2048, this.response.byteLength)));
@@ -145,19 +230,68 @@
     } catch (e) {}
   };
 
+  let lastPlayer = null;
   const onMedia = (e) => {
     try {
       const el = e.target;
       if (!el || !(el instanceof HTMLMediaElement)) return;
+      if (e.type !== "loadedmetadata") lastPlayer = el;
       reportSubtitles(el);
       const src = el.currentSrc || el.src;
       if (!src) return;
       const lower = src.toLowerCase().split("?")[0];
       const kind = /\.m3u8?$/.test(lower) ? "hls" : /\.mpd$/.test(lower) ? "dash" : "file";
-      report(src, kind, "", el.duration);
+      report(src, kind, el instanceof HTMLAudioElement ? "audio/*" : "", el.duration);
+      if (e.type === "playing") setTimeout(nameOf, 1500);
+    } catch (err) {}
+  };
+  // Music players tell the phone which song is playing. Of a stream, only the player knows the address, so it is left out.
+  let lastSong = "";
+  const nameOf = () => {
+    try {
+      const song = navigator.mediaSession && navigator.mediaSession.metadata;
+      if (!song || !song.title) return;
+      const src = lastPlayer ? lastPlayer.currentSrc || lastPlayer.src || "" : "";
+      const url = /^https?:/i.test(src) ? src : "";
+      const key = url + "|" + song.artist + "|" + song.title;
+      if (key === lastSong) return;
+      lastSong = key;
+      const pictures = Array.from(song.artwork || []).filter((one) => one && one.src);
+      const picture = pictures.length ? new URL(pictures[pictures.length - 1].src, location.href).href : "";
+      const text = (value) => {
+        let plain = String(value || "");
+        try {
+          // Some pages give "Today&#39;s Hits" as the name.
+          if (/&#?\w+;/.test(plain)) plain = new DOMParser().parseFromString(plain, "text/html").body.textContent;
+        } catch (err) {}
+        return plain.slice(0, 200);
+      };
+      send({ kind: "song", url: url, title: text(song.title), artist: text(song.artist), album: text(song.album), picture: picture.slice(0, 2000) });
     } catch (err) {}
   };
   ["loadedmetadata", "play", "playing"].forEach((t) => document.addEventListener(t, onMedia, true));
+  // Many music sites play with a player that isn't part of the page, so its events never reach the page.
+  try {
+    const proto = window.HTMLMediaElement && window.HTMLMediaElement.prototype;
+    const origPlay = proto && proto.play;
+    if (origPlay) {
+      const hidden = new WeakSet();
+      const play = function () {
+        try {
+          if (!this.isConnected && !hidden.has(this)) {
+            hidden.add(this);
+            ["loadedmetadata", "playing"].forEach((t) => this.addEventListener(t, onMedia));
+            onMedia({ target: this });
+          }
+        } catch (e) {}
+        return origPlay.apply(this, arguments);
+      };
+      try {
+        Object.defineProperty(play, "toString", { value: () => origPlay.toString() });
+      } catch (e) {}
+      proto.play = play;
+    }
+  } catch (e) {}
 
   const sentPlaylists = new Set();
   let textBytes = 0;
@@ -359,4 +493,26 @@
       };
     }
   } catch (e) {}
+
+  // Players are often in a frame of another site, where the page itself can't look.
+  if (window !== window.top) {
+    const inFrame = new RegExp("(?:https?:)?//[^\\s\"'<>\\\\(){}|^`]+?\\.(?:mp4|m4v|webm|mkv|mp3|m4a|flac|ogg|opus|wav|m3u8|mpd)(?![a-z0-9])(?:\\?[^\\s\"'<>\\\\)]*)?", "gi");
+    const look = () => {
+      try {
+        document.querySelectorAll("video, audio, source[src]").forEach((el) => {
+          const src = el.currentSrc || el.src;
+          if (src && !src.startsWith("blob:")) report(src, "answer", el.tagName === "AUDIO" ? "audio/mpeg" : "", el.duration);
+        });
+        let left = 1024 * 1024;
+        document.querySelectorAll("script:not([src])").forEach((el) => {
+          const text = el.textContent || "";
+          left -= text.length;
+          if (left < 0) return;
+          const plain = text.replace(/\\u002f/gi, "/").replace(/\\\//g, "/").replace(/\\u0026/gi, "&");
+          for (const match of plain.matchAll(inFrame)) report(match[0], "answer", "");
+        });
+      } catch (e) {}
+    };
+    window.addEventListener("load", () => setTimeout(look, 1500));
+  }
 })();

@@ -288,13 +288,36 @@ object MediaExtractor {
         )
     }
 
+    /** Reads the stream [media] of an open page, without asking the site for more. Null when it can't be read. */
+    suspend fun readStream(context: Context, media: SniffedMedia, req: Request): MediaItem? = withContext(Dispatchers.IO) {
+        MediaPreferences.init(context)
+        try {
+            fromSniffed(context.applicationContext, media, req)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Reading ${MediaHttp.hostOf(media.url)} ${media.kind} failed: $e")
+            null
+        }
+    }
+
+    /** What the pieces of [media] hold. Null when it isn't known, as of encrypted ones. */
+    private fun contentOf(media: HlsMediaPlaylist, session: MediaHttp.Session): StreamContent? = runCatching {
+        val piece = media.segments.first()
+        val head = piece.init?.let { init ->
+            if (init.byteRange != null) MediaHttp.fetchBytes(init.uri, session, init.byteRange) else MediaHttp.firstBytes(init.uri, session, 8 * 1024)
+        } ?: if (piece.key != null || piece.byteRange != null) return null else MediaHttp.firstBytes(piece.uri, session, 188 * 24)
+        StreamContent.of(head)
+    }.getOrNull()
+
     private suspend fun fromSniffed(context: Context, media: SniffedMedia, req: Request): MediaItem? {
         val session = sessionFor(media, req)
         // A stream can load before the title of its page has changed, so the title it was seen with may be the last page's.
         val titleNow = req.pageTitle?.takeIf { !it.startsWith("http", true) && MediaSniffer.samePage(media.pageUrl, req.pageUrl) }.orEmpty()
-        val title = titleNow.ifBlank { media.pageTitle }.ifBlank { req.pageTitle.orEmpty() }.ifBlank { titleFromUrl(media.url) }
+        val title = media.name.ifBlank { titleNow }.ifBlank { media.pageTitle }.ifBlank { req.pageTitle.orEmpty() }.ifBlank { titleFromUrl(media.url) }
         return when (media.kind) {
             StreamKind.HLS -> fromHls(media.url, session, title, media.pageUrl.ifBlank { req.pageUrl })
+                ?.copy(song = media.song, thumbnailUrl = media.song?.coverUrl)
             StreamKind.PROGRESSIVE -> {
                 val (size, type) = MediaHttp.probeSize(media.url, session)
                 if (type?.startsWith("text/html", true) == true) return null
@@ -442,6 +465,8 @@ object MediaExtractor {
         val segSize = first.byteRange?.length ?: MediaHttp.probeSize(first.uri, session).first
         val isLive = media.isSurelyLive
         val estimate = if (segSize > 0) segSize * media.segments.size else -1L
+        val content = contentOf(media, session)
+        val isSound = content != null && !content.hasPicture
         return MediaItem(
             title = title,
             pageUrl = pageUrl,
@@ -452,8 +477,10 @@ object MediaExtractor {
                     id = "hls-stream-${tag(finalUrl)}",
                     url = url,
                     mode = MediaDownloadMode.HLS,
-                    height = heightFromUrl(url),
-                    ext = container,
+                    height = if (isSound) 0 else heightFromUrl(url),
+                    acodec = content?.soundCodec,
+                    ext = if (isSound) "m4a" else container,
+                    isAudioOnly = isSound,
                     sizeBytes = if (isLive) -1L else estimate,
                     bitrateKbps = if (estimate > 0 && media.durationSec > 0) estimate * 8 / media.durationSec / 1000 else 0.0,
                     headers = headers,

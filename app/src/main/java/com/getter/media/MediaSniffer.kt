@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 object MediaSniffer {
-    private const val MAX_PER_TAB = 40
+    private const val MAX_PER_TAB = 150
     private const val MAX_SUBTITLES = 80
     private const val MAX_PLAYLIST_REPORT = 6 * 1024 * 1024
 
@@ -16,8 +16,17 @@ object MediaSniffer {
         val pageUrl: String = "",
         val items: List<SniffedMedia> = emptyList(),
         val hasPlayer: Boolean = false,
-        val subtitles: List<PageSubtitle> = emptyList()
-    )
+        val subtitles: List<PageSubtitle> = emptyList(),
+        /** A song that began before its stream was seen. */
+        val nextSong: PageSong? = null
+    ) {
+        /** How many videos and songs there are. One video often has many streams, and all of them are called the same. */
+        val count: Int
+            get() = items.count { it.kind == StreamKind.PROGRESSIVE } +
+                items.filter { it.kind != StreamKind.PROGRESSIVE }.distinctBy { it.name.ifBlank { it.pageTitle } }.size
+    }
+
+    data class PageSong(val tags: SongTags, val since: Long)
 
     private val _tabs = MutableStateFlow<Map<String, TabMedia>>(emptyMap())
     val tabs: StateFlow<Map<String, TabMedia>> = _tabs.asStateFlow()
@@ -106,7 +115,7 @@ object MediaSniffer {
         if (segmentPathHints.any { it in path }) return null
         if (ext in segmentExtensions) return null
         if (ext in progressiveExtensions) return StreamKind.PROGRESSIVE
-        if (lowerMime.startsWith("video/") && lowerMime != "video/mp2t" && "segment" !in lowerMime) return StreamKind.PROGRESSIVE
+        if ((lowerMime.startsWith("video/") || lowerMime.startsWith("audio/")) && lowerMime != "video/mp2t" && "segment" !in lowerMime) return StreamKind.PROGRESSIVE
         return null
     }
 
@@ -126,8 +135,55 @@ object MediaSniffer {
             return false
         }
         val accept = requestHeaders.entries.firstOrNull { it.key.equals("Accept", true) }?.value
-        val kind = classify(url, accept?.takeIf { "mpegurl" in it || "dash" in it }) ?: return false
+        val kind = classify(url, accept?.takeIf { "mpegurl" in it || "dash" in it })
+            ?: (if (isForPlayer(url, requestHeaders)) StreamKind.PROGRESSIVE else return false)
         add(tabId, url, kind, null, pickHeaders(requestHeaders), page, if (started != null) "" else pageTitle, 0.0)
+        return true
+    }
+
+    /**
+     * Whether a video or sound player asks for a whole file, and not a script for a piece of a stream. Players ask for
+     * files as they are, so that they can skip through them, and nothing else does.
+     */
+    internal fun isForPlayer(url: String, headers: Map<String, String>): Boolean {
+        fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, true) }?.value.orEmpty()
+        if (!url.startsWith("http", true) || "videoplayback" in url || MediaHttp.hostOf(url) == null) return false
+        return header("Accept-Encoding").startsWith("identity;q=1") && header("Range").let { it.isEmpty() || it.startsWith("bytes=0-") }
+    }
+
+    /**
+     * Gives [song] to the file at [url], or to the streams that have no name yet: the page plays them through a player
+     * of its own, so nobody says which is which. Without one, the next stream gets it.
+     */
+    internal fun withSong(media: TabMedia, song: SongTags, url: String, now: Long): TabMedia {
+        if (url.isNotEmpty()) {
+            val key = dedupeKey(url)
+            return media.copy(items = media.items.map { if (it.key == key) it.copy(song = song) else it })
+        }
+        val nameless = media.items.filter { it.kind != StreamKind.PROGRESSIVE && it.song == null }
+        // A site that plays songs again has their streams already.
+        if (nameless.isEmpty()) {
+            return media.copy(nextSong = if (media.items.any { it.song?.title == song.title && it.song?.artist == song.artist }) null else PageSong(song, now))
+        }
+        val last = nameless.maxOf { it.detectedAt }
+        return media.copy(items = media.items.map { if (it in nameless && last - it.detectedAt < SAME_START_MS) it.copy(song = song) else it }, nextSong = null)
+    }
+
+    /** The qualities of a stream are mostly kept below it. Another song can begin just as soon, but is kept elsewhere. */
+    internal fun songOfSameStream(items: List<SniffedMedia>, url: String, now: Long): SongTags? = items.lastOrNull {
+        it.kind != StreamKind.PROGRESSIVE && now - it.detectedAt < SAME_START_MS && url.startsWith(it.url.substringBefore('?').substringBeforeLast('/') + "/")
+    }?.song
+
+    /** The list of a stream and those of its qualities are loaded right after each other. */
+    private const val SAME_START_MS = 6_000L
+    /** A song whose stream doesn't come soon is played some other way. */
+    private const val SONG_WAITS_MS = 15_000L
+
+    /** The server's [mimeType] says that the file at [url] is a stream, whatever its name. Returns whether it is one. */
+    fun onTypeKnown(tabId: String, url: String, mimeType: String?, headers: Map<String, String>, pageUrl: String, pageTitle: String): Boolean {
+        val type = mimeType?.lowercase(Locale.ROOT) ?: return false
+        val kind = if ("mpegurl" in type) StreamKind.HLS else if ("dash+xml" in type) StreamKind.DASH else return false
+        add(tabId, url, kind, mimeType, headers, pageUrl, pageTitle, 0.0)
         return true
     }
 
@@ -170,6 +226,12 @@ object MediaSniffer {
             }
             return
         }
+        if (kindRaw == "song") {
+            fun text(name: String) = o.optString(name).trim().ifEmpty { null }
+            val song = SongTags(title = text("title") ?: return, artist = text("artist"), album = text("album"), coverUrl = text("picture")?.takeIf { it.startsWith("http", true) })
+            _tabs.update { map -> map + (tabId to withSong(map[tabId] ?: TabMedia(pageUrl = pageUrl), song, url, System.currentTimeMillis())) }
+            return
+        }
         if (url.length > 4096 || (!url.startsWith("http://", true) && !url.startsWith("https://", true))) return
         if (kindRaw == "subtitle") {
             if (StreamSubtitles.typeOf(url) == null && !url.contains(".vtt", true) && !url.contains(".srt", true)) return
@@ -181,6 +243,8 @@ object MediaSniffer {
             "hls" -> StreamKind.HLS
             "dash" -> StreamKind.DASH
             "file" -> classify(url, mime) ?: StreamKind.PROGRESSIVE
+            // Loaded by a script or only named in one, so it can also be a piece of a stream.
+            "answer" -> classify(url, mime) ?: return
             else -> return
         }
         val frame = o.optString("frame").takeIf { it.startsWith("http", true) }
@@ -211,15 +275,22 @@ object MediaSniffer {
                     headers = if (old.headers.isEmpty()) headers else old.headers + headers.filterKeys { it !in old.headers },
                     durationSec = if (old.durationSec > 0) old.durationSec else durationSec,
                     pageTitle = old.pageTitle.ifBlank { pageTitle },
+                    mimeType = old.mimeType ?: mime,
                     kind = if (old.kind == StreamKind.PROGRESSIVE && kind != StreamKind.PROGRESSIVE) kind else old.kind
                 )
                 if (merged == old) return@update map
                 cur.items.toMutableList().also { it[existing] = merged }
             } else {
-                (cur.items + SniffedMedia(url, kind, pageUrl, pageTitle, headers, mime, durationSec = durationSec))
+                val now = System.currentTimeMillis()
+                val song = cur.nextSong?.takeIf { kind != StreamKind.PROGRESSIVE && now - it.since < SONG_WAITS_MS }?.tags
+                    ?: if (kind == StreamKind.PROGRESSIVE) null else songOfSameStream(cur.items, url, now)
+                (cur.items + SniffedMedia(url, kind, pageUrl, pageTitle, headers, mime, detectedAt = now, durationSec = durationSec, song = song))
                     .takeLast(MAX_PER_TAB)
             }
-            map + (tabId to cur.copy(pageUrl = cur.pageUrl.ifBlank { pageUrl }, items = items))
+            val isStream = kind != StreamKind.PROGRESSIVE
+            // The first streams are often loaded before the page has its title.
+            val titled = if (pageTitle.isBlank()) items else items.map { if (it.pageTitle.isBlank() && samePage(it.pageUrl, pageUrl)) it.copy(pageTitle = pageTitle) else it }
+            map + (tabId to cur.copy(pageUrl = cur.pageUrl.ifBlank { pageUrl }, items = titled, nextSong = if (isStream) null else cur.nextSong))
         }
     }
 
@@ -243,7 +314,7 @@ object MediaSniffer {
         "instagram.com", "facebook.com", "fb.watch", "x.com", "twitter.com", "twitch.tv", "reddit.com",
         "soundcloud.com", "bilibili.com", "bilibili.tv", "streamable.com", "rumble.com", "bandcamp.com",
         "vk.com", "vkvideo.ru", "ok.ru", "nicovideo.jp", "kick.com", "bitchute.com", "odysee.com", "mixcloud.com",
-        "threads.net", "pinterest.com", "9gag.com", "imgur.com", "loom.com", "ted.com", "archive.org"
+        "threads.net", "pinterest.com", "9gag.com", "imgur.com", "loom.com", "ted.com", "archive.org", "rutube.ru"
     )
 
     fun isVideoPageUrl(url: String): Boolean {

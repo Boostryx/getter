@@ -200,6 +200,8 @@ fun GetterAppShell(
     var showBatchImportDialog by rememberSaveable { mutableStateOf(false) }
     var batchImportInitialInput by rememberSaveable { mutableStateOf("") }
     var batchFromIncognito by rememberSaveable { mutableStateOf(false) }
+    var batchPageUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var batchNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var showSpeedLimitDialog by rememberSaveable { mutableStateOf(false) }
     var showSchedulerDialog by rememberSaveable { mutableStateOf(false) }
     var showFreeNightDialog by rememberSaveable { mutableStateOf(false) }
@@ -738,9 +740,11 @@ fun GetterAppShell(
                             onFullscreenChanged = { browserVideoFullscreen = it },
                             onAddToSearch = sourcesModel::openFor,
                             bars = browserBars,
-                            onRedirectToBatchDownload = { urls, isIncognito ->
+                            onRedirectToBatchDownload = { files, isIncognito, pageUrl ->
                                 batchFromIncognito = isIncognito
-                                batchImportInitialInput = urls.joinToString("\n")
+                                batchPageUrl = pageUrl
+                                batchNames = files.mapNotNull { (url, name) -> name?.let { url to it } }.toMap()
+                                batchImportInitialInput = files.keys.joinToString("\n")
                                 showBatchImportDialog = true
                             },
                             onOpenTorrentSource = { source, cookies, userAgent ->
@@ -1184,10 +1188,13 @@ fun GetterAppShell(
         BatchImportDialog(
             defaultThreads = maxConnections,
             initialInput = batchImportInitialInput,
+            names = batchNames,
             onDismiss = {
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
                 batchFromIncognito = false
+                batchPageUrl = null
+                batchNames = emptyMap()
             },
             onConfirmBatch = { urls, overrideCat, threads, startNow, videoOptions ->
                 val count = DownloadManagerCore.enqueueBatch(
@@ -1197,11 +1204,15 @@ fun GetterAppShell(
                     startImmediately = startNow,
                     context = context,
                     videoOptions = videoOptions,
-                    fromIncognito = batchFromIncognito
+                    fromIncognito = batchFromIncognito,
+                    refererUrl = batchPageUrl,
+                    names = batchNames
                 )
                 showBatchImportDialog = false
                 batchImportInitialInput = ""
                 batchFromIncognito = false
+                batchPageUrl = null
+                batchNames = emptyMap()
                 if (count > 0) {
                     Toast.makeText(
                         context,

@@ -434,14 +434,15 @@ object DownloadManagerCore {
                 userAgent = userAgent ?: session?.userAgent,
                 refererUrl = if (debridResult != null) null else refererUrl
             )
-            val resolvedName = resolveCleanFileName(
+            val hasFile = probe.responseCode in 200..299 && probe.loginSite == null
+            val givenName = resolveCleanFileName(
                 url = effectiveUrl,
                 customTitle = probe.dispositionFileName?.takeIf { it.isNotBlank() }
                     ?: debridResult?.fileName?.takeIf { it.isNotBlank() }
                     ?: fallbackName
             )
             // Without the file, the answer only describes the error.
-            val hasFile = probe.responseCode in 200..299 && probe.loginSite == null
+            val resolvedName = (if (hasFile && !probe.detectedHtmlPage) nameWithServerExtension(givenName, probe.mimeType) else null) ?: givenName
             val rawMime = probe.mimeType?.takeIf { it.isNotBlank() && hasFile }
                 ?: inferMimeType(resolvedName, effectiveUrl)
             val isHtml = hasFile && probe.detectedHtmlPage && !isWebPageName(resolvedName)
@@ -669,7 +670,11 @@ object DownloadManagerCore {
         // How to save the videos behind links to video pages. Without it, every link is taken for a file.
         videoOptions: MediaPlaylistOptions? = null,
         // The links come from an Incognito tab, so the sign-ins of the normal browser stay out of it.
-        fromIncognito: Boolean = false
+        fromIncognito: Boolean = false,
+        // The page the links are on. Some servers only send a file to someone who comes from it.
+        refererUrl: String? = null,
+        // Better names than the addresses have, by address.
+        names: Map<String, String> = emptyMap()
     ): Int {
         context?.let { init(it) }
         val (videoUrls, cleanUrls) = urls
@@ -706,8 +711,9 @@ object DownloadManagerCore {
         wholeFiles.forEachIndexed { idx, rawUrl ->
             val taskId = UUID.randomUUID().toString()
             val taskTime = baseTime + idx
-            hasExplicitTitle[taskId] = overrideCategory != null
-            val resolvedTitle = resolveCleanFileName(rawUrl, null)
+            // A name with a stand-in ending gets the right one from the server.
+            hasExplicitTitle[taskId] = overrideCategory != null || names[rawUrl]?.endsWith(".bin") == false
+            val resolvedTitle = names[rawUrl] ?: resolveCleanFileName(rawUrl, null)
             val mimeType = inferMimeType(resolvedTitle, rawUrl)
             val category = overrideCategory ?: MdmFileUtils.classifyCategory(resolvedTitle, rawUrl, mimeType)
             val place = SaveFolders.placeFor(category)
@@ -720,6 +726,7 @@ object DownloadManagerCore {
                 id = taskId,
                 title = destinationFile.name,
                 url = rawUrl,
+                refererUrl = refererUrl,
                 totalBytes = -1L,
                 downloadedBytes = 0L,
                 speedBytesPerSec = 0L,

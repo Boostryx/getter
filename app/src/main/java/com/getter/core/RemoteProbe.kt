@@ -1,5 +1,6 @@
 package com.getter.core
 
+import com.getter.media.MediaMuxer
 import java.net.HttpURLConnection
 import java.util.Locale
 
@@ -143,7 +144,7 @@ internal fun probeRemoteResource(
             contentLength = totalLength,
             supportsRanges = supportsRange,
             // The label of a file that was called a page is wrong; its name says more.
-            mimeType = contentType.takeIf { isPage || code !in 200..299 || !PageCheck.saysPage(it) },
+            mimeType = typeByContent(contentType, head).takeIf { isPage || code !in 200..299 || !PageCheck.saysPage(it) },
             dispositionFileName = dispositionName,
             latencyMs = latencyMs,
             detectedCdn = detectedCdn,
@@ -157,6 +158,26 @@ internal fun probeRemoteResource(
         )
     } finally {
         connection?.disconnect()
+    }
+}
+
+/** The servers of many music sites don't say what they send. How a sound or video begins tells it. */
+internal fun typeByContent(type: String?, head: ByteArray): String? {
+    if (!type.isNullOrBlank() && !type.contains("octet-stream", ignoreCase = true)) return type
+    val sound = when (MediaMuxer.soundTypeOf(head)) {
+        "mp3" -> "audio/mpeg"
+        "m4a" -> "audio/mp4"
+        "ogg" -> "audio/ogg"
+        "flac" -> "audio/flac"
+        "wav" -> "audio/wav"
+        else -> null
+    }
+    if (sound != null || head.size < 12) return sound ?: type
+    val start = String(head, 0, 12, Charsets.ISO_8859_1)
+    return when {
+        start.startsWith("\u001A\u0045\u00DF\u00A3") -> "video/webm"
+        start.substring(4) in setOf("ftypisom", "ftypiso2", "ftypmp41", "ftypmp42", "ftypavc1", "ftypM4V ") -> "video/mp4"
+        else -> type
     }
 }
 
