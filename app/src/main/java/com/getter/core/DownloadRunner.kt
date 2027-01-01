@@ -1,5 +1,7 @@
 package com.getter.core
 
+import com.getter.core.debrid.DebridFailure
+import com.getter.core.debrid.DebridService
 import android.content.Context
 import com.getter.media.MediaDownloadMode
 import com.getter.service.DownloadForegroundService
@@ -141,7 +143,29 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 return@launch
             }
 
-            if (DebridClient.isSupportedDebridHost(activeTask.url) && DebridClient.hasAnyConfiguredKey()) {
+            DebridService.waitingIn(activeTask.downloadMode)?.let { service ->
+                waitForDebrid(activeTask, service, execEpoch)
+                return@launch
+            }
+
+            // A file of a torrent at a debrid service. Its link stays in extractorSourceUrl, to get a new address when this one expires.
+            val debridService = DebridService.ofFile(activeTask.downloadMode)
+            var unlocked: DebridUnrestrictResult? = null
+            if (debridService != null && activeTask.url == activeTask.extractorSourceUrl) {
+                unlocked = DebridClient.unlock(debridService, activeTask.url)
+                activeTask = activeTask.copy(url = unlocked.directUrl)
+                updateInMemoryTask(activeTask.id) { it.copy(url = unlocked.directUrl) }
+                dao?.updateTaskUrlForRefresh(
+                    taskId = activeTask.id,
+                    newUrl = unlocked.directUrl,
+                    refererUrl = null,
+                    cookies = null,
+                    userAgent = activeTask.userAgent,
+                    status = DownloadStatus.DOWNLOADING.name
+                )
+            }
+
+            if (debridService == null && DebridClient.isSupportedDebridHost(activeTask.url) && DebridClient.hasAnyConfiguredKey()) {
                 val debridAttempt = DebridClient.unrestrictIfApplicable(activeTask.url)
                 if (debridAttempt.isFailure) {
                     throw debridAttempt.exceptionOrNull() ?: IllegalStateException("Debrid unlock failed")
@@ -175,6 +199,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 extraHeaders = extraHeaders
             )
 
+            val debridSize = if (debridService == null) -1L else debridFileSize(unlocked?.fileSize ?: -1L, activeTask.totalBytes)
             val lengthChanged = activeTask.totalBytes > 0L && probe.contentLength > 0L && activeTask.totalBytes != probe.contentLength
             val eTagChanged = ResumeValidator.eTagChanged(
                 previous = activeTask.serverETag,
@@ -203,7 +228,8 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
             if (probe.isStorageOff) throw IllegalStateException(StorageRefusal.MESSAGE)
             if (probe.responseCode == HttpURLConnection.HTTP_UNAUTHORIZED ||
                 probe.responseCode == HttpURLConnection.HTTP_FORBIDDEN ||
-                probe.responseCode == HttpURLConnection.HTTP_GONE
+                probe.responseCode == HttpURLConnection.HTTP_GONE ||
+                (debridService != null && unlocked == null && probe.responseCode == HttpURLConnection.HTTP_NOT_FOUND)
             ) {
                 throw ExpiredDownloadUrlException(
                     httpCode = probe.responseCode,
@@ -223,9 +249,16 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 )
             }
 
-            val cdName = probe.dispositionFileName?.takeIf { it.isNotBlank() }
+            if (debridService != null && debridSize > 0L && probe.contentLength > 0L && probe.contentLength != debridSize) {
+                // An address from before can have become another file. One that is new should be right.
+                if (unlocked == null) throw ExpiredDownloadUrlException(httpCode = probe.responseCode, message = "Download link expired.")
+                throw DebridFailure("${debridService.label} sent a file of the wrong size. Try again later.")
+            }
+
+            val cdName = unlocked?.fileName?.takeIf { it.isNotBlank() }
+                ?: probe.dispositionFileName?.takeIf { it.isNotBlank() }
                 ?: nameWithServerExtension(activeTask.title, probe.mimeType)
-            val userProvidedTitle = hasExplicitTitle[activeTask.id] ?: looksNamedByUser(task)
+            val userProvidedTitle = hasExplicitTitle[activeTask.id] ?: (debridService == null && looksNamedByUser(task))
             if (!cdName.isNullOrBlank() && !userProvidedTitle && activeTask.downloadedBytes == 0L) {
                 val sanitizedCdName = sanitizeFileName(cdName)
                 if (sanitizedCdName.isNotBlank() && sanitizedCdName != activeTask.title) {
@@ -306,7 +339,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 dao?.updateTaskDownloadedBytes(activeTask.id, 0L)
             }
 
-            val totalBytes = if (probe.contentLength > 0L) probe.contentLength else activeTask.totalBytes
+            val totalBytes = if (probe.contentLength > 0L) probe.contentLength else if (debridSize > 0L) debridSize else activeTask.totalBytes
             evaluateDataPolicyBlockReason(totalBytes, activeTask.id)?.let { (reason, msg) ->
                 throw DataLimitPausedException(reason, msg)
             }
@@ -839,6 +872,18 @@ internal suspend fun DownloadManagerCore.tryAutoRefreshExpiredTask(task: Downloa
             errorCode = null,
             errorMessage = "Refreshing expired link…"
         )
+    }
+
+    if (task.extractorSourceUrl != null && DebridService.ofFile(task.downloadMode) != null) {
+        // Starting with the link again asks the service for a new address.
+        dao.updateTaskUrlForRefresh(
+            taskId = task.id, newUrl = task.extractorSourceUrl, refererUrl = null, cookies = null, userAgent = task.userAgent,
+            status = DownloadStatus.QUEUED.name
+        )
+        updateInMemoryTask(task.id) {
+            it.copy(url = task.extractorSourceUrl, status = DownloadStatus.QUEUED, errorCode = null, errorMessage = "Link refreshed · Resuming…")
+        }
+        return true
     }
 
     if (task.extractorSourceUrl != null) {

@@ -1,5 +1,6 @@
 package com.getter.core
 
+import com.getter.core.debrid.DebridFailure
 import com.getter.media.MediaFailure
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -26,7 +27,7 @@ private val BLOCKED_WORDS = Regex("""\b(age|age-restricted|bot|captcha)\b""")
 
 internal fun formatFriendlyError(error: Throwable): String {
     val raw = error.message?.trim().orEmpty()
-    if (error is MediaFailure && raw.isNotBlank()) return raw.take(200)
+    if ((error is MediaFailure || error is DebridFailure) && raw.isNotBlank()) return raw.take(200)
     if (UserPreferencesManager.nerdModeEnabled.value && raw.isNotBlank()) {
         return raw.take(180)
     }
