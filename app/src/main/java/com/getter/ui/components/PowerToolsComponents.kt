@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,18 +37,14 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DataSaverOn
-import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
@@ -66,7 +61,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -75,7 +69,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,9 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import android.content.res.Configuration
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
@@ -114,7 +105,6 @@ import com.getter.core.ProxyType
 import com.getter.core.UserPreferencesManager
 import com.getter.core.linksInList
 import com.getter.core.normalizeComparableUrl
-import java.util.Locale
 import kotlin.math.roundToInt
 import com.getter.core.isVideoLink
 import com.getter.core.tr
@@ -530,6 +520,8 @@ private fun ScheduleTimePickerCard(
 fun BatchImportDialog(
     defaultThreads: Int,
     initialInput: String = "",
+    // Better names than the addresses have, by address.
+    names: Map<String, String> = emptyMap(),
     onDismiss: () -> Unit,
     onConfirmBatch: (
         selectedUrls: List<String>,
@@ -682,7 +674,7 @@ fun BatchImportDialog(
                                 val guessName = if (DownloadManagerCore.isVideoLink(itemUrl)) {
                                     MediaPlaylists.placeholderTitle(itemUrl)
                                 } else {
-                                    itemUrl.substringBefore("?").substringBefore("#").substringAfterLast("/").ifBlank { itemUrl }
+                                    names[itemUrl] ?: itemUrl.substringBefore("?").substringBefore("#").substringAfterLast("/").ifBlank { itemUrl }
                                 }
                                 val isDebridSupported = DebridClient.isSupportedDebridHost(itemUrl)
                                 Row(
@@ -892,400 +884,6 @@ fun BatchImportDialog(
             }
         }
     )
-}
-
-data class GrabbedLinkItem(
-    val url: String,
-    val title: String,
-    val category: DownloadCategory,
-    val isMediaStream: Boolean = false,
-    val extension: String = "",
-    /** Leads to a file, not to another page of the site. */
-    val isFile: Boolean = false
-) {
-    val isImage: Boolean get() = extension.lowercase(Locale.ROOT) in IMAGE_ENDINGS
-
-    private companion object {
-        val IMAGE_ENDINGS = setOf("jpg", "jpeg", "png", "webp", "gif", "svg", "bmp", "avif", "ico")
-    }
-}
-
-/** The links ticked at first: files, and pictures only on pages without other files. Never other pages of the site. */
-internal fun linksToTick(items: List<GrabbedLinkItem>): Set<String> {
-    val files = items.filter { it.isFile || it.isMediaStream }
-    return files.filterNot { it.isImage }.ifEmpty { files }.map { it.url }.toSet()
-}
-
-enum class GrabberFilterType(private val labelSource: String) {
-    ALL("All"),
-    MEDIA("Media"),
-    ARCHIVES("Archives"),
-    DOCUMENTS("Documents"),
-    IMAGES("Images"),
-    OTHER("Other");
-
-    val label: String get() = tr(labelSource)
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun WebPageGrabberSheet(
-    items: List<GrabbedLinkItem>,
-    onDismiss: () -> Unit,
-    onBatchDownload: (selectedUrls: List<String>) -> Unit
-) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val listMaxHeight = (configuration.screenHeightDp * if (isLandscape) 0.44f else 0.42f)
-        .dp
-        .coerceIn(130.dp, 400.dp)
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedFilter by remember { mutableStateOf(GrabberFilterType.ALL) }
-    var searchQuery by remember { mutableStateOf("") }
-    val selectionMap = remember(items) {
-        mutableStateMapOf<String, Boolean>().apply {
-            val ticked = linksToTick(items)
-            items.forEach { this[it.url] = it.url in ticked }
-        }
-    }
-
-    val filteredItems = remember(items, selectedFilter, searchQuery) {
-        // Files first: on most pages the menu's links would fill the list.
-        items.sortedBy { !(it.isFile || it.isMediaStream) }.filter { item ->
-            val matchesFilter = when (selectedFilter) {
-                GrabberFilterType.ALL -> true
-                GrabberFilterType.MEDIA -> item.isMediaStream || item.category == DownloadCategory.VIDEO || item.category == DownloadCategory.MUSIC
-                GrabberFilterType.ARCHIVES -> item.category == DownloadCategory.COMPRESSED
-                GrabberFilterType.DOCUMENTS -> item.category == DownloadCategory.DOCUMENTS
-                GrabberFilterType.IMAGES -> item.extension.lowercase(Locale.ROOT) in setOf("jpg", "jpeg", "png", "webp", "gif", "svg", "bmp", "avif", "ico")
-                GrabberFilterType.OTHER -> item.category == DownloadCategory.PROGRAMS || item.category == DownloadCategory.GENERAL
-            }
-            val matchesSearch = if (searchQuery.isBlank()) true else {
-                item.title.contains(searchQuery, ignoreCase = true) || item.url.contains(searchQuery, ignoreCase = true)
-            }
-            matchesFilter && matchesSearch
-        }
-    }
-
-    val visibleUrls = remember(filteredItems) { filteredItems.map { it.url } }
-    val allVisibleSelected = visibleUrls.isNotEmpty() && visibleUrls.all { selectionMap[it] == true }
-    val chosenUrls = items.filter { selectionMap[it.url] == true }.map { it.url }
-    val chosenCount = chosenUrls.size
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        dragHandle = null,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        containerColor = MaterialTheme.colorScheme.surface
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.TravelExplore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = tr("Page Link Grabber"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = tr("{0} links found on webpage", items.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = tr("Close"))
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = {
-                        val targetState = !allVisibleSelected
-                        visibleUrls.forEach { selectionMap[it] = targetState }
-                    },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.heightIn(min = 34.dp)
-                ) {
-                    Icon(
-                        imageVector = if (allVisibleSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (allVisibleSelected) tr("Deselect All") else tr("Select All"),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Text(
-                    text = tr("{0} of {1} selected", chosenCount, items.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
-            }
-
-            val mediaCount = remember(items) {
-                items.count { it.isMediaStream || it.category == DownloadCategory.VIDEO || it.category == DownloadCategory.MUSIC }
-            }
-            val archivesCount = remember(items) {
-                items.count { it.category == DownloadCategory.COMPRESSED }
-            }
-            val docsCount = remember(items) {
-                items.count { it.category == DownloadCategory.DOCUMENTS }
-            }
-            val imagesCount = remember(items) {
-                items.count { it.extension.lowercase(Locale.ROOT) in setOf("jpg", "jpeg", "png", "webp", "gif", "svg", "bmp", "avif", "ico") }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = selectedFilter == GrabberFilterType.ALL,
-                    onClick = { selectedFilter = GrabberFilterType.ALL },
-                    label = { Text(tr("All ({0})", items.size), maxLines = 1) }
-                )
-                if (mediaCount > 0) {
-                    FilterChip(
-                        selected = selectedFilter == GrabberFilterType.MEDIA,
-                        onClick = { selectedFilter = GrabberFilterType.MEDIA },
-                        label = { Text(tr("Media ({0})", mediaCount), maxLines = 1) }
-                    )
-                }
-                if (archivesCount > 0) {
-                    FilterChip(
-                        selected = selectedFilter == GrabberFilterType.ARCHIVES,
-                        onClick = { selectedFilter = GrabberFilterType.ARCHIVES },
-                        label = { Text(tr("Archives ({0})", archivesCount), maxLines = 1) }
-                    )
-                }
-                if (docsCount > 0) {
-                    FilterChip(
-                        selected = selectedFilter == GrabberFilterType.DOCUMENTS,
-                        onClick = { selectedFilter = GrabberFilterType.DOCUMENTS },
-                        label = { Text(tr("Docs ({0})", docsCount), maxLines = 1) }
-                    )
-                }
-                if (imagesCount > 0) {
-                    FilterChip(
-                        selected = selectedFilter == GrabberFilterType.IMAGES,
-                        onClick = { selectedFilter = GrabberFilterType.IMAGES },
-                        label = { Text(tr("Images ({0})", imagesCount), maxLines = 1) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            LazyColumn(
-                modifier = Modifier
-                    .heightIn(min = 120.dp, max = listMaxHeight)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(filteredItems, key = { it.url }) { item ->
-                    val isChecked = selectionMap[item.url] == true
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isChecked) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            }
-                        ),
-                        border = if (isChecked) {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                        } else null,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectionMap[item.url] = !isChecked }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = { selectionMap[item.url] = it },
-                                modifier = Modifier.size(32.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (item.extension.lowercase(Locale.ROOT) in setOf("jpg", "jpeg", "png", "webp", "gif", "svg", "bmp", "avif", "ico")) {
-                                        Icons.Default.Image
-                                    } else {
-                                        categoryIcon(item.category)
-                                    },
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(10.dp))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = item.title.ifBlank { item.url },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (item.isMediaStream) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                                            shape = RoundedCornerShape(4.dp)
-                                        ) {
-                                            Text(
-                                                text = tr("STREAM"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = item.url,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(top = 8.dp)
-            )
-
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.heightIn(min = 40.dp)
-                ) {
-                    Text(
-                        text = tr("Cancel"),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        if (chosenUrls.isNotEmpty()) {
-                            onBatchDownload(chosenUrls)
-                        }
-                    },
-                    enabled = chosenCount > 0,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.heightIn(min = 40.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (chosenCount == 1) tr("Download 1 link") else tr("Download ({0} links)", chosenCount),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -22,7 +22,9 @@ data class SniffedMedia(
     val headers: Map<String, String>,
     val mimeType: String?,
     val detectedAt: Long = System.currentTimeMillis(),
-    val durationSec: Double = 0.0
+    val durationSec: Double = 0.0,
+    /** The song, as the page's player calls it. */
+    val name: String = ""
 ) {
     val key: String get() = MediaSniffer.dedupeKey(url)
 }

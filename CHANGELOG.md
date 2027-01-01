@@ -6,6 +6,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 
 ### Added
 - Getter shows up in Firefox and other apps that can hand downloads to another app. In Firefox, turn on "External download manager" in its settings.
+- One list of everything on a page: tap the icon next to the address in the browser to see its videos, music, documents, pictures and links. Filter, sort and search them, and download one or many at once. It replaces the "Download video" button that floated over pages.
 - When a link you share or paste leads to a web page, Getter offers to look for a video on it, whatever the site.
 - Download without asking: pick your preferred quality, or audio only, in Settings > Media Downloads and videos start in it right away. If a video doesn't have it, you choose as usual. The search runs in the background with a small notice, so you can go on browsing.
 - Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
@@ -37,6 +38,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Videos with ad breaks or other changes in the middle are saved whole instead of being cut at the first one.
 - Finished videos that a site doesn't mark as finished can be downloaded instead of being called live broadcasts.
 - Videos that a page loads in the background are found in the browser.
+- Songs on many music sites are found in the browser, with their names, even before you play them.
 - Videos with their main language inside the picture file no longer get another language instead.
 - Tapping the address bar in the browser selects the whole address, so typing replaces it.
 - Sound files are saved as sound, whatever their link looks like, and MP3s are no longer converted again.

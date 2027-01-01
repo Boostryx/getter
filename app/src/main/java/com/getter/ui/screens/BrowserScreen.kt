@@ -206,7 +206,6 @@ import com.getter.browser.ShieldHostRules
 import com.getter.browser.TabManager
 import com.getter.browser.WebFileNames
 import com.getter.browser.WebFileSaver
-import com.getter.core.DownloadCategory
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadTask
 import com.getter.core.DuplicateMatch
@@ -217,8 +216,6 @@ import com.getter.core.SiteLogins
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
 import com.getter.core.browserFileName
-import com.getter.core.grabbedFileName
-import com.getter.core.leadsToFile
 import com.getter.core.refreshPageUrlFor
 import com.getter.core.tr
 import com.getter.core.trDynamic
@@ -226,9 +223,10 @@ import com.getter.media.DecodedPlaylists
 import com.getter.media.MediaDownloadMode
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
-import com.getter.media.StreamKind
 import com.getter.search.added.SourceChecker
 import com.getter.ui.browser.BrowserDownload
+import com.getter.ui.browser.GrabButton
+import com.getter.ui.browser.PageGrabber
 import com.getter.ui.browser.HeldPageCard
 import com.getter.ui.browser.NotePageOnScreen
 import com.getter.ui.browser.AddToSearchHelp
@@ -293,17 +291,13 @@ import com.getter.ui.browser.setWebSqlEnabled
 import com.getter.ui.browser.sslErrorReason
 import com.getter.ui.browser.watchBackgroundRequests
 import com.getter.ui.components.AutoFitText
-import com.getter.ui.components.GrabbedLinkItem
-import com.getter.ui.components.MediaDetectedButton
 import com.getter.ui.components.MediaFinderSheet
 import com.getter.ui.components.SignInDialog
-import com.getter.ui.components.WebPageGrabberSheet
 import com.getter.ui.components.keepLogin
 import com.getter.ui.components.menuMaxHeight
 import com.getter.ui.components.videoAddedText
 import java.io.File
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -355,7 +349,7 @@ fun BrowserScreen(
     initialUrl: String = BrowserTab.DEFAULT_HOME_URL,
     refreshTargetTask: DownloadTask? = null,
     onCancelRefreshMode: () -> Unit = {},
-    onRedirectToBatchDownload: ((List<String>, isIncognito: Boolean) -> Unit)? = null,
+    onRedirectToBatchDownload: ((files: Map<String, String?>, isIncognito: Boolean, pageUrl: String) -> Unit)? = null,
     onOpenTorrentSource: (
         source: String,
         cookies: String,
@@ -539,8 +533,7 @@ fun BrowserScreen(
     val savedWebViewBundles = remember { mutableMapOf<String, Bundle>() }
     val tabErrors = remember { mutableStateMapOf<String, String?>() }
     val heldTabs by remember { PageCrashGuard.start(context) }.collectAsStateWithLifecycle()
-    var grabbedLinks by remember { mutableStateOf<List<GrabbedLinkItem>?>(null) }
-    var isGrabbing by remember { mutableStateOf(false) }
+    var showGrabber by remember { mutableStateOf(false) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -941,14 +934,6 @@ fun BrowserScreen(
         externalAppPrompt = ExternalAppPrompt(appLabel = appLabel, intent = intent, sourceHost = pageHost)
     }
 
-    LaunchedEffect(isGrabbing) {
-        // A tab that is closed during the scan never answers.
-        if (isGrabbing) {
-            delay(15_000L)
-            isGrabbing = false
-        }
-    }
-
     LaunchedEffect(webFileSaver) {
         withContext(Dispatchers.IO) { runCatching { webFileSaver.deleteStaleStagingFiles() } }
         while (true) {
@@ -1016,154 +1001,12 @@ fun BrowserScreen(
         }
     }
 
-    fun triggerPageGrabber() {
-        val targetTabId = activeTab.id
-        val liveTab = tabManager.tabs.value.firstOrNull { it.id == targetTabId }
-        val wv = webViewPool[targetTabId]
-        val currentUrl = liveTab?.url.orEmpty()
-        if (wv == null || currentUrl.isBlank() || currentUrl.startsWith("about:", ignoreCase = true)) {
+    fun openGrabber() {
+        val url = tabManager.activeTab.value.url
+        if (webViewPool[activeTab.id] == null || !url.startsWith("http", ignoreCase = true)) {
             Toast.makeText(context, tr("Please load a web page first to grab links"), Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        if (isGrabbing) return
-        isGrabbing = true
-        Toast.makeText(context, tr("Scanning page for links…"), Toast.LENGTH_SHORT).show()
-
-        val script = """
-            (function() {
-                try {
-                    var results = [];
-                    var seen = {};
-                    function add(rawUrl, rawTitle, defaultType) {
-                        if (!rawUrl) return;
-                        var u = ('' + rawUrl).trim();
-                        if (!u || u.indexOf('http') !== 0) return;
-                        var hashIdx = u.indexOf('#');
-                        var cleanUrl = hashIdx > 0 ? u.substring(0, hashIdx) : u;
-                        if (seen[cleanUrl]) return;
-                        seen[cleanUrl] = true;
-                        var t = ('' + (rawTitle || '')).trim().replace(/\s+/g, ' ');
-                        if (t.length > 200) t = t.substring(0, 197) + '...';
-                        results.push({ u: cleanUrl, t: t, k: defaultType || 'link' });
-                    }
-                    var anchors = document.getElementsByTagName('a');
-                    for (var i = 0; i < anchors.length; i++) {
-                        var a = anchors[i];
-                        try {
-                            var href = a.href;
-                            if (!href) continue;
-                            var dl = a.getAttribute('download') || '';
-                            var kind = a.hasAttribute('download') ? 'file' : 'link';
-                            var title = dl || a.innerText || a.getAttribute('title') || a.getAttribute('aria-label') || '';
-                            add(href, title, kind);
-                        } catch(e) {}
-                    }
-                    var mediaTags = document.querySelectorAll('video, audio, source, track');
-                    for (var j = 0; j < mediaTags.length; j++) {
-                        var m = mediaTags[j];
-                        try {
-                            var mSrc = m.currentSrc || m.src || m.getAttribute('src');
-                            var mTitle = m.getAttribute('title') || m.getAttribute('alt') || '';
-                            add(mSrc, mTitle, 'media');
-                        } catch(e) {}
-                    }
-                    var images = document.getElementsByTagName('img');
-                    for (var k = 0; k < images.length; k++) {
-                        var img = images[k];
-                        try {
-                            var iSrc = img.currentSrc || img.src || img.getAttribute('src') || img.getAttribute('data-src');
-                            if (!iSrc || iSrc.indexOf('http') !== 0) continue;
-                            if (img.naturalWidth && img.naturalWidth < 16) continue;
-                            var iTitle = img.getAttribute('alt') || img.getAttribute('title') || '';
-                            add(iSrc, iTitle, 'image');
-                        } catch(e) {}
-                    }
-                    return JSON.stringify(results);
-                } catch (err) {
-                    return "[]";
-                }
-            })();
-        """.trimIndent()
-
-        try {
-            wv.evaluateJavascript(script) { rawResult ->
-                isGrabbing = false
-                scope.launch(Dispatchers.Default) {
-                    val parsedItems = mutableListOf<GrabbedLinkItem>()
-                    val seenUrls = mutableSetOf<String>()
-
-                    try {
-                        val rawJson = rawResult?.let { raw ->
-                            val trimmed = raw.trim()
-                            if (trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
-                                try {
-                                    org.json.JSONTokener(trimmed).nextValue().toString()
-                                } catch (_: Exception) {
-                                    trimmed
-                                }
-                            } else trimmed
-                        } ?: "[]"
-
-                        val jsonArray = org.json.JSONArray(rawJson)
-                        for (i in 0 until jsonArray.length()) {
-                            val obj = jsonArray.optJSONObject(i) ?: continue
-                            val itemUrl = obj.optString("u").trim()
-                            if (itemUrl.isBlank() || !seenUrls.add(itemUrl)) continue
-                            val itemTitle = obj.optString("t").trim()
-                            val itemKind = obj.optString("k").trim()
-
-                            val fileName = grabbedFileName(itemTitle, itemUrl)
-                            val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                            val classifiedCat = MdmFileUtils.classifyCategory(fileName, itemUrl)
-                            val finalCat = when {
-                                itemKind == "media" && classifiedCat == DownloadCategory.GENERAL -> DownloadCategory.VIDEO
-                                itemKind == "image" -> DownloadCategory.GENERAL
-                                else -> classifiedCat
-                            }
-
-                            parsedItems.add(
-                                GrabbedLinkItem(
-                                    url = itemUrl,
-                                    title = if (itemTitle.isNotBlank()) itemTitle else fileName,
-                                    category = finalCat,
-                                    isMediaStream = itemUrl.contains(".m3u8", ignoreCase = true) || itemUrl.contains(".mpd", ignoreCase = true),
-                                    extension = ext,
-                                    isFile = itemKind == "file" || itemKind == "media" || leadsToFile(itemUrl)
-                                )
-                            )
-                        }
-                    } catch (_: Exception) {
-                        val extracted = MdmFileUtils.extractAllHttpUrlsFromText(rawResult.orEmpty())
-                        extracted.forEach { extractedUrl ->
-                            if (seenUrls.add(extractedUrl)) {
-                                val name = browserFileName(extractedUrl, null, null)
-                                val cat = MdmFileUtils.classifyCategory(name, extractedUrl)
-                                parsedItems.add(
-                                    GrabbedLinkItem(
-                                        url = extractedUrl,
-                                        title = name,
-                                        category = cat,
-                                        extension = name.substringAfterLast('.', ""),
-                                        isFile = leadsToFile(extractedUrl)
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    scope.launch(Dispatchers.Main) {
-                        if (parsedItems.isEmpty()) {
-                            Toast.makeText(context, tr("No downloadable links found on this page"), Toast.LENGTH_SHORT).show()
-                        } else {
-                            grabbedLinks = parsedItems
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            isGrabbing = false
-            Toast.makeText(context, tr("Error grabbing links: {0}", e.message), Toast.LENGTH_SHORT).show()
+        } else {
+            showGrabber = true
         }
     }
 
@@ -3113,7 +2956,7 @@ fun BrowserScreen(
                             )
                             Text(
                                 text = if (MediaDownloadMode.isMedia(refreshTargetTask.downloadMode)) {
-                                    tr("Play the video, then tap Download Video to resume ({0}%)", refreshTargetTask.progressPercent)
+                                    tr("Play the video, then tap the icon next to the address and “Video on this page” to resume ({0}%)", refreshTargetTask.progressPercent)
                                 } else {
                                     tr("Tap the download button on this page to resume ({0}%)", refreshTargetTask.progressPercent)
                                 },
@@ -3320,7 +3163,7 @@ fun BrowserScreen(
                         leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
-                            triggerPageGrabber()
+                            openGrabber()
                         }
                     )
                     DropdownMenuItem(
@@ -3659,17 +3502,7 @@ fun BrowserScreen(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { triggerPageGrabber() },
-                                modifier = Modifier.size(if (isLandscape) 34.dp else 32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.TravelExplore,
-                                    contentDescription = tr("Grab Links"),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            GrabButton(activeTab, size = if (isLandscape) 34.dp else 32.dp, onClick = { openGrabber() })
 
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -4257,36 +4090,6 @@ fun BrowserScreen(
                 }
             }
 
-            val mediaTabs by MediaSniffer.tabs.collectAsStateWithLifecycle()
-            val snifferOn by MediaPreferences.snifferEnabled.collectAsStateWithLifecycle()
-            val activeMedia = mediaTabs[activeTab.id]
-            val mediaCount = activeMedia?.items?.let { list ->
-                list.count { it.kind == StreamKind.PROGRESSIVE } + if (list.any { it.kind != StreamKind.PROGRESSIVE }) 1 else 0
-            } ?: 0
-            // The page it was hidden on with its X.
-            var videoButtonHiddenOn by remember { mutableStateOf<String?>(null) }
-            val videoButtonPage = activeTab.id + " " + activeTab.url.substringBefore('?').substringBefore('#')
-            val mediaButtonVisible = snifferOn && isVisible && !showTabSwitcher && customFullscreenView == null &&
-                activeTabError.isNullOrBlank() && !BrowserTab.isNewTabUrl(activeTab.url) &&
-                activeMedia != null && (mediaCount > 0 || activeMedia.hasPlayer) &&
-                videoButtonHiddenOn != videoButtonPage
-            MediaDetectedButton(
-                visible = mediaButtonVisible,
-                count = mediaCount,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    showMediaSheet = true
-                },
-                onHide = {
-                    videoButtonHiddenOn = videoButtonPage
-                    Toast.makeText(context, tr("Hidden on this page. You still find “Download Video” in the menu."), Toast.LENGTH_LONG).show()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .then(with(bars) { Modifier.abovePageEnd() })
-                    .padding(16.dp)
-            )
-
             AddToSearchHelp(
                 url = activeTab.url,
                 visible = isVisible && !showTabSwitcher && customFullscreenView == null && activeTabError.isNullOrBlank() && !isPageHeld,
@@ -4316,7 +4119,7 @@ fun BrowserScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .then(with(bars) { Modifier.abovePageEnd() })
-                    .padding(start = 16.dp, end = 16.dp, bottom = if (mediaButtonVisible || SourceChecker.isSiteFileLink(activeTab.url)) 76.dp else 16.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = if (SourceChecker.isSiteFileLink(activeTab.url)) 76.dp else 16.dp)
             )
 
             customFullscreenView?.let { fsView ->
@@ -4685,15 +4488,26 @@ fun BrowserScreen(
         BrowserJsDialog(dialog = dialog, onDismiss = { jsDialogState = null })
     }
 
-    val currentGrabbed = grabbedLinks
-    if (currentGrabbed != null) {
-        WebPageGrabberSheet(
-            items = currentGrabbed,
-            onDismiss = { grabbedLinks = null },
-            onBatchDownload = { selectedUrls ->
-                grabbedLinks = null
-                onRedirectToBatchDownload?.invoke(selectedUrls, activeTab.isIncognito)
-            }
+    if (showGrabber) {
+        PageGrabber(
+            tab = activeTab,
+            currentWebView = { webViewPool[activeTab.id] },
+            defaultMobileUa = defaultMobileUa,
+            onStartDownload = onStartDownload,
+            onFindVideo = onFindVideo,
+            onDownloadSeveral = { files ->
+                showGrabber = false
+                onRedirectToBatchDownload?.invoke(files, activeTab.isIncognito, activeTab.url)
+            },
+            onPickQuality = {
+                showGrabber = false
+                showMediaSheet = true
+            },
+            onOpenLink = { url ->
+                showGrabber = false
+                tabManager.openTab(url = url, isIncognito = activeTab.isIncognito, desktopMode = activeTab.desktopMode, selectImmediately = true, parentTabId = activeTab.id)
+            },
+            onDismiss = { showGrabber = false }
         )
     }
 }

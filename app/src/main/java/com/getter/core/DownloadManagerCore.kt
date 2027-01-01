@@ -669,7 +669,11 @@ object DownloadManagerCore {
         // How to save the videos behind links to video pages. Without it, every link is taken for a file.
         videoOptions: MediaPlaylistOptions? = null,
         // The links come from an Incognito tab, so the sign-ins of the normal browser stay out of it.
-        fromIncognito: Boolean = false
+        fromIncognito: Boolean = false,
+        // The page the links are on. Some servers only send a file to someone who comes from it.
+        refererUrl: String? = null,
+        // Better names than the addresses have, by address.
+        names: Map<String, String> = emptyMap()
     ): Int {
         context?.let { init(it) }
         val (videoUrls, cleanUrls) = urls
@@ -706,8 +710,8 @@ object DownloadManagerCore {
         wholeFiles.forEachIndexed { idx, rawUrl ->
             val taskId = UUID.randomUUID().toString()
             val taskTime = baseTime + idx
-            hasExplicitTitle[taskId] = overrideCategory != null
-            val resolvedTitle = resolveCleanFileName(rawUrl, null)
+            hasExplicitTitle[taskId] = overrideCategory != null || rawUrl in names
+            val resolvedTitle = names[rawUrl] ?: resolveCleanFileName(rawUrl, null)
             val mimeType = inferMimeType(resolvedTitle, rawUrl)
             val category = overrideCategory ?: MdmFileUtils.classifyCategory(resolvedTitle, rawUrl, mimeType)
             val place = SaveFolders.placeFor(category)
@@ -720,6 +724,7 @@ object DownloadManagerCore {
                 id = taskId,
                 title = destinationFile.name,
                 url = rawUrl,
+                refererUrl = refererUrl,
                 totalBytes = -1L,
                 downloadedBytes = 0L,
                 speedBytesPerSec = 0L,

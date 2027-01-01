@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.util.Locale
 
 object MediaSniffer {
-    private const val MAX_PER_TAB = 40
+    private const val MAX_PER_TAB = 150
     private const val MAX_SUBTITLES = 80
     private const val MAX_PLAYLIST_REPORT = 6 * 1024 * 1024
 
@@ -106,7 +106,7 @@ object MediaSniffer {
         if (segmentPathHints.any { it in path }) return null
         if (ext in segmentExtensions) return null
         if (ext in progressiveExtensions) return StreamKind.PROGRESSIVE
-        if (lowerMime.startsWith("video/") && lowerMime != "video/mp2t" && "segment" !in lowerMime) return StreamKind.PROGRESSIVE
+        if ((lowerMime.startsWith("video/") || lowerMime.startsWith("audio/")) && lowerMime != "video/mp2t" && "segment" !in lowerMime) return StreamKind.PROGRESSIVE
         return null
     }
 
@@ -176,11 +176,22 @@ object MediaSniffer {
             addSubtitle(tabId, PageSubtitle(url, o.optString("lang").take(20), o.optString("label").take(80), pageUrl, isGuess = false))
             return
         }
+        if (kindRaw == "name") {
+            val name = o.optString("name").trim().ifEmpty { return }
+            val key = dedupeKey(url)
+            _tabs.update { map ->
+                val cur = map[tabId] ?: return@update map
+                map + (tabId to cur.copy(items = cur.items.map { if (it.key == key) it.copy(name = name) else it }))
+            }
+            return
+        }
         val mime = o.optString("mime").takeIf { it.isNotBlank() }
         val kind = when (kindRaw) {
             "hls" -> StreamKind.HLS
             "dash" -> StreamKind.DASH
             "file" -> classify(url, mime) ?: StreamKind.PROGRESSIVE
+            // Loaded by a script or only named in one, so it can also be a piece of a stream.
+            "answer" -> classify(url, mime) ?: return
             else -> return
         }
         val frame = o.optString("frame").takeIf { it.startsWith("http", true) }

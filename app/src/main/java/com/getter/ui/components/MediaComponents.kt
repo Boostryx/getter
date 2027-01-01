@@ -1,28 +1,13 @@
 package com.getter.ui.components
 
 import android.content.Context
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.unit.round
 import com.getter.core.DuplicateMatch
 import com.getter.core.UserPreferencesManager
 import com.getter.core.cleanMediaTitle
 import com.getter.core.clipOf
 import com.getter.core.findExistingMediaDuplicate
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -130,65 +115,6 @@ import com.getter.core.enqueueMediaPlaylist
 import com.getter.core.refreshMediaTaskFromPicker
 import com.getter.core.tr
 import com.getter.core.trDynamic
-
-@Composable
-fun MediaDetectedButton(
-    visible: Boolean,
-    count: Int,
-    onClick: () -> Unit,
-    onHide: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // It can cover a page's own buttons, so it can be dragged away. It stays where it was put.
-    var dragged by rememberSaveable(stateSaver = OffsetSaver) { mutableStateOf(Offset.Zero) }
-    // The place it has by itself, and how far it can go from there to the left and up.
-    var room by remember { mutableStateOf(Offset.Zero) }
-    fun inside(offset: Offset) = Offset(offset.x.coerceIn(-room.x, 0f), offset.y.coerceIn(-room.y, 0f))
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.8f),
-        exit = fadeOut() + scaleOut(targetScale = 0.8f),
-        modifier = modifier
-            .onPlaced { room = it.positionInParent().let { at -> Offset(at.x.coerceAtLeast(0f), at.y.coerceAtLeast(0f)) } }
-            // After turning the phone there may be less room.
-            .offset { inside(dragged).round() }
-            .pointerInput(Unit) {
-                detectDragGestures { change, amount ->
-                    change.consume()
-                    dragged = inside(inside(dragged) + amount)
-                }
-            }
-    ) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            shadowElevation = 6.dp,
-            tonalElevation = 2.dp
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(start = 16.dp)
-            ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(
-                    text = if (count > 1) tr("Download video ({0})", count) else tr("Download video"),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                IconButton(onClick = onHide, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = tr("Hide"), modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-    }
-}
-
-private val OffsetSaver = listSaver<Offset, Float>(save = { listOf(it.x, it.y) }, restore = { Offset(it[0], it[1]) })
 
 private fun formatDuration(sec: Double): String {
     if (sec <= 0) return ""
@@ -1180,7 +1106,7 @@ fun MediaSettingsPanel() {
 
         SettingSwitch(
             tr("Detect videos in the browser"),
-            tr("Shows a Download video button when a page plays a video, even on sites Getter doesn't directly support"),
+            tr("Lists the videos and songs a page plays when you tap the icon next to the address, even on sites Getter doesn't directly support"),
             sniffer
         ) { MediaPreferences.setSnifferEnabled(it) }
         SettingSwitch(
