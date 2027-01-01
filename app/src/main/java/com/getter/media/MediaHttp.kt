@@ -105,10 +105,16 @@ object MediaHttp {
         }
     }.getOrDefault(ByteArray(0))
 
-    fun fetchBytes(url: String, session: Session, range: String? = null, taskId: String? = null, limit: Int = 64 * 1024 * 1024): ByteArray {
-        val conn = open(url, session, range = range, taskId = taskId)
+    fun fetchBytes(url: String, session: Session, range: HlsByteRange? = null, taskId: String? = null, limit: Int = 64 * 1024 * 1024): ByteArray {
+        val conn = open(url, session, range = range?.header, taskId = taskId)
         try {
             checkResponse(conn, "stream data")
+            if (range != null && conn.responseCode == 200) {
+                if (range.length > limit) throw IOException("Response too large")
+                val out = ByteArrayOutputStream()
+                conn.inputStream.use { WholeFile.cut(it, range, out) }
+                return out.toByteArray()
+            }
             return readAll(conn, limit)
         } finally {
             release(conn, taskId)

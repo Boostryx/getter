@@ -116,6 +116,8 @@ import com.getter.ui.components.AddTorrentPreFlightDialog
 import com.getter.ui.components.AddTorrentSourceDialog
 import com.getter.ui.components.AppBottomBar
 import com.getter.ui.components.AppNavigationRail
+import com.getter.ui.components.DebridRequest
+import com.getter.ui.components.DebridTorrentDialog
 import com.getter.ui.components.AppUpdateDialog
 import com.getter.ui.components.BandwidthPriorityPermissionDialog
 import com.getter.ui.components.BatchImportDialog
@@ -297,6 +299,7 @@ fun GetterAppShell(
     var pendingDuplicate by remember { mutableStateOf<DuplicateConfirmationState?>(null) }
     var pendingTorrentDuplicate by remember { mutableStateOf<TorrentTask?>(null) }
     var torrentToSchedule by remember { mutableStateOf<TorrentTask?>(null) }
+    var debridRequest by remember { mutableStateOf<DebridRequest?>(null) }
     var taskToSchedule by remember { mutableStateOf<DownloadTask?>(null) }
 
     fun isTrustedCloudFilePage(rawUrl: String): Boolean {
@@ -1064,6 +1067,11 @@ fun GetterAppShell(
             onRetryMetadata = { rawMagnet ->
                 launchTorrentParse(magnetOrUrl = rawMagnet)
             },
+            onUseDebrid = {
+                torrentParseJob?.cancel()
+                torrentParseState = TorrentParseState.Idle
+                debridRequest = it
+            },
             onConfirmStart = { preview, selectedIndices, saveDir, destinationTreeUri, sequential, startNow ->
                 torrentParseJob?.cancel()
                 torrentParseState = TorrentParseState.Idle
@@ -1082,6 +1090,17 @@ fun GetterAppShell(
                     if (startNow) tr("Torrent started") else tr("Torrent added (paused)"),
                     Toast.LENGTH_SHORT
                 ).show()
+            }
+        )
+    }
+
+    debridRequest?.let { request ->
+        DebridTorrentDialog(
+            request = request,
+            onDismiss = { debridRequest = null },
+            onAdded = {
+                debridRequest = null
+                currentDestination = AppDestination.DOWNLOADS
             }
         )
     }

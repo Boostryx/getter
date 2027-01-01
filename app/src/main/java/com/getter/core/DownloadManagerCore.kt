@@ -1392,8 +1392,8 @@ object DownloadManagerCore {
                 }
                 .sortedWith(compareByDescending<DownloadTaskEntity> { it.priority }.thenBy { it.createdAt })
 
-            // What is live can't wait, so recordings neither need nor take a place in the queue.
-            var activeSlots = runningJobs.size - allEntities.count { runningJobs.containsKey(it.id) && isLiveSource(it.extractorSourceUrl) }
+            // What is live can't wait, so recordings neither need nor take a place in the queue. Waiting for a debrid service takes none either.
+            var activeSlots = runningJobs.size - allEntities.count { runningJobs.containsKey(it.id) && runsBesideQueue(it.extractorSourceUrl, it.downloadMode) }
             val ctxForFgs = appContext
             var foregroundReady = ctxForFgs == null || DownloadForegroundService.isForeground
             for (entity in queuedOldestFirst) {
@@ -1424,9 +1424,9 @@ object DownloadManagerCore {
                     continue
                 }
 
-                val isLive = isLiveSource(entity.extractorSourceUrl)
-                if (activeSlots >= maxConcurrent && !isLive) {
-                    if (queuedOldestFirst.none { isLiveSource(it.extractorSourceUrl) }) break
+                val needsNoSlot = runsBesideQueue(entity.extractorSourceUrl, entity.downloadMode)
+                if (activeSlots >= maxConcurrent && !needsNoSlot) {
+                    if (queuedOldestFirst.none { runsBesideQueue(it.extractorSourceUrl, it.downloadMode) }) break
                     continue
                 }
 
@@ -1469,7 +1469,7 @@ object DownloadManagerCore {
                     liveDownloadedBytes = entity.downloadedBytes
                 )
                 startDownloadExecution(domainTask, expectedEpoch = listedEpoch)
-                if (!isLive) activeSlots++
+                if (!needsNoSlot) activeSlots++
             }
             notifyServiceStateChanged()
         }
@@ -1588,19 +1588,14 @@ object DownloadManagerCore {
                 it.status == DownloadStatus.QUEUED ||
                 it.status == DownloadStatus.MERGING
         }
-        val hasPaused = _activeDownloads.value.any { it.status == DownloadStatus.PAUSED }
-
-        val serviceAction = when {
-            hasDownloading || hasPaused -> DownloadForegroundService.ACTION_SYNC_STATE
-            else -> DownloadForegroundService.ACTION_STOP_IF_IDLE
-        }
 
         if (hasDownloading) {
-            ForegroundServiceLauncher.start(ctx, serviceAction)
-        } else if (DownloadForegroundService.isRunning) {
+            ForegroundServiceLauncher.start(ctx, DownloadForegroundService.ACTION_SYNC_STATE)
+        } else if (DownloadForegroundService.isRunning || DownloadForegroundService.isNotificationShown(ctx)) {
+            // Also without the service: it updates or removes what an earlier one left in the notification bar.
             runCatching {
                 ctx.startService(Intent(ctx, DownloadForegroundService::class.java).apply {
-                    action = serviceAction
+                    action = DownloadForegroundService.ACTION_STOP_IF_IDLE
                 })
             }
         }

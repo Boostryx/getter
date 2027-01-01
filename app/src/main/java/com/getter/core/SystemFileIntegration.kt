@@ -174,9 +174,7 @@ object SystemFileIntegration {
             val treeUri = Uri.parse(treeUriString)
             val parentDocUri = resolveOrCreateSafSubfolder(context, treeUri, inside.split('/'))
                 ?: DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
-            val resolvedMime = mimeType.ifBlank {
-                MdmFileUtils.guessMimeTypeFromExtension(sourceFile.extension)
-            }
+            val resolvedMime = typeThatKeepsName(displayName, mimeType)
             createdUri = DocumentsContract.createDocument(
                 resolver,
                 parentDocUri,
@@ -201,6 +199,16 @@ object SystemFileIntegration {
         }
     }
 
+    /**
+     * Android only keeps a name as it is when the type belongs to its ending. Otherwise a second "film.mkv" becomes
+     * "film.mkv (1)", which no player finds.
+     */
+    private fun typeThatKeepsName(name: String, mimeType: String): String {
+        val ending = name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
+        if (ending.isEmpty()) return mimeType.ifBlank { "application/octet-stream" }
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ending) ?: "application/octet-stream"
+    }
+
     fun exportFileToPublicDownloads(
         context: Context,
         sourceFile: File,
@@ -217,7 +225,7 @@ object SystemFileIntegration {
                 put(android.provider.MediaStore.Downloads.DISPLAY_NAME, displayName)
                 put(
                     android.provider.MediaStore.Downloads.MIME_TYPE,
-                    mimeType.ifBlank { MdmFileUtils.guessMimeTypeFromExtension(sourceFile.extension) }
+                    typeThatKeepsName(displayName, mimeType)
                 )
                 put(
                     android.provider.MediaStore.Downloads.RELATIVE_PATH,

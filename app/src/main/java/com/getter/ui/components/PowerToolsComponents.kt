@@ -1226,6 +1226,12 @@ fun PowerNetworkSettingsContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = tr("Loads torrents too: open a magnet link or .torrent file and tap the name of your service."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -1295,6 +1301,8 @@ private fun DebridApiKeyField(
                     }
                 },
                 visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                // Keyboards don't learn or suggest what is typed here.
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )

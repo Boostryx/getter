@@ -219,7 +219,7 @@ private suspend fun DownloadManagerCore.executeSingleStreamOnce(
                     val body = BufferedInputStream(connection.inputStream)
                     // The middle of a file doesn't show what it is, but its beginning was checked before.
                     val isBeginning = !isPartialResponse || currentOffset == 0L
-                    if (isBeginning && PageCheck.saysPage(connection.contentType) &&
+                    if (isBeginning &&
                         !isWebPageName(stagingFile.name.removeSuffix(".part")) &&
                         PageCheck.isPage(
                             url = NetworkConnectionFactory.finalUrlOf(connection) ?: task.url,

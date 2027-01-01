@@ -12,6 +12,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Playlists and batches are one card in your downloads: see their progress, pause, resume, rename or delete them as a whole, or tap to see each download. You can also select downloads and group them yourself.
 - A folder of its own for each file type, such as videos on the SD card and music in your Music folder: Settings > Save Folder > Folders by file type.
 - Save only a part of a video or its sound: set a start and an end, and Getter loads just that part from most sites. Works for single videos, playlists, batches and direct links to video and sound files.
+- Torrents through Real-Debrid and AllDebrid: open a magnet link or .torrent file, tap your service and pick the files. They come as normal downloads, and if the service has to load the torrent first, Getter waits for it.
 - Record live streams: Getter records from now on until the stream ends or you tap "Stop and save". You choose how big a recording may get, and it stops by itself before your storage is full.
 - "Later" for videos and playlists: add them to your downloads now and start them when you want.
 - Choose the language of the sound when a video comes in several, or keep more than one in the same video.
@@ -30,12 +31,18 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - "Open page" no longer leads back to the same window again and again.
 - Files saved to an SD card or another picked folder are sorted into Video, Music and so on again, and playlists and torrents keep their folders there.
 - Some servers refused downloads started in Getter's browser.
+- A file whose name is taken becomes "film (1).mkv" instead of "film.mkv (1)", which players didn't recognise.
 - YouTube videos that started right after they were found could fail with "Download link expired".
 - Links you paste, share or add in a batch use your sign-ins from Getter's browser, so members-only files no longer fail with error 403. Turn this off with "Use my browser sign-in" in Settings > Media Downloads.
 - Sites that hand out a cookie on the way to the file and want it back no longer refuse the download.
 - When a site's storage is switched off, Getter says so instead of calling the link expired.
 - When a download is passed on to another server of the same site, Getter no longer sends it logins and cookies that belong to the first one.
 - Videos with ad breaks or other changes in the middle are saved whole instead of being cut at the first one.
+- A video with pieces that the server doesn't have says so on its card instead of looking complete, and error pages no longer end up inside videos.
+- The last seconds of a stream that ends just as you start the download are no longer missing.
+- Some servers send the whole file for every piece of a video. Getter now loads it once, instead of using many times the data and saving a broken video.
+- A recording can be saved even if Getter was closed right after it began.
+- A sign-in page is no longer saved as a PDF, ZIP or other file, and links without a file no longer give an empty one.
 - Finished videos that a site doesn't mark as finished can be downloaded instead of being called live broadcasts.
 - Videos that a page loads in the background are found in the browser.
 - Songs on many music sites are found in the browser, with their names, even before you play them.
@@ -44,6 +51,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Sound files are saved as sound, whatever their link looks like, and MP3s are no longer converted again.
 - When no video is found behind a link, a button opens the page in Getter's browser, where most videos are found once they play.
 - Long downloads, torrents and seeding no longer stop after 6 hours in the background on Android 15 and newer.
+- The download notification no longer shows a finished download as still running, or stays after a paused download was deleted.
 
 ## [1.1.0] - 2026-12-28
 

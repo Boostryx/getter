@@ -1,5 +1,6 @@
 package com.getter.core
 
+import java.net.HttpURLConnection
 import java.util.concurrent.atomic.AtomicLong
 
 enum class DownloadStatus {
@@ -61,7 +62,10 @@ data class PreFlightProbeResult(
     val isStorageOff: Boolean = false
 ) {
     /** The server answered with an error instead of the file. */
-    val isRefused: Boolean get() = responseCode !in 200..299 && loginSite == null
+    val isRefused: Boolean get() = (responseCode !in 200..299 || isEmptyAnswer) && loginSite == null
+
+    /** The server says that there is nothing to send. An empty file is something else. */
+    val isEmptyAnswer: Boolean get() = responseCode == HttpURLConnection.HTTP_NO_CONTENT || responseCode == HttpURLConnection.HTTP_RESET
 }
 
 enum class DuplicateMatchType {

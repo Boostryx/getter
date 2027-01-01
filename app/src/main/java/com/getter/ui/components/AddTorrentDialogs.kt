@@ -178,6 +178,7 @@ fun AddTorrentPreFlightDialog(
     onDismiss: () -> Unit,
     onAddMagnetWithoutWaiting: (String) -> Unit,
     onRetryMetadata: ((String) -> Unit)? = null,
+    onUseDebrid: (DebridRequest) -> Unit,
     onConfirmStart: (
         preview: TorrentMetadataPreview,
         selectedFileIndices: Set<Int>?,
@@ -250,6 +251,7 @@ fun AddTorrentPreFlightDialog(
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center
                         )
+                        DebridOffer(parseState.rawMagnetUri, onUseDebrid)
                     }
                 },
                 confirmButton = {
@@ -286,6 +288,7 @@ fun AddTorrentPreFlightDialog(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        DebridOffer(parseState.rawMagnetUri, onUseDebrid, Modifier.padding(top = 12.dp))
                     }
                 },
                 confirmButton = {
@@ -324,6 +327,7 @@ fun AddTorrentPreFlightDialog(
             }
             val hasMediaFiles = remember(preview.files) { preview.files.any { it.isMediaFile } }
             val canStart = preview.files.isEmpty() || selectedIndices.isNotEmpty()
+            val hasDebrid = rememberDebridServices().isNotEmpty()
 
             AlertDialog(
                 onDismissRequest = onDismiss,
@@ -384,6 +388,8 @@ fun AddTorrentPreFlightDialog(
                             .fillMaxWidth()
                             .heightIn(max = dialogListMaxHeight)
                     ) {
+                        if (hasDebrid) item(key = "debrid") { DebridOffer(preview, onUseDebrid) }
+
                         item(key = "sequential_toggle") {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),

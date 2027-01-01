@@ -1,6 +1,8 @@
 package com.getter.core
 
 import android.util.Base64
+import com.getter.core.debrid.DebridFailure
+import com.getter.core.debrid.DebridService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1210,12 +1212,25 @@ object DebridClient {
         Result.success(null)
     }
 
+    /** The address of a file that [service] hands out at [link]. */
+    internal suspend fun unlock(service: DebridService, link: String): DebridUnrestrictResult = withContext(Dispatchers.IO) {
+        if (service.savedKey.isEmpty()) throw DebridFailure("${service.label} doesn't accept your key. Check it in Settings.")
+        try {
+            when (service) {
+                DebridService.REAL_DEBRID -> unrestrictWithRealDebrid(link, service.savedKey)
+                DebridService.ALL_DEBRID -> unrestrictWithAllDebrid(link, service.savedKey)
+            }
+        } catch (e: IllegalStateException) {
+            throw DebridFailure("${service.label}: ${e.message}")
+        }
+    }
+
     private fun unrestrictWithRealDebrid(rawUrl: String, apiKey: String): DebridUnrestrictResult {
         var conn: HttpURLConnection? = null
         try {
             val encodedLink = URLEncoder.encode(rawUrl, "UTF-8")
             val bodyBytes = "link=$encodedLink".toByteArray(StandardCharsets.UTF_8)
-            conn = NetworkConnectionFactory.openConnection("https://api.real-debrid.com/rest/1.0/unrestrict/link").apply {
+            conn = NetworkConnectionFactory.openConnection("${DebridService.REAL_DEBRID.api}/unrestrict/link").apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
                 readTimeout = 20_000
@@ -1250,13 +1265,16 @@ object DebridClient {
         var conn: HttpURLConnection? = null
         try {
             val encodedLink = URLEncoder.encode(rawUrl, "UTF-8")
-            val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
-            val endpoint = "https://api.alldebrid.com/v4/link/unlock?agent=Getter&apikey=$encodedKey&link=$encodedLink"
-            conn = NetworkConnectionFactory.openConnection(endpoint).apply {
-                requestMethod = "GET"
+            val bodyBytes = "link=$encodedLink".toByteArray(StandardCharsets.UTF_8)
+            conn = NetworkConnectionFactory.openConnection("${DebridService.ALL_DEBRID.api}/v4/link/unlock").apply {
+                requestMethod = "POST"
                 connectTimeout = 15_000
                 readTimeout = 20_000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer $apiKey")
+                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             }
+            conn.outputStream.use { it.write(bodyBytes) }
             val code = conn.responseCode
             val payload = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()

@@ -132,6 +132,7 @@ internal class LiveRecorder(
     }
 
     @Volatile private var offlineMs = 0L
+    @Volatile private var isStored = false
 
     /** Null when the stream can't be reached any more, although the phone is online. */
     private suspend fun reload(url: String): HlsMediaPlaylist? {
@@ -168,6 +169,10 @@ internal class LiveRecorder(
             pieces.zip(loaded).forEach { (piece, found) -> append(track, piece, found.first, found.second) }
             save()
         }
+        if (!isStored && synchronized(lock) { recording.bytes } > 0) {
+            isStored = true
+            host.onRecordingStored()
+        }
         checkSpace()
         showTime()
     }
@@ -190,7 +195,7 @@ internal class LiveRecorder(
     private suspend fun initName(track: MediaDownloader.Track, init: HlsInit): String {
         inits[init]?.let { return it }
         val bytes = withContext(Dispatchers.IO) {
-            MediaDownloader.retrying(host) { MediaHttp.fetchBytes(init.uri, job.session, init.byteRange?.header, host.taskId, 32 * 1024 * 1024) }
+            MediaDownloader.retrying(host) { MediaHttp.fetchBytes(init.uri, job.session, init.byteRange, host.taskId, 32 * 1024 * 1024) }
         }
         val open = MediaDownloader.unlockInit(job, host, track, init, bytes, folder)
         val name = "init_" + MessageDigest.getInstance("SHA-256").digest(open).take(8).joinToString("") { "%02x".format(it) } + ".mp4"

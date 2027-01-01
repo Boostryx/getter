@@ -87,6 +87,7 @@ class DownloadForegroundService : Service() {
         private const val WAKELOCK_SLICE_TIMEOUT_MS = 15 * 60 * 1000L
         private const val WAKELOCK_RENEW_INTERVAL_MS = 8 * 60 * 1000L
         private const val NOTIFICATION_THROTTLE_MS = 1_000L
+        private const val RESUMED_GRACE_MS = 1_000L
 
         private const val STANDBY_MAX_MS = 60 * 60 * 1000L
 
@@ -99,6 +100,12 @@ class DownloadForegroundService : Service() {
         // minutes. It fires only if the process died, so an idle Getter has no alarm at all.
         private const val RECOVERY_CHECK_DELAY_MS = 10 * 60 * 1000L
         private const val RECOVERY_REARM_INTERVAL_MS = 3 * 60 * 1000L
+
+        /** Whether the notification is there. The one for paused downloads stays after the service has stopped. */
+        fun isNotificationShown(context: Context): Boolean = runCatching {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .activeNotifications.any { it.id == NOTIFICATION_ID }
+        }.getOrDefault(false)
 
         fun ensureNotificationChannels(context: Context) {
             val nm = context.applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -356,7 +363,9 @@ class DownloadForegroundService : Service() {
     // startForegroundService Android then crashes the app for never calling startForeground.
     private var lastStartId = 0
     private var recoveryArmedAtMs = 0L
+    /** Until then (in [SystemClock.elapsedRealtime]) the service stays although nothing runs yet. 0 when it doesn't wait. */
     private var resumeGraceDeadlineMs = 0L
+    private var hasResumed = false
     private var standbyStartedMs = 0L
     private var lastNotificationUpdateMs = 0L
     private var lastNotificationFingerprint: String = ""
@@ -473,18 +482,9 @@ class DownloadForegroundService : Service() {
         when (action) {
             ACTION_ENSURE_FOREGROUND -> {
                 if (!isForegroundStarted) {
-                    promoteToForeground(buildSyncPlaceholderNotification())
+                    promoteToForeground(buildCurrentStateNotification())
                 }
-                resumeGraceDeadlineMs = System.currentTimeMillis() + 6_000L
-                resumeGraceJob?.cancel()
-                resumeGraceJob = serviceScope.launch {
-                    delay(6_200L)
-                    evaluateLifecycleAndNotification(
-                        tasks = DownloadManagerCore.activeDownloads.value,
-                        torrents = TorrentEngineManager.torrents.value,
-                        forceUpdate = true
-                    )
-                }
+                waitForResume(6_000L)
                 // Running in the foreground now, so transfers the last process left running can continue.
                 val canRun = isForegroundStarted
                 DownloadManagerCore.resumePendingBackgroundWork(resumeInterrupted = canRun)
@@ -507,18 +507,9 @@ class DownloadForegroundService : Service() {
             }
             ACTION_RESUME -> {
                 if (!isForegroundStarted) {
-                    promoteToForeground(buildSyncPlaceholderNotification())
+                    promoteToForeground(buildCurrentStateNotification())
                 }
-                resumeGraceDeadlineMs = System.currentTimeMillis() + 2_500L
-                resumeGraceJob?.cancel()
-                resumeGraceJob = serviceScope.launch {
-                    delay(2_600L)
-                    evaluateLifecycleAndNotification(
-                        tasks = DownloadManagerCore.activeDownloads.value,
-                        torrents = TorrentEngineManager.torrents.value,
-                        forceUpdate = true
-                    )
-                }
+                waitForResume(2_500L)
                 if (!targetTaskId.isNullOrBlank()) {
                     if (targetTaskId.startsWith("torrent:")) {
                         TorrentEngineManager.resumeTorrent(targetTaskId.removePrefix("torrent:"))
@@ -592,30 +583,11 @@ class DownloadForegroundService : Service() {
                 val allTasks = DownloadManagerCore.activeDownloads.value
                 val allTorrents = TorrentEngineManager.torrents.value
                 if (!isForegroundStarted) {
-                    val activeTasks = allTasks.filter {
-                        it.status == DownloadStatus.DOWNLOADING ||
-                            it.status == DownloadStatus.QUEUED ||
-                            it.status == DownloadStatus.MERGING
-                    }
-                    val pausedTasks = allTasks.filter { it.status == DownloadStatus.PAUSED }
-                    val activeTorrents = allTorrents.filter { it.status.isActiveTransfer }
-                    val pausedTorrents = allTorrents.filter { it.status == TorrentStatusState.PAUSED }
-                    if (activeTasks.isNotEmpty() || activeTorrents.isNotEmpty()) {
+                    if (hasRunnableWork()) {
                         acquireHardwareLocks()
                         startWakeLockWatchdog()
-                        val (notification, fingerprint) = buildRichNotification(
-                            activeTasks = activeTasks,
-                            pausedTasks = pausedTasks,
-                            activeTorrents = activeTorrents,
-                            pausedTorrents = pausedTorrents,
-                            isPausedState = false
-                        )
-                        lastNotificationFingerprint = fingerprint
-                        lastNotificationUpdateMs = System.currentTimeMillis()
-                        promoteToForeground(notification)
-                    } else {
-                        promoteToForeground(buildSyncPlaceholderNotification())
                     }
+                    promoteToForeground(buildCurrentStateNotification())
                 }
                 evaluateLifecycleAndNotification(allTasks, allTorrents, forceUpdate = true)
             }
@@ -687,6 +659,37 @@ class DownloadForegroundService : Service() {
         wakeLockWatchdogJob = null
     }
 
+    /** Keeps the service for [ms], because transfers that are about to go on don't count as running yet. */
+    private fun waitForResume(ms: Long) {
+        resumeGraceDeadlineMs = SystemClock.elapsedRealtime() + ms
+        hasResumed = false
+        endWaitAfter(ms)
+    }
+
+    private fun endWaitAfter(ms: Long) {
+        resumeGraceJob?.cancel()
+        resumeGraceJob = serviceScope.launch {
+            delay(ms)
+            resumeGraceDeadlineMs = 0L
+            evaluateLifecycleAndNotification(
+                tasks = DownloadManagerCore.activeDownloads.value,
+                torrents = TorrentEngineManager.torrents.value,
+                forceUpdate = true
+            )
+        }
+    }
+
+    private fun isWaitingForResume(): Boolean {
+        val left = resumeGraceDeadlineMs - SystemClock.elapsedRealtime()
+        if (left <= 0L) return false
+        // Something did run and is done already, so waiting longer would only show it as if it still ran.
+        if (hasResumed && left > RESUMED_GRACE_MS) {
+            resumeGraceDeadlineMs -= left - RESUMED_GRACE_MS
+            endWaitAfter(RESUMED_GRACE_MS)
+        }
+        return true
+    }
+
     private fun evaluateLifecycleAndNotification(
         tasks: List<DownloadTask>,
         torrents: List<TorrentTask>,
@@ -705,6 +708,7 @@ class DownloadForegroundService : Service() {
 
         when {
             activeTasks.isNotEmpty() || activeTorrents.isNotEmpty() -> {
+                hasResumed = true
                 val now = System.currentTimeMillis()
                 val isBatterySaver = UserPreferencesManager.batterySaverEnabled.value
                 val minIntervalMs = if (isBatterySaver) 2_000L else NOTIFICATION_THROTTLE_MS
@@ -750,7 +754,7 @@ class DownloadForegroundService : Service() {
                 promoteToForeground(notification)
             }
             pausedTasks.isNotEmpty() || pausedTorrents.isNotEmpty() -> {
-                if (System.currentTimeMillis() < resumeGraceDeadlineMs) return
+                if (isWaitingForResume()) return
                 pendingTrailingUpdateJob?.cancel()
                 stopWakeLockWatchdog()
                 releaseHardwareLocks()
@@ -811,7 +815,7 @@ class DownloadForegroundService : Service() {
                 stopIfNoNewerStart()
             }
             else -> {
-                if (System.currentTimeMillis() < resumeGraceDeadlineMs) return
+                if (isWaitingForResume()) return
                 pendingTrailingUpdateJob?.cancel()
                 standbyStartedMs = 0L
                 lastNotificationFingerprint = ""
@@ -869,13 +873,16 @@ class DownloadForegroundService : Service() {
                 it.status == DownloadStatus.MERGING
         }
         val activeTorrents = allTorrents.filter { it.status.isActiveTransfer }
-        if (activeTasks.isEmpty() && activeTorrents.isEmpty()) return buildSyncPlaceholderNotification()
+        val pausedTasks = allTasks.filter { it.status == DownloadStatus.PAUSED }
+        val pausedTorrents = allTorrents.filter { it.status == TorrentStatusState.PAUSED }
+        val isIdle = activeTasks.isEmpty() && activeTorrents.isEmpty()
+        if (isIdle && pausedTasks.isEmpty() && pausedTorrents.isEmpty()) return buildSyncPlaceholderNotification()
         val (notification, fingerprint) = buildRichNotification(
             activeTasks = activeTasks,
-            pausedTasks = allTasks.filter { it.status == DownloadStatus.PAUSED },
+            pausedTasks = pausedTasks,
             activeTorrents = activeTorrents,
-            pausedTorrents = allTorrents.filter { it.status == TorrentStatusState.PAUSED },
-            isPausedState = false
+            pausedTorrents = pausedTorrents,
+            isPausedState = isIdle
         )
         lastNotificationFingerprint = fingerprint
         lastNotificationUpdateMs = System.currentTimeMillis()

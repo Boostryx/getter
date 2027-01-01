@@ -429,6 +429,44 @@ class MediaCoreTest {
     }
 
     @Test
+    fun aListThatMovedOnKeepsItsFirstPieces() {
+        val first = playlist("#EXTINF:4,\n1.ts\n#EXTINF:4,\n2.ts\n#EXTINF:4,\n3.ts\n")
+        val later = playlist("#EXT-X-MEDIA-SEQUENCE:2\n#EXTINF:4,\n3.ts\n#EXTINF:4,\n4.ts\n#EXT-X-ENDLIST\n").withDropped(first)
+        assertEquals(listOf("1.ts", "2.ts", "3.ts", "4.ts"), later.segments.map { it.uri.substringAfterLast('/') })
+        assertEquals(listOf(0, 1, 2, 3), later.segments.map { it.index })
+        assertFalse(later.isLive)
+        assertEquals(first, first.withDropped(first))
+    }
+
+    @Test
+    fun cutsAPieceOutOfAWholeFile() {
+        val file = java.io.File.createTempFile("whole", null).apply { deleteOnExit(); writeBytes(ByteArray(300_000) { (it % 251).toByte() }) }
+        val target = java.io.File.createTempFile("piece", null).apply { deleteOnExit() }
+        val range = HlsByteRange(100_000, 150_000)
+        val expected = ByteArray(150_000) { ((it + 100_000) % 251).toByte() }
+        assertTrue(WholeFile.has(file, range))
+        assertTrue(WholeFile.cut(file, range, target))
+        assertArrayEquals(expected, target.readBytes())
+        val out = java.io.ByteArrayOutputStream()
+        file.inputStream().use { WholeFile.cut(it, range, out) }
+        assertArrayEquals(expected, out.toByteArray())
+        assertFalse(WholeFile.has(file, HlsByteRange(200_000, 150_000)))
+        assertFalse("nothing there", WholeFile.cut(file, HlsByteRange(300_000, 10), target))
+    }
+
+    @Test
+    fun readsWhichPartAServerSent() {
+        assertEquals(500L, HlsByteRange.startIn("bytes 500-999/2000"))
+        assertNull(HlsByteRange.startIn(null))
+        assertNull(HlsByteRange.startIn("bytes */2000"))
+    }
+
+    @Test
+    fun fewPiecesMayBeMissing() {
+        assertEquals(listOf(0, 1, 1, 2, 2, 10), listOf(3, 4, 6, 8, 100, 1000).map(MediaDownloader::mostMissing))
+    }
+
+    @Test
     fun aPlaylistThatStoppedGrowingHasEnded() {
         val first = playlist("#EXTINF:4,\n1.ts?token=a\n#EXTINF:3,\n2.ts?token=a\n")
         assertTrue(playlist("#EXTINF:4,\n1.ts?token=b\n#EXTINF:3,\n2.ts?token=b\n").hasSameEndAs(first))

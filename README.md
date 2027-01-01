@@ -62,7 +62,8 @@ No ads. No tracking. No paywalls.
 **Debrid support**
 - Works with your own Real-Debrid or AllDebrid account
 - Links from Rapidgator, 1Fichier, Mega, Turbobit, Nitroflare and 15 other file hosts download through it automatically
-- Add your key in **Settings > Network, Schedule & Advanced**. Magnet links use the built-in torrent client
+- Magnet links and .torrent files can go through it too, or use the built-in torrent client
+- Add your key in **Settings > Network, Schedule & Advanced**
 
 **Search**
 - Finds apps, books, papers, videos, music, pictures and torrents in one search, and downloads them

@@ -17,6 +17,12 @@ internal object PageCheck {
         "txt", "srt", "vtt", "ass", "ssa", "sub", "lrc", "csv", "tsv", "json", "log", "md", "nfo", "ini", "cfg", "conf",
         "yaml", "yml", "toml", "sql", "sh", "bat", "ps1", "py", "java", "kt", "c", "h", "cpp", "m3u", "m3u8", "cue", "pem"
     )
+    // Not "doc" or "xls": some sites make those out of a page on purpose.
+    private val neverPages = setOf(
+        "pdf", "epub", "docx", "xlsx", "pptx", "zip", "rar", "7z", "gz", "tgz", "xz", "bz2", "tar", "iso", "img", "apk", "apks", "xapk", "apkm",
+        "exe", "msi", "dmg", "deb", "rpm", "jar", "mp4", "mkv", "webm", "avi", "mov", "m4v", "mp3", "m4a", "flac", "ogg", "opus", "wav", "aac",
+        "jpg", "jpeg", "png", "gif", "webp", "torrent"
+    )
     private val fileStarts = listOf("%PDF-", "{\\rtf", "WEBVTT", "#EXTM3U", "#!/")
     private val pageStarts = listOf("<!doctype html", "<html", "<head", "<body", "<script")
     private val checkPages = listOf("just a moment...", "attention required! | cloudflare", "cf-browser-verification")
@@ -30,14 +36,18 @@ internal object PageCheck {
      * the server gives the file, which it only does for something that is meant to be saved.
      */
     fun isPage(url: String, contentType: String?, contentEncoding: String?, fileName: String?, head: ByteArray): Boolean {
-        if (!fileName.isNullOrBlank()) return false
         val isPacked = !contentEncoding.isNullOrBlank() && !contentEncoding.trim().equals("identity", ignoreCase = true)
+        // Whatever the server calls it, a PDF or a ZIP never begins like a page. Mostly it is a page to sign in.
+        if (!isPacked && endingOf(fileName?.ifBlank { null } ?: url) in neverPages && startsLikePage(head)) return true
+        if (!fileName.isNullOrBlank()) return false
         return when (if (isPacked) Content.UNCLEAR else contentOf(head)) {
             Content.FILE -> false
             Content.PAGE -> saysPage(contentType) || typeOf(contentType) in vagueTypes
             Content.UNCLEAR -> saysPage(contentType) && !(isTextFile(url) && head.isNotEmpty() && !hasPageTags(head))
         }
     }
+
+    fun startsLikePage(head: ByteArray): Boolean = contentOf(head) == Content.PAGE
 
     /** Reads the beginning without using it up. */
     fun peek(input: BufferedInputStream): ByteArray {
@@ -70,8 +80,10 @@ internal object PageCheck {
         return listOf("<html", "<head", "<body", "<div", "<title", "<meta").any { it in lower }
     }
 
-    private fun isTextFile(url: String): Boolean =
-        url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT) in textFiles
+    private fun isTextFile(url: String): Boolean = endingOf(url) in textFiles
+
+    private fun endingOf(url: String): String =
+        url.substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "").lowercase(Locale.ROOT)
 
     private fun typeOf(contentType: String?): String = contentType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
 }

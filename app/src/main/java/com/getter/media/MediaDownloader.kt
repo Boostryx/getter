@@ -24,6 +24,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import com.getter.core.FilePreallocator
+import com.getter.core.PageCheck
 import com.getter.core.UserPreferencesManager
 import com.getter.core.cleanMediaTitle
 import java.io.IOException
@@ -62,6 +63,10 @@ interface MediaTransferHost {
     fun onRecording(isGoingWell: Boolean)
     /** The recording ended by itself, for this reason. */
     fun onRecordingStopped(reason: String)
+    /** The server didn't have [seconds] of the video. */
+    fun onGaps(seconds: Double)
+    /** The first pieces of a recording are stored. */
+    fun onRecordingStored()
     fun onFinalizing(message: String)
     fun currentLimitKbps(): Int
     suspend fun awaitNetwork()
@@ -233,6 +238,7 @@ object MediaDownloader {
             val o = JSONObject(assembled.readText())
             val more = o.optJSONArray("more")
             cutter?.startSec = o.getDouble("from")
+            if (o.optDouble("gaps", 0.0) > 0) host.onGaps(o.getDouble("gaps"))
             listOf(o.getString("v"), o.optString("a")).plus((0 until (more?.length() ?: 0)).map { more!!.getString(it) })
                 .filter { it.isNotBlank() }.map { File(it) }
         }.getOrNull()?.takeIf { files -> files.all { it.length() > 0L } }
@@ -269,28 +275,34 @@ object MediaDownloader {
                 host.setStage("Checking whether this is still live…")
                 val ended = coroutineScope {
                     tracks.zip(listOf(job.url) + soundUrls).map { (track, url) ->
-                        async { hasEnded(track.playlist, url, job, host) }
+                        async { endedList(track.playlist, url, job, host) }
                     }.awaitAll()
                 }
-                if (false in ended) {
+                if (null in ended) {
                     if (cutter != null) throw MediaFailure("This is live right now, so a part of it can't be saved yet")
                     return finishHls(job, host, record(tracks, soundUrls.firstOrNull()), subtitles, cutter, onSubtitlesLeftOut)
                 }
+                tracks = tracks.zip(ended.filterNotNull()) { track, playlist -> track.copy(playlist = playlist) }
+                if (tracks.any { it.playlist.hasDrm }) throw MediaFailure("This video is copy-protected and can't be downloaded")
             }
             val pieces = cutter?.let { piecesFor(it.clip, tracks) }
             if (pieces != null) tracks = tracks.zip(pieces) { track, needed -> track.copy(playlist = needed.playlist) }
             discardMismatchedPieces(work, tracks)
             downloadSegments(job, host, work, tracks)
+            WholeFile.deleteIn(work)
+            val missingSec = tracks.maxOf { missingSeconds(work, it) }
+            if (missingSec > 0) host.onGaps(missingSec)
             host.onFinalizing("Putting the video pieces together…")
             val joinedPieces = tracks.map { assemble(host, work, it) }
             val files = if (cutter != null && pieces != null) cutter.cutPieces(joinedPieces, pieces) else joinedPieces
-            assembled.writeText(assembledJson(files, cutter))
+            assembled.writeText(assembledJson(files, cutter, missingSec))
             files
         }
         return finishHls(job, host, outs, subtitles, cutter, onSubtitlesLeftOut)
     }
 
-    private fun assembledJson(files: List<File>, cutter: MediaCutter?): String = JSONObject().apply {
+    private fun assembledJson(files: List<File>, cutter: MediaCutter?, missingSec: Double = 0.0): String = JSONObject().apply {
+        if (missingSec > 0) put("gaps", missingSec)
         cutter?.let { put("from", it.startSec) }
         put("v", files[0].absolutePath)
         files.getOrNull(1)?.let { put("a", it.absolutePath) }
@@ -332,10 +344,11 @@ object MediaDownloader {
 
     /**
      * Many finished videos lack the mark that says so. A live playlist grows with every piece, so one that stays the
-     * same for longer than a piece lasts has ended.
+     * same for longer than a piece lasts has ended. Returns all its pieces, also those that came at the very end, or
+     * null if it goes on.
      */
-    private suspend fun hasEnded(playlist: HlsMediaPlaylist, url: String, job: MediaJob, host: MediaTransferHost): Boolean {
-        if (!playlist.isLive) return true
+    private suspend fun endedList(playlist: HlsMediaPlaylist, url: String, job: MediaJob, host: MediaTransferHost): HlsMediaPlaylist? {
+        if (!playlist.isLive) return playlist
         val longest = maxOf(playlist.targetDurationSec, playlist.segments.maxOf { it.durationSec })
         delay((longest * 1_600).toLong().coerceIn(4_000L, 60_000L))
         val now = try {
@@ -344,9 +357,13 @@ object MediaDownloader {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't check whether a stream has ended: $e")
-            return false
+            return null
         }
-        return !now.isLive || now.hasSameEndAs(playlist)
+        return when {
+            !now.isLive -> now.withDropped(playlist)
+            now.hasSameEndAs(playlist) -> playlist
+            else -> null
+        }
     }
 
     private val trackDir = Regex("v|a\\d*")
@@ -378,14 +395,15 @@ object MediaDownloader {
             File(work, t.dir).mkdirs()
             for (s in t.playlist.segments) {
                 val f = segFile(work, t, s.index)
-                if (f.exists()) { doneBytes += f.length(); doneCount++ } else pending += t to s
+                // An empty one marks a piece that was missing. The server may have it by now.
+                if (f.length() > 0L) { doneBytes += f.length(); doneCount++ } else pending += t to s
             }
             val inits = t.playlist.segments.mapNotNull { it.init }.distinct()
             inits.forEachIndexed { n, init ->
                 val f = initFile(work, t, n)
                 if (!f.exists()) {
                     val bytes = withContext(Dispatchers.IO) {
-                        retrying(host) { MediaHttp.fetchBytes(init.uri, job.session, init.byteRange?.header, host.taskId, 32 * 1024 * 1024) }
+                        retrying(host) { MediaHttp.fetchBytes(init.uri, job.session, init.byteRange, host.taskId, 32 * 1024 * 1024) }
                     }
                     writeAtomically(f, unlockInit(job, host, t, init, bytes, File(work, t.dir)))
                 }
@@ -415,7 +433,7 @@ object MediaDownloader {
                     val f = segFile(work, track, seg.index)
                     val written = fetchSegment(job, host, seg, f, keyCache, keyLock)
                     if (written < 0) {
-                        if (skipped.incrementAndGet() > maxOf(2, totalSegments / 100)) {
+                        if (skipped.incrementAndGet() > mostMissing(totalSegments)) {
                             throw MediaFailure("Too many parts of this video are missing on the server, so it can't be completed")
                         }
                         writeAtomically(f, ByteArray(0))
@@ -427,6 +445,12 @@ object MediaDownloader {
             }
         }
     }
+
+    /** A video with a small gap is better than none, but not one that is mostly gaps. */
+    internal fun mostMissing(pieces: Int): Int = minOf(maxOf(2, pieces / 100), pieces / 4)
+
+    private fun missingSeconds(work: File, track: Track): Double =
+        track.playlist.segments.sumOf { if (segFile(work, track, it.index).length() == 0L) it.durationSec else 0.0 }
 
     /** In some encrypted streams the start block is encrypted like the pieces. */
     internal suspend fun unlockInit(job: MediaJob, host: MediaTransferHost, track: Track, init: HlsInit, bytes: ByteArray, folder: File): ByteArray {
@@ -465,24 +489,11 @@ object MediaDownloader {
             var counted = 0L
             var conn: HttpURLConnection? = null
             try {
-                conn = MediaHttp.open(seg.uri, job.session, range = seg.byteRange?.header, taskId = host.taskId)
-                val code = conn.responseCode
-                if (code == 404 || code == 400) {
-                    if (attempt >= 3) return -1L
-                    throw IOException("HTTP $code for a segment")
-                }
-                if (code == 401 || code == 403 || code == 410) {
-                    forbiddenSeen++
-                    if (forbiddenSeen >= 2) MediaHttp.checkResponse(conn, "a stream segment")
-                    throw IOException("HTTP $code for a segment")
-                }
-                if (code == 429 || code == 503) throw IOException("HTTP $code (server busy)")
-                MediaHttp.checkResponse(conn, "a stream segment")
-                FileOutputStream(raw).use { out ->
-                    conn.inputStream.use { input ->
+                suspend fun receive(from: HttpURLConnection, to: File, most: Long) = FileOutputStream(to).use { out ->
+                    from.inputStream.use { input ->
                         val buf = ByteArray(128 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
+                        while (counted < most) {
+                            val n = input.read(buf, 0, minOf(buf.size.toLong(), most - counted).toInt())
                             if (n < 0) break
                             out.write(buf, 0, n)
                             counted += n
@@ -490,6 +501,51 @@ object MediaDownloader {
                             host.onBytes(n)
                         }
                     }
+                }
+                val range = seg.byteRange
+                val whole = range?.let { WholeFile.of(target.parentFile!!.parentFile!!, seg.uri) }
+                val isLoaded = range != null && whole != null && WholeFile.has(whole, range)
+                if (!isLoaded) conn = MediaHttp.open(seg.uri, job.session, range = range?.header, taskId = host.taskId)
+                val code = conn?.responseCode ?: 200
+                if (code == 404 || code == 400) {
+                    if (attempt >= 3) return -1L
+                    throw IOException("HTTP $code for a segment")
+                }
+                if (code == 401 || code == 403 || code == 410) {
+                    forbiddenSeen++
+                    if (forbiddenSeen >= 2) conn?.let { MediaHttp.checkResponse(it, "a stream segment") }
+                    throw IOException("HTTP $code for a segment")
+                }
+                if (code == 429 || code == 503) throw IOException("HTTP $code (server busy)")
+                conn?.let { MediaHttp.checkResponse(it, "a stream segment") }
+                val isJustThePiece = range != null && range.offset == 0L && conn?.contentLengthLong == range.length
+                if (range != null && whole != null && code == 200 && !isJustThePiece) {
+                    MediaHttp.release(conn, host.taskId)
+                    // One at a time, so that the others find it loaded.
+                    keyLock.withLock {
+                        if (!WholeFile.has(whole, range)) {
+                            val all = MediaHttp.open(seg.uri, job.session, taskId = host.taskId)
+                            conn = all
+                            MediaHttp.checkResponse(all, "a stream segment")
+                            val unfinished = File(whole.path + ".part")
+                            receive(all, unfinished, Long.MAX_VALUE)
+                            if (!unfinished.renameTo(whole)) throw IOException("Couldn't write ${whole.name}")
+                        }
+                    }
+                    if (!WholeFile.cut(whole, range, raw)) return -1L
+                } else {
+                    val from = conn ?: throw IOException("No connection")
+                    val start = HlsByteRange.startIn(from.getHeaderField("Content-Range"))
+                    if (range != null && start != null && start != range.offset) throw IOException("The server sent another part of the file")
+                    receive(from, raw, range?.length ?: Long.MAX_VALUE)
+                }
+                if (isWebPage(raw)) {
+                    if (attempt >= 3) {
+                        host.counter.addAndGet(-counted)
+                        raw.delete()
+                        return -1L
+                    }
+                    throw IOException("The server sent a web page for a segment")
                 }
                 val key = seg.key?.takeIf { it.isAes128 }
                 val written = finishSegment(job, host, raw, target, seg, key, keyCache, keyLock)
@@ -521,6 +577,17 @@ object MediaDownloader {
                 MediaHttp.release(conn, host.taskId)
             }
         }
+    }
+
+    /** Whether [file] is an error page. Some servers put a little other content before the real one, so the start isn't enough. */
+    private fun isWebPage(file: File): Boolean = RandomAccessFile(file, "r").use { f ->
+        val start = ByteArray(minOf(f.length(), PageCheck.HEAD_BYTES.toLong()).toInt())
+        f.readFully(start)
+        if (!PageCheck.startsLikePage(start)) return false
+        val head = ByteArray(minOf(f.length(), 2L * 1024 * 1024).toInt())
+        f.seek(0)
+        f.readFully(head)
+        SegmentRepair.mediaStartOffset(head) == 0
     }
 
     private suspend fun finishSegment(
