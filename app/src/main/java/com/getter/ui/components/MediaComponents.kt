@@ -83,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.core.DownloadManagerCore
+import com.getter.core.ErrorNotices
 import com.getter.core.MdmFileUtils
 import com.getter.media.AudioOutputFormat
 import com.getter.media.MediaClip
@@ -326,7 +327,7 @@ fun MediaFinderSheet(
             }
             if (playlist == listed) playlist = merged
         } else {
-            Toast.makeText(context, trDynamic(result.error ?: "No playlist was found at this link"), Toast.LENGTH_LONG).show()
+            ErrorNotices.show(context, trDynamic(result.error ?: "No playlist was found at this link"))
         }
         loadMoreFrom = null
     }
@@ -351,7 +352,7 @@ fun MediaFinderSheet(
             playlist = found
             showPlaylist = true
         } else {
-            Toast.makeText(context, trDynamic(result.error ?: "No playlist was found at this link"), Toast.LENGTH_LONG).show()
+            ErrorNotices.show(context, trDynamic(result.error ?: "No playlist was found at this link"))
         }
         openingPlaylistUrl = null
     }
@@ -514,7 +515,7 @@ fun MediaFinderSheet(
                                         Toast.makeText(context, tr("{0}. Searching again…", it), Toast.LENGTH_SHORT).show()
                                         runNonce++
                                     }.onFailure {
-                                        Toast.makeText(context, it.message?.let { m -> trDynamic(m) } ?: tr("Couldn't update the video tools"), Toast.LENGTH_LONG).show()
+                                        ErrorNotices.show(context, it.message?.let { m -> trDynamic(m) } ?: tr("Couldn't update the video tools"))
                                     }
                                 }
                             }
@@ -1073,7 +1074,7 @@ fun MediaSettingsPanel() {
                         Button(onClick = {
                             scope.launch {
                                 val r = MediaRuntime.updateYtdlp(context, channel)
-                                Toast.makeText(context, r.fold({ trDynamic(it) }, { it.message?.let { m -> trDynamic(m) } ?: tr("Update failed") }), Toast.LENGTH_LONG).show()
+                                ErrorNotices.show(context, r.fold({ trDynamic(it) }, { it.message?.let { m -> trDynamic(m) } ?: tr("Update failed") }))
                             }
                         }) {
                             Icon(Icons.Default.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))

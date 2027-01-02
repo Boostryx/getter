@@ -23,6 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import com.getter.core.ReadableIOException
 import com.getter.core.FilePreallocator
 import com.getter.core.PageCheck
 import com.getter.core.UserPreferencesManager
@@ -1279,7 +1280,7 @@ object MediaDownloader {
             return MediaLinkExpiredException(403, "The site refused the download link; it will be fetched again from the page")
         }
         val friendly = MediaExtractor.friendlyYtdlpError(raw)
-        return if (MediaExtractor.isLastingYtdlpError(raw)) MediaFailure(friendly) else IOException(friendly, cause)
+        return if (MediaExtractor.isLastingYtdlpError(raw)) MediaFailure(friendly, cause) else ReadableIOException(friendly, cause)
     }
 
     private fun writeCookies(ctx: Context, url: String, cookies: String, work: File): File? {

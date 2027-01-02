@@ -10,7 +10,7 @@ import java.util.Locale
 
 class MediaLinkExpiredException(val httpCode: Int, message: String) : IOException(message)
 
-class MediaFailure(message: String) : Exception(message)
+class MediaFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 object MediaHttp {
     private const val MAX_TEXT_BYTES = 16 * 1024 * 1024

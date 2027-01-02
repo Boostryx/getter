@@ -225,7 +225,7 @@ internal fun DownloadManagerCore.toastOnMain(message: String) {
 
 // The finished file couldn't be copied out of app storage, so it isn't where the user will look.
 internal fun DownloadManagerCore.warnExportFailed(title: String) {
-    toastOnMain(tr("Couldn't copy \u201C{0}\u201D to your save folder. It's kept in Getter's app storage.", title))
+    ErrorNotices.show(appContext ?: return, tr("Couldn't copy \u201C{0}\u201D to your save folder. It's kept in Getter's app storage.", title))
 }
 
 private fun DownloadManagerCore.warnStorageFallback(configuredRoot: File) {

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.core.DownloadManagerCore
+import com.getter.core.DownloadProblem
 import com.getter.core.MdmFileUtils
 import com.getter.core.UserPreferencesManager
 import com.getter.core.debrid.DebridBusy
@@ -58,7 +59,6 @@ import com.getter.core.debrid.DebridTorrentId
 import com.getter.core.debrid.DebridTorrents
 import com.getter.core.enqueueDebridFiles
 import com.getter.core.enqueueDebridTorrent
-import com.getter.core.formatFriendlyError
 import com.getter.core.takeBackDebridTorrent
 import com.getter.core.tr
 import com.getter.core.trDynamic
@@ -304,4 +304,4 @@ private suspend fun askService(request: DebridRequest, linkName: String, onAdded
     DebridStep.Failed(problemText(e))
 }
 
-private fun problemText(e: Exception): String = if (e is DebridBusy) e.message.orEmpty() else formatFriendlyError(e)
+private fun problemText(e: Exception): String = if (e is DebridBusy) e.message.orEmpty() else DownloadProblem.reasonOf(e)

@@ -72,7 +72,7 @@ internal fun AboutUpdatesSettingsCard(
             is AppUpdateState.Available -> tr("Update available: v{0}", appUpdateState.release.versionName)
             is AppUpdateState.Downloading -> tr("Downloading v{0}…", appUpdateState.release.versionName)
             is AppUpdateState.ReadyToInstall -> tr("Downloaded v{0} — ready to install", appUpdateState.release.versionName)
-            is AppUpdateState.Error -> appUpdateState.message
+            is AppUpdateState.Error -> trDynamic(appUpdateState.message)
             AppUpdateState.Idle -> {
                 if (!AppUpdateManager.isUpdateFeedConfigured()) {
                     tr("Update feed URL not configured in build yet")

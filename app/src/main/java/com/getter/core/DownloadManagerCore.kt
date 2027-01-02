@@ -1150,6 +1150,7 @@ object DownloadManagerCore {
         taskTokenBuckets.remove(id)
         runtimeOverlays.remove(id)
         hasExplicitTitle.remove(id)
+        appContext?.let { FailureLog.forget(it, listOf(id)) }
         autoResumeReasons.remove(id)
         bypassDataLimitsTaskIds.remove(id)
         autoRefreshAttemptsByTaskId.remove(id)
@@ -1224,6 +1225,7 @@ object DownloadManagerCore {
     fun deleteAllDownloads(deleteFilesFromStorage: Boolean = true) {
         val tasksSnapshot = _activeDownloads.value.toList()
         val taskIds = tasksSnapshot.map { it.id }.toSet()
+        appContext?.let { FailureLog.forget(it, taskIds) }
 
         val inFlightJobs = ArrayList<Job>()
         taskIds.forEach { id ->

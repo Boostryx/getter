@@ -127,7 +127,7 @@ object AppUpdateManager {
                 onFailure = { error ->
                     if (manual) {
                         _state.value = AppUpdateState.Error(
-                            error.message?.ifBlank { tr("Unable to check for updates") } ?: tr("Unable to check for updates")
+                            DownloadProblem.messageOf(error) ?: tr("Unable to check for updates")
                         )
                     } else {
                         _state.value = AppUpdateState.Idle
@@ -168,7 +168,7 @@ object AppUpdateManager {
                 onFailure = { err ->
                     withContext(Dispatchers.IO) { runCatching { destFile.delete() } }
                     _state.value = AppUpdateState.Error(
-                        message = err.message?.ifBlank { tr("Failed to download update APK") }
+                        message = DownloadProblem.messageOf(err)
                             ?: tr("Failed to download update APK"),
                         lastRelease = release
                     )

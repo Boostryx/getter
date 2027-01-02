@@ -23,8 +23,10 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Finished sound files show how good they are, such as "Opus · 129 kbps".
 - Playlists and batches save sound in the best quality the site has. Pick M4A if your player needs it, or MP3 as before.
 - Batch downloads take links to videos, playlists and YouTube channels too, all in one quality you pick. Links you already have are left unticked.
+- When a download fails, Getter says in plain words what went wrong and what you can do. Tap the message to read all of it, see technical details and copy them for a report. The copied text has no links or file names.
 
 ### Fixed
+- Long error messages were cut off on download cards, and after two lines at the bottom of the screen on Android 12 and newer.
 - APKs and other files are no longer taken for web pages when a server labels them wrongly.
 - When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.
 - Holding a link to a video in the browser and tapping "Download with Getter" finds the video instead of calling it a web page.

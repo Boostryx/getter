@@ -30,7 +30,9 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import com.getter.core.DownloadProblem
 import com.getter.core.tr
+import com.getter.core.trDynamic
 
 object MediaRuntime {
     private const val TAG = "GetterMedia"
@@ -157,7 +159,7 @@ object MediaRuntime {
             m.contains("rate limit", true) || m.contains("403") -> tr("GitHub is limiting requests, try again later")
             t is YtdlpBusyException -> tr("a video is still being read or downloaded, try again when it finishes")
             m.isBlank() -> t.javaClass.simpleName
-            else -> m.take(120)
+            else -> trDynamic(DownloadProblem.messageOf(t))
         }
     }
 

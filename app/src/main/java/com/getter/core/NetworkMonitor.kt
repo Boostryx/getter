@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import com.getter.media.MediaFailure
 import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -206,7 +207,8 @@ object NetworkMonitor {
     }
 
     fun isTransientNetworkError(error: Throwable): Boolean {
-        if (error is ExpiredDownloadUrlException) return false
+        // A video that can't be saved stays like that, whatever its cause mentions.
+        if (error is ExpiredDownloadUrlException || error is MediaFailure) return false
         if (isLocalStorageError(error)) return false
         if (error is UnknownHostException ||
             error is SocketTimeoutException ||

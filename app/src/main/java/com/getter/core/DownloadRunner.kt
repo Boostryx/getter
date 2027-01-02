@@ -555,6 +555,7 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                 }
 
                 if (!autoRefreshed && isActive && !saveLostRecording(activeTask.copy(downloadedBytes = savedBytes))) {
+                    appContext?.let { FailureLog.record(it, task, expired.message, expired) }
                     updateInMemoryTask(task.id) { current ->
                         current.copy(
                             downloadedBytes = savedBytes,
@@ -637,9 +638,9 @@ internal fun DownloadManagerCore.startDownloadExecution(task: DownloadTask, expe
                     val errMsg = when (e) {
                         is OutOfMemoryError -> "Low device memory during download · Try lowering threads or retrying"
                         is UnsatisfiedLinkError -> "A required system component isn't available on this device"
-                        is Exception -> formatFriendlyError(e)
-                        else -> e.message?.take(140)?.ifBlank { null } ?: "Download failed unexpectedly"
+                        else -> DownloadProblem.reasonOf(e)
                     }
+                    appContext?.let { FailureLog.record(it, task, errMsg, e) }
                     updateInMemoryTask(task.id) { current ->
                         current.copy(
                             downloadedBytes = savedBytes,

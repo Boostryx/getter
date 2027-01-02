@@ -55,10 +55,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.getter.core.DownloadProblem
+import com.getter.core.ErrorNotices
 import com.getter.core.MdmFileUtils
 import com.getter.core.TorrentEncryptionMode
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
+import com.getter.core.trDynamic
 import com.getter.torrent.TorrentEngineManager
 import com.getter.torrent.refreshPublicTrackersList
 import java.text.SimpleDateFormat
@@ -276,11 +279,7 @@ fun TorrentSettingsCard(
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }.onFailure { err ->
-                                Toast.makeText(
-                                    context,
-                                    tr("Tracker update failed: {0}", err.message ?: "Network error"),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                ErrorNotices.show(context, tr("Tracker update failed: {0}", trDynamic(DownloadProblem.messageOf(err) ?: "Network error")))
                             }
                         }
                     },

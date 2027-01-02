@@ -69,6 +69,6 @@ class RedirectCookiesTest {
 
     @Test
     fun theMessageAboutTheStorageIsShownAsItIs() {
-        assertEquals(StorageRefusal.MESSAGE, formatFriendlyError(IllegalStateException(StorageRefusal.MESSAGE)))
+        assertEquals(StorageRefusal.MESSAGE, DownloadProblem.reasonOf(IllegalStateException(StorageRefusal.MESSAGE)))
     }
 }
