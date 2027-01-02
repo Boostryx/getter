@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.getter.search.SearchCategory
 import com.getter.search.SearchException
 import com.getter.search.SearchFile
+import com.getter.search.SearchFilter
 import com.getter.search.SearchProblem
 import com.getter.search.SearchResult
 import com.getter.search.SearchSession
@@ -34,6 +35,7 @@ class SearchTabModel(app: Application) : AndroidViewModel(app) {
         private set
     var overview by mutableStateOf(LazyListState())
         private set
+    private val filters = mutableStateMapOf<SearchCategory, SearchFilter>()
     private val grids = mutableStateMapOf<SearchCategory, LazyGridState>()
 
     /** Results whose download was started here, to show a tick. */
@@ -44,6 +46,12 @@ class SearchTabModel(app: Application) : AndroidViewModel(app) {
     private val files = mutableStateMapOf<String, FilesState>()
 
     fun gridOf(category: SearchCategory): LazyGridState = grids.getOrPut(category) { LazyGridState() }
+    fun filterOf(category: SearchCategory): SearchFilter = filters[category] ?: SearchFilter()
+
+    fun setFilter(category: SearchCategory, filter: SearchFilter) {
+        filters[category] = filter
+    }
+
     fun filesOf(result: SearchResult): FilesState? = files[result.id]
 
     fun loadFiles(result: SearchResult) {
@@ -82,6 +90,8 @@ class SearchTabModel(app: Application) : AndroidViewModel(app) {
         searches++
         overview = LazyListState()
         grids.clear()
+        // The order is a habit, but a filter for the last search would hide the results of this one.
+        filters.keys.toList().forEach { filters[it] = SearchFilter(order = filterOf(it).order) }
         files.clear()
         quick.clear()
         viewModelScope.coroutineContext.cancelChildren()

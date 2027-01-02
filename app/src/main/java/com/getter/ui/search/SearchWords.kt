@@ -20,6 +20,7 @@ import com.getter.search.SearchSource
 import com.getter.search.SearchState
 import com.getter.search.SourceState
 import com.getter.search.added.AddedSource
+import com.getter.search.siteName
 import java.util.Locale
 
 internal fun SearchCategory.label(): String = when (this) {
@@ -129,7 +130,7 @@ internal fun rowSubtitle(result: SearchResult): String = if (result.category != 
 internal fun rowSource(result: SearchResult): String = listOfNotNull(
     result.durationSeconds?.let(::durationText),
     result.seeders?.let(::seedersText) ?: result.year?.toString()?.takeIf { result.category == SearchCategory.TORRENTS },
-    result.site.ifEmpty { result.source.displayName }
+    result.siteName
 ).joinToString(" · ")
 
 /** The same for an opened torrent, which has room for all of it. */

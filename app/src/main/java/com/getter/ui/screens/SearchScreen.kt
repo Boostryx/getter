@@ -62,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,12 +81,14 @@ import com.getter.core.tr
 import com.getter.search.RecentSearches
 import com.getter.search.SearchCategory
 import com.getter.search.SearchFile
+import com.getter.search.SearchFilter
 import com.getter.search.SearchResult
 import com.getter.search.SearchSession
 import com.getter.search.SearchState
 import com.getter.search.added.AddedSources
 import com.getter.ui.search.AppTile
 import com.getter.ui.search.BookTile
+import com.getter.ui.search.HiddenByFilters
 import com.getter.ui.search.HumanChecks
 import com.getter.ui.search.MusicTile
 import com.getter.ui.search.PictureTile
@@ -96,6 +99,7 @@ import com.getter.ui.search.SHORT_SCREEN
 import com.getter.ui.search.SQUARE_TILE
 import com.getter.ui.search.SearchDetails
 import com.getter.ui.search.SearchField
+import com.getter.ui.search.SearchFilterRow
 import com.getter.ui.search.SourcesModel
 import com.getter.ui.search.SourcesPage
 import com.getter.ui.search.StayAtStart
@@ -107,6 +111,8 @@ import com.getter.ui.search.icon
 import com.getter.ui.search.label
 import com.getter.ui.search.noneAnswered
 import com.getter.ui.search.problemsOf
+import java.util.Calendar
+import kotlinx.coroutines.launch
 
 /** What the Search tab asks the rest of the app to do. */
 class SearchActions(
@@ -174,7 +180,7 @@ fun SearchScreen(actions: SearchActions) {
                         if (category == null) {
                             Overview(model, state, side, onOpen = ::open, onDownload = ::downloadBest, actions = actions)
                         } else {
-                            CategoryResults(model, state, category, side, onOpen = ::open, onDownload = ::downloadBest, actions = actions)
+                            CategoryResults(model, state, category, side, isShort, onOpen = ::open, onDownload = ::downloadBest, actions = actions)
                         }
                     }
                 }
@@ -474,14 +480,28 @@ private fun CategoryResults(
     state: SearchState,
     category: SearchCategory,
     side: Dp,
+    isShort: Boolean,
     onOpen: (SearchResult) -> Unit,
     onDownload: (SearchResult) -> Unit,
     actions: SearchActions
 ) {
     val inRows = category == SearchCategory.APPS || category == SearchCategory.MUSIC || category == SearchCategory.TORRENTS
-    val results = remember(state.results, category) { state.of(category) }
+    val all = remember(state.results, category) { state.of(category) }
+    val filter = model.filterOf(category)
+    val thisYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
+    val results = remember(all, filter, thisYear) { filter.apply(all, thisYear) }
     val grid = model.gridOf(category)
+    val scope = rememberCoroutineScope()
+    fun change(new: SearchFilter) {
+        model.setFilter(category, new)
+        scope.launch { grid.scrollToItem(0) }
+    }
     StayAtStart(grid.interactionSource, results, { grid.firstVisibleItemIndex == 0 }) { grid.scrollToItem(0) }
+    val filterRow: @Composable (PaddingValues) -> Unit = { SearchFilterRow(filter, all, thisYear, it, onChange = ::change) }
+    // On a phone held sideways it scrolls away with the results.
+    if (!isShort) filterRow(PaddingValues(horizontal = side))
+    // Turning the phone puts it above the first result, which the list would otherwise stay at.
+    LaunchedEffect(isShort) { if (isShort && grid.firstVisibleItemIndex <= 1) grid.scrollToItem(0) }
     LazyVerticalGrid(
         state = grid,
         columns = GridCells.Adaptive(
@@ -497,7 +517,8 @@ private fun CategoryResults(
         verticalArrangement = Arrangement.spacedBy(if (inRows) 10.dp else if (category == SearchCategory.PICTURES) 12.dp else 18.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        if (results.isEmpty() && state.isSearching(category)) {
+        if (isShort) item(key = "filters", span = { GridItemSpan(maxLineSpan) }) { filterRow(PaddingValues()) }
+        if (all.isEmpty() && state.isSearching(category)) {
             items(6) { Placeholder(category) }
         }
         items(results, key = { it.id }) { result ->
@@ -510,7 +531,12 @@ private fun CategoryResults(
                 SearchCategory.PICTURES -> PictureTile(result, started, { onOpen(result) })
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { ListEnd(state, category, actions, Modifier) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column {
+                HiddenByFilters(results.size, all.size - results.size, onRemove = { change(filter.copy(chosen = emptyMap())) }, Modifier.padding(top = 12.dp))
+                ListEnd(state, category, actions, Modifier)
+            }
+        }
     }
 }
 

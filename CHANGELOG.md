@@ -24,6 +24,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Playlists and batches save sound in the best quality the site has. Pick M4A if your player needs it, or MP3 as before.
 - Batch downloads take links to videos, playlists and YouTube channels too, all in one quality you pick. Links you already have are left unticked.
 - When a download fails, Getter says in plain words what went wrong and what you can do. Tap the message to read all of it, see technical details and copy them for a report. The copied text has no links or file names.
+- Sort and filter the results of a category in the Search tab: by size, seeders, length, year, type or source, whatever its results have.
 
 ### Fixed
 - Long error messages were cut off on download cards, and after two lines at the bottom of the screen on Android 12 and newer.
