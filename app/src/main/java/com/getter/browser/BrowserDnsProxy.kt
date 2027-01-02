@@ -88,13 +88,13 @@ object BrowserDnsProxy {
     @Volatile
     private var overrideSet = false
 
-    fun start() {
+    /** With [beforeFirstPage], the caller waits until it is clear whether the web engine can do this, so no page gets ahead. */
+    fun start(beforeFirstPage: Boolean = false) {
         if (!started.compareAndSet(false, true)) return
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            Log.w(TAG, "This WebView can't use a proxy; the browser keeps the device's DNS")
-            return
-        }
+        if (beforeFirstPage && !canUseProxy()) return
         scope.launch {
+            // Loads the web engine, which takes time on the main thread.
+            if (!beforeFirstPage && !canUseProxy()) return@launch
             combine(
                 UserPreferencesManager.dnsProvider,
                 UserPreferencesManager.proxyType,
@@ -105,6 +105,10 @@ object BrowserDnsProxy {
                     runCatching { apply(needed) }.onFailure { Log.w(TAG, "Couldn't switch the browser's network route", it) }
                 }
         }
+    }
+
+    private fun canUseProxy(): Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE).also {
+        if (!it) Log.w(TAG, "This WebView can't use a proxy; the browser keeps the device's DNS")
     }
 
     // Needed while encrypted DNS or a proxy is on; otherwise the browser connects on its own.

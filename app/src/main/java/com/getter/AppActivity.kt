@@ -11,13 +11,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.getter.browser.BrowserDnsProxy
 import com.getter.core.DefaultBrowser
 import com.getter.core.AppIcon
 import com.getter.core.AppIntegrityGuard
@@ -25,6 +28,7 @@ import com.getter.core.DownloadManagerCore
 import com.getter.core.FileSafetyScanner
 import com.getter.core.I18n
 import com.getter.core.MdmFileUtils
+import com.getter.core.MemoryRelief
 import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
 import com.getter.media.MediaRuntime
@@ -65,7 +69,7 @@ class AppActivity : ComponentActivity() {
         FileSafetyScanner.init(applicationContext)
         DownloadManagerCore.init(applicationContext)
         TorrentEngineManager.init(applicationContext)
-        com.getter.browser.BrowserDnsProxy.start()
+        MemoryRelief.listen(applicationContext)
         com.getter.media.MediaPreferences.init(this)
 
         // On first launch the setup checklist asks for notifications together with everything else.
@@ -80,8 +84,16 @@ class AppActivity : ComponentActivity() {
         val fromRecents = intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (savedInstanceState == null && !fromRecents) handleIncomingSharedIntent(intent)
 
+        // It starts the web engine, which takes time. That can wait until Getter is on the screen, unless a page opens at once.
+        val mayOpenPage = savedInstanceState != null || _pendingPage.value != null
+        if (mayOpenPage) BrowserDnsProxy.start(beforeFirstPage = true)
+
         enableEdgeToEdge()
         setContent {
+            LaunchedEffect(Unit) {
+                repeat(2) { withFrameNanos { } }
+                BrowserDnsProxy.start()
+            }
             val themeChoice by UserPreferencesManager.themeChoice.collectAsStateWithLifecycle()
             val fontChoice by UserPreferencesManager.fontFamily.collectAsStateWithLifecycle()
             val transferCardSize by UserPreferencesManager.transferCardSize.collectAsStateWithLifecycle()

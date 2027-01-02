@@ -112,6 +112,7 @@ import com.getter.ui.components.TorrentTaskCard
 import com.getter.ui.components.TorrentVlcStreamingTipDialog
 import com.getter.ui.components.VLC_PACKAGE_NAME
 import com.getter.ui.components.menuMaxHeight
+import com.getter.ui.navigation.WhenTabIsShown
 import com.getter.ui.theme.LocalTransferCardSize
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1009,78 +1010,80 @@ fun TorrentsScreen(
         }
     }
 
-    pendingVlcTip?.let { (tipTask, tipMedia) ->
-        TorrentVlcStreamingTipDialog(
-            fileName = tipMedia.name,
-            onDismiss = { pendingVlcTip = null },
-            onStreamWithVlc = { dontShowAgain ->
-                if (dontShowAgain) UserPreferencesManager.setTorrentVlcTipDismissed(true)
-                pendingVlcTip = null
-                TorrentEngineManager.streamOrOpenTorrentFile(
-                    context = context,
-                    infoHash = tipTask.infoHash,
-                    fileItem = tipMedia,
-                    preferredPlayerPackage = VLC_PACKAGE_NAME
-                )
-            },
-            onContinueDefault = { dontShowAgain ->
-                if (dontShowAgain) UserPreferencesManager.setTorrentVlcTipDismissed(true)
-                pendingVlcTip = null
-                onPlayMedia(tipTask, tipMedia)
-            }
-        )
-    }
-
-    activeSafetyReportTorrent?.let { targetTorrent ->
-        val currentReport = safetyReports[FileSafetyScanner.torrentKey(targetTorrent.infoHash)]
-        if (currentReport != null) {
-            FileSafetyReportDialog(
-                report = currentReport,
-                onRescan = {
-                    FileSafetyScanner.scanTorrentAsync(
+    WhenTabIsShown {
+        pendingVlcTip?.let { (tipTask, tipMedia) ->
+            TorrentVlcStreamingTipDialog(
+                fileName = tipMedia.name,
+                onDismiss = { pendingVlcTip = null },
+                onStreamWithVlc = { dontShowAgain ->
+                    if (dontShowAgain) UserPreferencesManager.setTorrentVlcTipDismissed(true)
+                    pendingVlcTip = null
+                    TorrentEngineManager.streamOrOpenTorrentFile(
                         context = context,
-                        infoHash = targetTorrent.infoHash,
-                        savePath = targetTorrent.savePath,
-                        torrentName = targetTorrent.name,
-                        explicitFilePaths = targetTorrent.files.filter { it.selected }.map { it.fullPath }
+                        infoHash = tipTask.infoHash,
+                        fileItem = tipMedia,
+                        preferredPlayerPackage = VLC_PACKAGE_NAME
                     )
                 },
-                onDismiss = { activeSafetyReportTorrent = null }
+                onContinueDefault = { dontShowAgain ->
+                    if (dontShowAgain) UserPreferencesManager.setTorrentVlcTipDismissed(true)
+                    pendingVlcTip = null
+                    onPlayMedia(tipTask, tipMedia)
+                }
             )
         }
-    }
 
-    if (showBatchPriorityDialog && selectedHashes.isNotEmpty()) {
-        val shared = selectedTasks.map { it.priority }.distinct().singleOrNull()
-        PriorityPickerDialog(
-            itemCount = selectedHashes.size,
-            current = shared,
-            onDismiss = { showBatchPriorityDialog = false },
-            onPick = { priority ->
-                val count = selectedHashes.size
-                onBatchSetPriority(selectedHashes, priority)
-                showBatchPriorityDialog = false
-                selectedHashes = emptySet()
-                Toast.makeText(context, tr("{0} priority for {1} torrent(s)", priority.label, count), Toast.LENGTH_SHORT).show()
+        activeSafetyReportTorrent?.let { targetTorrent ->
+            val currentReport = safetyReports[FileSafetyScanner.torrentKey(targetTorrent.infoHash)]
+            if (currentReport != null) {
+                FileSafetyReportDialog(
+                    report = currentReport,
+                    onRescan = {
+                        FileSafetyScanner.scanTorrentAsync(
+                            context = context,
+                            infoHash = targetTorrent.infoHash,
+                            savePath = targetTorrent.savePath,
+                            torrentName = targetTorrent.name,
+                            explicitFilePaths = targetTorrent.files.filter { it.selected }.map { it.fullPath }
+                        )
+                    },
+                    onDismiss = { activeSafetyReportTorrent = null }
+                )
             }
-        )
-    }
+        }
 
-    if (showBatchDeleteDialog && selectedHashes.isNotEmpty()) {
-        TorrentBatchDeleteDialog(
-            count = selectedHashes.size,
-            onDismiss = { showBatchDeleteDialog = false },
-            onConfirmDelete = { deleteFiles ->
-                val count = selectedHashes.size
-                onBatchDelete(selectedHashes, deleteFiles)
-                showBatchDeleteDialog = false
-                selectedHashes = emptySet()
-                Toast.makeText(
-                    context,
-                    if (deleteFiles) tr("Deleted {0} torrent(s) and files", count) else tr("Removed {0} torrent(s) from list", count),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
+        if (showBatchPriorityDialog && selectedHashes.isNotEmpty()) {
+            val shared = selectedTasks.map { it.priority }.distinct().singleOrNull()
+            PriorityPickerDialog(
+                itemCount = selectedHashes.size,
+                current = shared,
+                onDismiss = { showBatchPriorityDialog = false },
+                onPick = { priority ->
+                    val count = selectedHashes.size
+                    onBatchSetPriority(selectedHashes, priority)
+                    showBatchPriorityDialog = false
+                    selectedHashes = emptySet()
+                    Toast.makeText(context, tr("{0} priority for {1} torrent(s)", priority.label, count), Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        if (showBatchDeleteDialog && selectedHashes.isNotEmpty()) {
+            TorrentBatchDeleteDialog(
+                count = selectedHashes.size,
+                onDismiss = { showBatchDeleteDialog = false },
+                onConfirmDelete = { deleteFiles ->
+                    val count = selectedHashes.size
+                    onBatchDelete(selectedHashes, deleteFiles)
+                    showBatchDeleteDialog = false
+                    selectedHashes = emptySet()
+                    Toast.makeText(
+                        context,
+                        if (deleteFiles) tr("Deleted {0} torrent(s) and files", count) else tr("Removed {0} torrent(s) from list", count),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
+        }
     }
 }

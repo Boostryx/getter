@@ -146,6 +146,7 @@ import com.getter.ui.components.ScheduleDownloadDialog
 import com.getter.ui.components.ScheduleStatusBanner
 import com.getter.ui.components.ShowNewItemAtTop
 import com.getter.ui.components.menuMaxHeight
+import com.getter.ui.navigation.WhenTabIsShown
 import com.getter.ui.theme.LocalTransferCardSize
 import java.util.UUID
 
@@ -1305,109 +1306,111 @@ internal fun DownloadsScreen(
             }
         }
 
-        taskToRename?.let { task ->
-            RenameDownloadDialog(
-                currentName = task.title,
-                onDismiss = { taskToRename = null },
-                onConfirm = { newName ->
-                    val renamedTo = DownloadManagerCore.renameTask(task.id, newName)
-                    taskToRename = null
-                    Toast.makeText(
-                        context,
-                        if (renamedTo != null) tr("Renamed to {0}", renamedTo) else tr("Couldn't rename this file"),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            )
-        }
-
-        if (showMultiDeleteConfirm) {
-            MultiDeleteConfirmDialog(
-                count = selectedIds.size,
-                onDismiss = { showMultiDeleteConfirm = false },
-                onConfirm = { deleteFromStorage ->
-                    val toDelete = selectedTasks.toList()
-                    toDelete.forEach { DownloadManagerCore.deleteDownload(it.id, deleteFromStorage) }
-                    showMultiDeleteConfirm = false
-                    selectedIds = emptySet()
-                    Toast.makeText(context, tr("Deleted {0} download(s)", toDelete.size), Toast.LENGTH_SHORT).show()
-                }
-            )
-        }
-
-        groupToRename?.let { group ->
-            GroupNameDialog(group.name, onDismiss = { groupToRename = null }) { name ->
-                groupToRename = null
-                DownloadManagerCore.setTaskGroup(group.tasks.map { it.id }, TaskGroup(group.id, name))
+        WhenTabIsShown {
+            taskToRename?.let { task ->
+                RenameDownloadDialog(
+                    currentName = task.title,
+                    onDismiss = { taskToRename = null },
+                    onConfirm = { newName ->
+                        val renamedTo = DownloadManagerCore.renameTask(task.id, newName)
+                        taskToRename = null
+                        Toast.makeText(
+                            context,
+                            if (renamedTo != null) tr("Renamed to {0}", renamedTo) else tr("Couldn't rename this file"),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                )
             }
-        }
 
-        if (showNewGroupDialog) {
-            GroupNameDialog("", onDismiss = { showNewGroupDialog = false }) { name ->
-                showNewGroupDialog = false
-                DownloadManagerCore.setTaskGroup(selectedIds, TaskGroup(UUID.randomUUID().toString(), name))
-                selectedIds = emptySet()
+            if (showMultiDeleteConfirm) {
+                MultiDeleteConfirmDialog(
+                    count = selectedIds.size,
+                    onDismiss = { showMultiDeleteConfirm = false },
+                    onConfirm = { deleteFromStorage ->
+                        val toDelete = selectedTasks.toList()
+                        toDelete.forEach { DownloadManagerCore.deleteDownload(it.id, deleteFromStorage) }
+                        showMultiDeleteConfirm = false
+                        selectedIds = emptySet()
+                        Toast.makeText(context, tr("Deleted {0} download(s)", toDelete.size), Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
-        }
 
-        groupToDelete?.let { group ->
-            MultiDeleteConfirmDialog(
-                count = group.tasks.size,
-                onDismiss = { groupToDelete = null },
-                onConfirm = { deleteFromStorage ->
-                    groupToDelete = null
-                    group.tasks.forEach { DownloadManagerCore.deleteDownload(it.id, deleteFromStorage) }
-                    selectedIds = selectedIds - group.tasks.map { it.id }.toSet()
-                    Toast.makeText(context, tr("Deleted {0} download(s)", group.tasks.size), Toast.LENGTH_SHORT).show()
+            groupToRename?.let { group ->
+                GroupNameDialog(group.name, onDismiss = { groupToRename = null }) { name ->
+                    groupToRename = null
+                    DownloadManagerCore.setTaskGroup(group.tasks.map { it.id }, TaskGroup(group.id, name))
                 }
-            )
-        }
+            }
 
-        if (showRedownloadConfirm) {
-            RedownloadConfirmDialog(
-                count = selectedIds.size,
-                onDismiss = { showRedownloadConfirm = false },
-                onConfirm = {
-                    val toRestart = selectedTasks.toList()
-                    toRestart.forEach { DownloadManagerCore.redownloadTask(it.id) }
-                    showRedownloadConfirm = false
+            if (showNewGroupDialog) {
+                GroupNameDialog("", onDismiss = { showNewGroupDialog = false }) { name ->
+                    showNewGroupDialog = false
+                    DownloadManagerCore.setTaskGroup(selectedIds, TaskGroup(UUID.randomUUID().toString(), name))
                     selectedIds = emptySet()
-                    Toast.makeText(context, tr("Restarted {0} download(s)", toRestart.size), Toast.LENGTH_SHORT).show()
                 }
-            )
-        }
+            }
 
-        if (showPriorityPicker) {
-            val targets = selectedTasks.filter { it.status != DownloadStatus.COMPLETED }
-            PriorityPickerDialog(
-                itemCount = targets.size,
-                current = targets.map { it.priority }.distinct().singleOrNull(),
-                onDismiss = { showPriorityPicker = false },
-                onPick = { priority ->
-                    showPriorityPicker = false
-                    DownloadManagerCore.setTaskPriority(targets.map { it.id }, priority)
-                    selectedIds = emptySet()
-                    Toast.makeText(context, tr("{0} priority for {1} download(s)", priority.label, targets.size), Toast.LENGTH_SHORT).show()
-                }
-            )
-        }
+            groupToDelete?.let { group ->
+                MultiDeleteConfirmDialog(
+                    count = group.tasks.size,
+                    onDismiss = { groupToDelete = null },
+                    onConfirm = { deleteFromStorage ->
+                        groupToDelete = null
+                        group.tasks.forEach { DownloadManagerCore.deleteDownload(it.id, deleteFromStorage) }
+                        selectedIds = selectedIds - group.tasks.map { it.id }.toSet()
+                        Toast.makeText(context, tr("Deleted {0} download(s)", group.tasks.size), Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
 
-        if (showScheduleConfirm) {
-            val toSchedule = selectedTasks.filter { it.status != DownloadStatus.COMPLETED }
-            val count = toSchedule.size
-            val singleTitle = if (count == 1) toSchedule.firstOrNull()?.title else null
-            ScheduleDownloadDialog(
-                taskCount = count,
-                singleTaskTitle = singleTitle,
-                onDismiss = { showScheduleConfirm = false },
-                onSchedule = { epochMs ->
-                    showScheduleConfirm = false
-                    DownloadManagerCore.scheduleTasks(toSchedule.map { it.id }, epochMs, context)
-                    selectedIds = emptySet()
-                    val friendlyTime = DownloadScheduler.formatScheduledEpoch(epochMs)
-                    Toast.makeText(context, tr("Scheduled {0} download(s) for {1}", count, friendlyTime), Toast.LENGTH_SHORT).show()
-                }
-            )
+            if (showRedownloadConfirm) {
+                RedownloadConfirmDialog(
+                    count = selectedIds.size,
+                    onDismiss = { showRedownloadConfirm = false },
+                    onConfirm = {
+                        val toRestart = selectedTasks.toList()
+                        toRestart.forEach { DownloadManagerCore.redownloadTask(it.id) }
+                        showRedownloadConfirm = false
+                        selectedIds = emptySet()
+                        Toast.makeText(context, tr("Restarted {0} download(s)", toRestart.size), Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+
+            if (showPriorityPicker) {
+                val targets = selectedTasks.filter { it.status != DownloadStatus.COMPLETED }
+                PriorityPickerDialog(
+                    itemCount = targets.size,
+                    current = targets.map { it.priority }.distinct().singleOrNull(),
+                    onDismiss = { showPriorityPicker = false },
+                    onPick = { priority ->
+                        showPriorityPicker = false
+                        DownloadManagerCore.setTaskPriority(targets.map { it.id }, priority)
+                        selectedIds = emptySet()
+                        Toast.makeText(context, tr("{0} priority for {1} download(s)", priority.label, targets.size), Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+
+            if (showScheduleConfirm) {
+                val toSchedule = selectedTasks.filter { it.status != DownloadStatus.COMPLETED }
+                val count = toSchedule.size
+                val singleTitle = if (count == 1) toSchedule.firstOrNull()?.title else null
+                ScheduleDownloadDialog(
+                    taskCount = count,
+                    singleTaskTitle = singleTitle,
+                    onDismiss = { showScheduleConfirm = false },
+                    onSchedule = { epochMs ->
+                        showScheduleConfirm = false
+                        DownloadManagerCore.scheduleTasks(toSchedule.map { it.id }, epochMs, context)
+                        selectedIds = emptySet()
+                        val friendlyTime = DownloadScheduler.formatScheduledEpoch(epochMs)
+                        Toast.makeText(context, tr("Scheduled {0} download(s) for {1}", count, friendlyTime), Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
         }
     }
 }

@@ -240,6 +240,9 @@ object MediaPreviewLoader {
         }
     }
 
+    /** They are read again when they are needed. */
+    fun clear() = bitmapCache.evictAll()
+
     fun getCached(key: String): Bitmap? = bitmapCache.get(key)?.takeIf { !it.isRecycled }
 
     private fun isKeyInFailedCooldown(cacheKey: String, cooldownMs: Long): Boolean {

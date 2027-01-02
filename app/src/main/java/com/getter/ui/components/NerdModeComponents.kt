@@ -16,12 +16,7 @@ import com.getter.media.MediaClip
 import com.getter.media.MediaDownloader
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -108,6 +103,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.window.DialogProperties
 import com.getter.media.MediaPreferences
+import com.getter.ui.navigation.pulse
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -336,16 +332,7 @@ fun DynamicChunkVisualizerBar(
     if (segments.isEmpty() || totalBytes <= 0L) return
 
     val isDownloading = status == DownloadStatus.DOWNLOADING
-    val infiniteTransition = rememberInfiniteTransition(label = "chunk_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "write_head_pulse"
-    )
+    val pulseAlpha by pulse(from = 0.5f, millis = 700, isMoving = isDownloading)
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
     val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
