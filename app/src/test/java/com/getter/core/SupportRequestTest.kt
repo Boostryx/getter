@@ -9,23 +9,23 @@ class SupportRequestTest {
     private val start = 1_800_000_000_000L
 
     @Test
-    fun asksAfterTenDownloadsAndThreeDays() {
-        assertTrue(SupportRequest.isTime(10, start, start + 3 * day))
+    fun asksAfterFiveDownloadsAndADay() {
+        assertTrue(SupportRequest.isTime(5, start, start + day))
     }
 
     @Test
     fun aPlaylistOnTheFirstDayIsNotEnough() {
-        assertFalse(SupportRequest.isTime(10, start, start + day))
+        assertFalse(SupportRequest.isTime(50, start, start + day / 2))
     }
 
     @Test
     fun fewDownloadsAreNotEnoughHoweverLongAgo() {
-        assertFalse(SupportRequest.isTime(9, start, start + 300 * day))
+        assertFalse(SupportRequest.isTime(4, start, start + 300 * day))
         assertFalse(SupportRequest.isTime(0, 0, start))
     }
 
     @Test
     fun aClockThatWasSetBackDoesNotAsk() {
-        assertFalse(SupportRequest.isTime(10, start, start - day))
+        assertFalse(SupportRequest.isTime(5, start, start - day))
     }
 }

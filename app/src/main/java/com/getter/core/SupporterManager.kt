@@ -62,6 +62,7 @@ object SupporterManager {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            SupportRequest.neverAskAgain(context)
             true
         }.getOrElse {
             Toast.makeText(context, tr("Unable to open the feedback form"), Toast.LENGTH_SHORT).show()

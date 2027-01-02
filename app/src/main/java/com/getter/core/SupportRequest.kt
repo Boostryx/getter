@@ -4,7 +4,7 @@ import android.content.Context
 
 /**
  * Asks once, and never again, whether someone who uses Getter wants to support it: only after several downloads
- * went well over a few days, and not when they hid the support card or have already opened one of its links.
+ * went well over more than a day, and not when they hid the support card or have already opened one of its links.
  */
 object SupportRequest {
     private const val PREFS = "getter_support"
@@ -12,8 +12,8 @@ object SupportRequest {
     private const val KEY_FIRST_AT = "first_finished_at"
     private const val KEY_ANSWERED = "answered"
 
-    private const val ENOUGH_DOWNLOADS = 10
-    private const val ENOUGH_TIME_MS = 3 * 24 * 60 * 60 * 1000L
+    private const val ENOUGH_DOWNLOADS = 5
+    private const val ENOUGH_TIME_MS = 24 * 60 * 60 * 1000L
 
     internal fun isTime(finished: Int, firstAt: Long, now: Long): Boolean =
         finished >= ENOUGH_DOWNLOADS && firstAt > 0 && now - firstAt >= ENOUGH_TIME_MS

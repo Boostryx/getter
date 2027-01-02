@@ -2,14 +2,17 @@ package com.getter.ui.components
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,16 +46,24 @@ import com.getter.core.tr
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -66,116 +77,128 @@ import kotlinx.coroutines.delay
 fun SettingsTopSupportCard(
     onOpenDonateDialog: () -> Unit
 ) {
-    Card(
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    Surface(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant),
+        color = scheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Favorite,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("Support Getter"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = tr("Hey! I'm a solo student building Getter in my spare time. Everything here is free with no ads—if it's been useful to you, any support really helps me keep going."),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val context = LocalContext.current
-            val hasFeedback = SupporterManager.hasFeedbackFormConfigured()
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Button(
-                    onClick = onOpenDonateDialog,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Favorite,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(tr("Donate"), maxLines = 1, softWrap = false)
-                }
-                if (hasFeedback) {
-                    OutlinedButton(
-                        onClick = { SupporterManager.openFeedbackForm(context) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Feedback,
-                            contentDescription = tr("Send feedback"),
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            tr("Feedback"),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-            ) {
-                TextButton(
-                    onClick = { SupporterManager.openSourceCodePage(context) },
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(tr("Star on GitHub"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                TextButton(
+        Column(
+            modifier = Modifier
+                .background(Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.16f), Color.Transparent)))
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Favorite, contentDescription = null, tint = HEART, modifier = Modifier.size(22.dp))
+                Text(
+                    text = tr("Support Getter"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp)
+                )
+                IconButton(
                     onClick = {
                         UserPreferencesManager.setShowSupportCard(false)
                         Toast.makeText(context, tr("Hidden. Turn it on again in About & App Updates."), Toast.LENGTH_LONG).show()
                     },
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    modifier = Modifier.offset(x = 12.dp)
                 ) {
-                    Text(tr("Hide"), maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Filled.Close, contentDescription = tr("Hide"), tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
+            }
+            SupportWords()
+            SupportTiles(onDonate = onOpenDonateDialog, modifier = Modifier.padding(top = 14.dp))
+        }
+    }
+}
+
+@Composable
+private fun SupportWords(textAlign: TextAlign = TextAlign.Start) {
+    Text(
+        text = tr("I'm a student and build Getter alone in my spare time. It's free and has no ads."),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = textAlign,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Text(
+        text = tr("Can't donate? A star on GitHub is free, takes a minute and helps others find Getter."),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = textAlign,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+    )
+}
+
+/** The ways to help, side by side. What costs nothing comes first. */
+@Composable
+private fun SupportTiles(onDonate: () -> Unit, modifier: Modifier = Modifier, onChosen: () -> Unit = {}) {
+    val context = LocalContext.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        val tile = Modifier.weight(1f).fillMaxHeight()
+        SupportTile(Icons.Filled.Star, STAR, tr("Star"), tr("Free, 1 minute"), tile) {
+            onChosen()
+            SupporterManager.openSourceCodePage(context)
+        }
+        if (SupporterManager.hasFeedbackFormConfigured()) {
+            SupportTile(Icons.Filled.Feedback, MaterialTheme.colorScheme.primary, tr("Feedback"), tr("Ideas, bugs"), tile) {
+                onChosen()
+                SupporterManager.openFeedbackForm(context)
+            }
+        }
+        if (SupporterManager.hasGumroadUrlConfigured()) {
+            SupportTile(Icons.Filled.Favorite, HEART, tr("Donate"), tr("Any amount"), tile) {
+                onChosen()
+                onDonate()
             }
         }
     }
 }
+
+@Composable
+private fun SupportTile(icon: ImageVector, color: Color, title: String, hint: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = color.copy(alpha = 0.13f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
+        modifier = modifier.semantics { role = Role.Button }
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Strong enough for light and dark themes. */
+private val STAR = Color(0xFFE0A11B)
+private val HEART = Color(0xFFE5527A)
 
 /** Shows once ever, and only when Getter was just opened and nothing else is on the screen. */
 @Composable
@@ -196,43 +219,43 @@ internal fun SupportRequestWindow(onDownloadsTab: Boolean, onDonate: () -> Unit)
         }
     }
     if (!isOpen) return
-    AlertDialog(
-        onDismissRequest = { isOpen = false },
-        modifier = Modifier.widthIn(max = 480.dp),
-        icon = { Icon(Icons.Filled.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(tr("Enjoying Getter?")) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tr("Getter is free, has no ads and is made by one student. A star on GitHub helps others find it, and a small donation keeps it going."))
-                Text(
-                    tr("You won't be asked again."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(
-                    onClick = {
-                        isOpen = false
-                        SupporterManager.openSourceCodePage(context)
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(tr("Star on GitHub"), maxLines = 1)
+    Dialog(onDismissRequest = { isOpen = false }) {
+        val scheme = MaterialTheme.colorScheme
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = scheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+            modifier = Modifier.widthIn(max = 440.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .background(Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.22f), Color.Transparent)))
+                    .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp)
+            ) {
+                // On a phone held sideways it would push the tiles out of view.
+                if (LocalConfiguration.current.screenHeightDp >= 480) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp).background(HEART.copy(alpha = 0.18f), CircleShape)) {
+                        Icon(Icons.Filled.Favorite, contentDescription = null, tint = HEART, modifier = Modifier.size(34.dp))
+                    }
                 }
-                if (SupporterManager.hasGumroadUrlConfigured()) {
-                    OutlinedButton(
-                        onClick = {
-                            isOpen = false
-                            onDonate()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(tr("Donate"), maxLines = 1) }
+                Text(
+                    text = tr("Enjoying Getter?"),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    color = scheme.onSurface,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 10.dp)
+                )
+                SupportWords(TextAlign.Center)
+                SupportTiles(onDonate = onDonate, modifier = Modifier.padding(top = 18.dp), onChosen = { isOpen = false })
+                TextButton(onClick = { isOpen = false }, modifier = Modifier.padding(top = 8.dp)) {
+                    Text(tr("No thanks, don't ask again"), color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { isOpen = false }) { Text(tr("No thanks")) } }
-    )
+        }
+    }
 }
 
 /** Time to start something first after opening Getter. */
