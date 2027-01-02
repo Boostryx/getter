@@ -722,6 +722,7 @@ internal suspend fun DownloadManagerCore.onTaskCompletedCleanly(
     taskCellularUsedBytes.remove(completedTask.id)
     transientStageMessages.remove(completedTask.id)
     UserPreferencesManager.flushDailyCellularUsage()
+    if (completedTask.errorMessage == null) SupportRequest.countFinished(ctx)
 
     var updatedTaskForNotify = completedTask
     val treeUri = completedTask.destinationTreeUri?.takeIf { it.isNotBlank() }

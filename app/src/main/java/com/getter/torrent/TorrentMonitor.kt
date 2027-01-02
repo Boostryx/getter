@@ -4,6 +4,7 @@ import android.util.Log
 import com.getter.core.BandwidthCoordinator
 import com.getter.core.FairShareAllocator
 import com.getter.core.NetworkMonitor
+import com.getter.core.SupportRequest
 import com.getter.core.TransferPriority
 import com.getter.core.UserPreferencesManager
 import com.getter.data.TorrentTaskEntity
@@ -458,6 +459,7 @@ private fun TorrentEngineManager.buildPieceMap(
 
 private fun TorrentEngineManager.notifyTorrentComplete(entity: TorrentTaskEntity, files: List<TorrentFileItem>, sizeBytes: Long) {
     val ctx = appContext ?: return
+    SupportRequest.countFinished(ctx)
     val single = files.filter { it.selected }.singleOrNull()
     val filePath = single?.fullPath?.takeIf { File(it).exists() }
     val mime = single?.name?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)

@@ -255,6 +255,7 @@ internal fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val showSupportCard by UserPreferencesManager.showSupportCard.collectAsStateWithLifecycle()
     val browserAllowOncePrompt by UserPreferencesManager.browserAllowOncePrompt.collectAsStateWithLifecycle()
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -432,8 +433,10 @@ internal fun SettingsScreen(
                 }
             }
 
-            item(key = "settings_support_card") {
-                SettingsTopSupportCard(onOpenDonateDialog = onOpenSupportDonateDialog)
+            if (showSupportCard) {
+                item(key = "settings_support_card") {
+                    SettingsTopSupportCard(onOpenDonateDialog = onOpenSupportDonateDialog)
+                }
             }
 
             item(key = "settings_quick_access") {
