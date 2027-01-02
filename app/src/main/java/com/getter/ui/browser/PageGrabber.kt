@@ -32,6 +32,7 @@ import com.getter.browser.GrabType
 import com.getter.browser.GrabbedItem
 import com.getter.browser.PageScan
 import com.getter.browser.PageStreams
+import com.getter.browser.TappedMedia
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DuplicateMatch
 import com.getter.core.UserPreferencesManager
@@ -52,6 +53,7 @@ import com.getter.media.MediaSounds
 import com.getter.media.SniffedMedia
 import com.getter.media.StreamKind
 import com.getter.ui.components.DuplicateDownloadConfirmDialog
+import com.getter.ui.components.QuickVideos
 import com.getter.ui.components.queueVideo
 import com.getter.ui.components.requestFor
 import com.getter.ui.components.usualSounds
@@ -91,10 +93,18 @@ internal fun GrabButton(tab: BrowserTab, size: Dp, onClick: () -> Unit) {
 private const val SCAN_AGAIN_MS = 4_000L
 private const val LONGEST_SCAN_MS = 15_000L
 
+/** How long a tapped video is looked for before the list opens. */
+private const val QUIET_MS = 7_000L
+
+/** The video tools need about ten seconds for a site, more on a slow connection. */
+private const val QUIET_SITE_MS = 40_000L
+
 /** Keeps looking at the page while the list is open, as many pages load more while they are played or scrolled. */
 @Composable
 internal fun PageGrabber(
     tab: BrowserTab,
+    /** The player whose button was tapped, or null when everything on the page is asked for. */
+    tapped: TappedMedia?,
     currentWebView: () -> WebView?,
     defaultMobileUa: String,
     onStartDownload: (BrowserDownload) -> Unit,
@@ -169,19 +179,57 @@ internal fun PageGrabber(
         return existing == null
     }
 
+    // With "Download without asking" the button downloads at once. The list only opens when that doesn't work out.
+    var isQuiet by remember(tapped) { mutableStateOf(tapped != null && QuickVideos.isOn(context)) }
     duplicate?.let { (match, request) ->
+        fun answered() {
+            duplicate = null
+            if (isQuiet) onDismiss()
+        }
         DuplicateDownloadConfirmDialog(
             duplicateMatch = match,
-            onDismiss = { duplicate = null },
+            onDismiss = ::answered,
             onDownloadAnyway = {
-                duplicate = null
                 add(request)
+                answered()
             }
         )
     }
 
+    val isAskingSite = isSiteNeeded && found == null
+    val tappedItem = tapped?.let { PageScan.tapped(items, it) }
+    if (isQuiet) {
+        LaunchedEffect(Unit) {
+            Toast.makeText(context, tr("Looking for videos…"), Toast.LENGTH_SHORT).show()
+        }
+        LaunchedEffect(isAskingSite) {
+            delay(if (isAskingSite) QUIET_SITE_MS else QUIET_MS)
+            if (duplicate == null) isQuiet = false
+        }
+        // Nothing keeps the user on the page meanwhile, and the next one has other videos.
+        val start = remember { tab }
+        LaunchedEffect(tab.id, tab.url) {
+            if (tab.id == start.id && MediaSniffer.samePage(tab.url, start.url)) return@LaunchedEffect
+            Toast.makeText(context, tr("No downloadable video found"), Toast.LENGTH_SHORT).show()
+            onDismiss()
+        }
+        LaunchedEffect(tappedItem?.key, tappedItem?.isReading) {
+            val item = tappedItem?.takeIf { !it.isReading } ?: return@LaunchedEffect
+            val video = item.media ?: run {
+                // The page hasn't loaded it yet when nobody has played it.
+                val file = files.firstOrNull { it.key == item.key }
+                    ?: SniffedMedia(item.url, StreamKind.PROGRESSIVE, tab.url, tab.title, item.headers, item.mimeType, durationSec = item.durationSec)
+                MediaExtractor.readStream(context, file, site, isAskedFor = true)
+            }
+            // A file has just one quality, so there is nothing to ask.
+            val format = video?.let { MediaExtractor.preferredChoice(it, sounds = usualSounds(it)) ?: it.formats.singleOrNull()?.takeIf { !item.isStream } }
+            if (format == null) isQuiet = false else if (download(item.copy(media = video), format)) onDismiss()
+        }
+        return
+    }
+
     GrabberSheet(
-        finds = PageFinds(items, isScanning, isAskingSite = isSiteNeeded && found == null),
+        finds = PageFinds(items, isScanning, isAskingSite = isAskingSite, tappedKey = tappedItem?.key),
         actions = GrabberActions(
             download = { item ->
                 val link = BrowserDownload(item.url, fileNameOf(item), cookiesFor(item.url).orEmpty(), userAgent(), refererOf(item), tab.isIncognito)

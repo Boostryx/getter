@@ -436,6 +436,8 @@
  "Keep video tools up to date": "保持视频工具为最新",
  "Checks once a day. Sites change often, and updates keep downloads working": "每天检查一次。网站经常变化，更新能让下载保持可用",
  "Detect videos in the browser": "在浏览器中检测视频",
+ "Download button on videos": "视频上的下载按钮",
+ "Shows a small button on the videos and players of a page. If it is in the way, drag it somewhere else": "在页面的视频和播放器上显示一个小按钮。如果挡住了，可以把它拖到别处",
  "Smart lookup for popular sites (yt-dlp)": "热门网站智能识别（yt-dlp）",
  "Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects": "在 1800 多个网站（YouTube、Vimeo、X、Reddit…）上获取真实标题和所有画质。关闭后仅使用浏览器检测结果",
  "Use my browser sign-in": "使用我的浏览器登录状态",

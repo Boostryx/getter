@@ -12,6 +12,7 @@ import com.getter.media.StreamKind
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONTokener
+import kotlin.math.abs
 
 /** What something on a page is, in the order the list shows it. */
 enum class GrabType(private val labelSource: String) {
@@ -71,6 +72,9 @@ data class GrabbedItem(
     /** Tells one thing from another. Media addresses often get a new signature each time. */
     val key: String get() = id ?: if (isMedia) MediaSniffer.dedupeKey(url) else url
 }
+
+/** What is known of a player whose button was tapped. [address] is empty when it plays a stream. */
+class TappedMedia(val address: String, val durationSec: Double)
 
 /** Makes one list of what `page_scan.js` sees on a page and what the page has loaded so far. */
 object PageScan {
@@ -243,6 +247,21 @@ object PageScan {
             else -> return item
         }
         return item.copy(type = kind, mimeType = type, extension = WebFileNames.extensionForMime(type).orEmpty().uppercase(Locale.ROOT))
+    }
+
+    /**
+     * Which of [items] the player has whose button was tapped. Players of streams have no address of their own, but
+     * hardly two videos of a page are equally long.
+     */
+    fun tapped(items: List<GrabbedItem>, media: TappedMedia): GrabbedItem? {
+        if (media.address.isNotEmpty()) {
+            val key = MediaSniffer.dedupeKey(media.address)
+            items.firstOrNull { MediaSniffer.dedupeKey(it.url) == key }?.let { return it }
+        }
+        val played = items.filter { it.isPlayed && it.isMedia }
+        return played.filter { it.durationSec > 0 && media.durationSec > 0 && abs(it.durationSec - media.durationSec) < 2 }
+            .minByOrNull { abs(it.durationSec - media.durationSec) }
+            ?: played.singleOrNull()?.takeIf { it.durationSec <= 0 || media.durationSec <= 0 }
     }
 
     /** [sizes] are by [GrabbedItem.key], as far as they are known. */

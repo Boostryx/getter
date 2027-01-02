@@ -435,6 +435,8 @@
  "Keep video tools up to date": "वीडियो टूल अप टू डेट रखें",
  "Checks once a day. Sites change often, and updates keep downloads working": "दिन में एक बार जांचता है। साइटें अक्सर बदलती हैं, और अपडेट डाउनलोड चालू रखते हैं",
  "Detect videos in the browser": "ब्राउज़र में वीडियो पहचानें",
+ "Download button on videos": "वीडियो पर डाउनलोड बटन",
+ "Shows a small button on the videos and players of a page. If it is in the way, drag it somewhere else": "पेज के वीडियो और प्लेयर पर एक छोटा बटन दिखाता है। अगर वह बीच में आए, तो उसे खींचकर कहीं और रखें",
  "Smart lookup for popular sites (yt-dlp)": "लोकप्रिय साइटों के लिए स्मार्ट खोज (yt-dlp)",
  "Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects": "1800+ साइटों पर असली शीर्षक और हर क्वालिटी (YouTube, Vimeo, X, Reddit…)। केवल ब्राउज़र की पहचान इस्तेमाल करने के लिए बंद करें",
  "Use my browser sign-in": "मेरे ब्राउज़र साइन-इन का उपयोग करें",

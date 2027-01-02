@@ -435,6 +435,8 @@
  "Keep video tools up to date": "Обновлять видеоинструменты",
  "Checks once a day. Sites change often, and updates keep downloads working": "Проверяет раз в день. Сайты часто меняются, и обновления сохраняют загрузки рабочими",
  "Detect videos in the browser": "Находить видео в браузере",
+ "Download button on videos": "Кнопка загрузки на видео",
+ "Shows a small button on the videos and players of a page. If it is in the way, drag it somewhere else": "Показывает маленькую кнопку на видео и плеерах страницы. Если она мешает, перетащите её в другое место",
  "Smart lookup for popular sites (yt-dlp)": "Умный поиск для популярных сайтов (yt-dlp)",
  "Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects": "Настоящие названия и все варианты качества на 1800+ сайтах (YouTube, Vimeo, X, Reddit…). Выключите, чтобы использовать только найденное браузером",
  "Use my browser sign-in": "Использовать вход из браузера",

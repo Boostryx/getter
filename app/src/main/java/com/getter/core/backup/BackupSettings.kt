@@ -64,6 +64,7 @@ internal object BackupSettings {
 
     val media: Map<String, SettingType> = mapOf(
         "sniffer_enabled" to SettingType.SWITCH,
+        "media_buttons" to SettingType.SWITCH,
         "use_ytdlp" to SettingType.SWITCH,
         "use_browser_cookies" to SettingType.SWITCH,
         "auto_update_ytdlp" to SettingType.SWITCH,

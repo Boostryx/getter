@@ -989,6 +989,7 @@ fun MediaSettingsPanel() {
     LaunchedEffect(Unit) { MediaPreferences.init(context) }
     val state by MediaRuntime.state.collectAsStateWithLifecycle()
     val sniffer by MediaPreferences.snifferEnabled.collectAsStateWithLifecycle()
+    val buttons by MediaPreferences.mediaButtons.collectAsStateWithLifecycle()
     val useYtdlp by MediaPreferences.useYtdlp.collectAsStateWithLifecycle()
     val useBrowserCookies by MediaPreferences.useBrowserCookies.collectAsStateWithLifecycle()
     val autoUpdate by MediaPreferences.autoUpdateYtdlp.collectAsStateWithLifecycle()
@@ -1109,6 +1110,11 @@ fun MediaSettingsPanel() {
             tr("Lists the videos and songs a page plays when you tap the icon next to the address, even on sites Getter doesn't directly support"),
             sniffer
         ) { MediaPreferences.setSnifferEnabled(it) }
+        if (sniffer) SettingSwitch(
+            tr("Download button on videos"),
+            tr("Shows a small button on the videos and players of a page. If it is in the way, drag it somewhere else"),
+            buttons
+        ) { MediaPreferences.setMediaButtons(it) }
         SettingSwitch(
             tr("Smart lookup for popular sites (yt-dlp)"),
             tr("Real titles and every quality on 1800+ sites (YouTube, Vimeo, X, Reddit…). Turn off to use only what the browser detects"),
