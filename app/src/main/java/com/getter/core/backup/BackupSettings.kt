@@ -51,7 +51,7 @@ internal object BackupSettings {
         )
         add(
             SettingType.TEXTS, Prefs.KEY_BROWSER_WHITELISTED_HOSTS, Prefs.KEY_BROWSER_TRUSTED_POPUP_HOSTS,
-            Prefs.KEY_BROWSER_LITE_HOSTS
+            Prefs.KEY_BROWSER_LITE_HOSTS, Prefs.KEY_BROWSER_GENTLE_HOSTS
         )
     }
 

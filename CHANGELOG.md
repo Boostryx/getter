@@ -32,9 +32,11 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Getter can be your phone's browser: Settings > Browser > Default Browser. Web links from other apps open in it, and links to files go to the download window.
 - Translate a page, print it or save it as a PDF, or put it on your home screen, all in the browser's menu.
 - Fullscreen videos go on in a small window when you leave Getter.
+- Pop-ups and redirects to ads are blocked much better from the start: the list "HaGeZi Pop-Up Ads" with about 75,000 domains comes with Getter and is on for everyone.
 - Browse without a history: Settings > Browser > Keep Browsing History.
 
 ### Fixed
+- Strong ad lists such as HaGeZi Pro no longer make downloads disappear: files on servers they block load, and for pages Getter asks with "Allow once". If a site still doesn't work, switch the strong lists off for it in the shield window.
 - Long error messages were cut off on download cards, and after two lines at the bottom of the screen on Android 12 and newer.
 - APKs and other files are no longer taken for web pages when a server labels them wrongly.
 - When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.

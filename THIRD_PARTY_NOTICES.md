@@ -15,6 +15,12 @@ Getter is licensed under the [GNU General Public License v3.0](LICENSE). It incl
 
 Getter is a separate project and is not affiliated with or endorsed by Mister Download Manager.
 
+### HaGeZi's Pop-Up Ads
+
+- Source: https://github.com/hagezi/dns-blocklists
+- License: GNU General Public License, version 3. See [LICENSE](LICENSE).
+- Used in: `app/src/main/assets/filters/popup_ads.txt`, a copy of the list without a few entries. Getter downloads the whole list and newer versions of it.
+
 ## Fonts
 
 The fonts in `app/src/main/res/font` are licensed under the SIL Open Font License, Version 1.1.

@@ -69,7 +69,9 @@ class FilterListsTest {
         val (on, added) = FilterLists.readChoice(text)
         assertEquals(setOf("hagezi-pro", "added-x"), on)
         assertEquals(listOf("Mine" to "https://example.com/a.txt"), added.map { it.name to it.url })
-        assertEquals(emptySet<String>() to emptyList<FilterList>(), FilterLists.readChoice("nonsense"))
+        assertEquals(setOf("hagezi-popupads") to emptyList<FilterList>(), FilterLists.readChoice("nonsense"))
+        // Chosen before the list of pop-up ads was there.
+        assertEquals(setOf("hagezi-popupads", "oisd-big"), FilterLists.readChoice("""{"on":["oisd-big"],"added":[]}""").first)
         val bad = FilterLists.readChoice("""{"added":[{"id":"../../x","url":"https://a.com/l"},{"url":"file:///data/x"},5]}""").second
         assertEquals(1, bad.size)
         assertTrue(bad.single().id, Regex("added-[0-9a-f]+").matches(bad.single().id))
@@ -94,5 +96,16 @@ class FilterListsTest {
         assertEquals(FilterLists.catalog.size, FilterLists.catalog.map { it.id }.toSet().size)
         assertTrue(FilterLists.catalog.all { !it.isAdded && it.url.startsWith("https://") })
         assertEquals(setOf("oisd", "hagezi", null), FilterLists.catalog.map { it.family }.toSet())
+    }
+
+    @Test
+    fun `the list that comes with the app is complete and has no download sites`() {
+        val lines = File("src/main/assets/filters/popup_ads.txt").readLines()
+        val rules = rules(*lines.toTypedArray())
+        assertTrue("${rules.size}", rules.size > 50_000)
+        assertTrue(FilterLists.listDate(lines.asSequence()) > 1_760_000_000_000)
+        for (host in listOf("mediafire.com", "pixeldrain.com", "gofile.io", "mega.nz", "github.com", "archive.org", "b-cdn.net", "cloudfront.net", "r2.dev")) {
+            assertFalse(host, rules.blocks(host))
+        }
     }
 }

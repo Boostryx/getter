@@ -1,7 +1,8 @@
 package com.getter.browser
 
 import android.net.Uri
-import android.util.LruCache
+import androidx.collection.LruCache
+import com.getter.core.MdmFileUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -9,10 +10,18 @@ import kotlinx.coroutines.flow.update
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
-class AdBlockEngine(initialEnabled: Boolean = true) {
+/** What to do with a page that is about to open. OFFER: block it, but let the person open it anyway. */
+enum class NavigationVerdict { ALLOW, OFFER, BLOCK }
+
+class AdBlockEngine(
+    initialEnabled: Boolean = true,
+    private val lists: BlockedHosts = FilterLists,
+    /** Sites on which the strong lists are off. */
+    private val isGentleSite: (host: String) -> Boolean = { false }
+) {
 
     private val enabledState = AtomicBoolean(initialEnabled)
-    private val hostBlockCache = LruCache<String, Boolean>(4096)
+    private val hostBlockCache = LruCache<String, HostVerdict>(4096)
     private val requestVerdictCache = LruCache<String, Boolean>(4096)
     private val registrableBaseCache = LruCache<String, String>(2048)
 
@@ -276,17 +285,38 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
      * heuristics ("ads." hosts, ad-ish paths, tracking parameters) are left out because ordinary
      * sites, sign-in redirects and download mirrors trip them.
      */
-    fun isAdNavigation(url: String, pageUrl: String): Boolean {
-        if (!enabledState.get()) return false
+    fun isAdNavigation(url: String, pageUrl: String): Boolean = judgeNavigation(url, pageUrl) != NavigationVerdict.ALLOW
+
+    fun judgeNavigation(url: String, pageUrl: String): NavigationVerdict {
+        if (!enabledState.get()) return NavigationVerdict.ALLOW
         val normalized = url.trim().lowercase(Locale.ROOT)
-        if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) return false
+        if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) return NavigationVerdict.ALLOW
         val reqHost = extractHostFast(normalized)
-        if (reqHost.isEmpty()) return false
-        if (matchesBlockedDomain(reqHost)) return true
+        if (reqHost.isEmpty()) return NavigationVerdict.ALLOW
         val originHost = if (pageUrl.isNotBlank()) extractHostFast(pageUrl.trim().lowercase(Locale.ROOT)) else ""
-        if (originHost.isNotEmpty() && isSameSiteDomain(reqHost, originHost)) return false
-        if (reqHost.count { it == '.' } >= 2 && popunderHostPrefixes.any { reqHost.startsWith(it) }) return true
-        return popunderMarkerRegex.containsMatchIn(normalized)
+        when (judgeHost(reqHost, originHost)) {
+            HostVerdict.AD -> return NavigationVerdict.BLOCK
+            HostVerdict.STRONG_LIST -> if (!isFile(normalized) && !isGentleSite(originHost)) return NavigationVerdict.OFFER
+            HostVerdict.FINE -> Unit
+        }
+        if (originHost.isNotEmpty() && isSameSiteDomain(reqHost, originHost)) return NavigationVerdict.ALLOW
+        val isPopunder = (reqHost.count { it == '.' } >= 2 && popunderHostPrefixes.any { reqHost.startsWith(it) }) ||
+            popunderMarkerRegex.containsMatchIn(normalized)
+        return if (isPopunder) NavigationVerdict.BLOCK else NavigationVerdict.ALLOW
+    }
+
+    /** Strong lists also have download servers, whose files and streams are let through. Ads come from listed ad domains. */
+    private fun isFile(lowerUrl: String): Boolean {
+        val path = lowerUrl.substringBefore('?').substringBefore('#')
+        return mediaBypassSuffixes.any { path.endsWith(it) } || MdmFileUtils.isDirectDownloadableUrl(lowerUrl)
+    }
+
+    private fun judgeHost(host: String, pageHost: String): HostVerdict {
+        val verdict = verdictFor(host)
+        // Whoever opens a listed site wants to use it, so its own servers work.
+        val isOwnSite = verdict != HostVerdict.FINE && pageHost.isNotEmpty() && isSameSiteDomain(host, pageHost) &&
+            verdictFor(pageHost) != HostVerdict.FINE
+        return if (isOwnSite) HostVerdict.FINE else verdict
     }
 
     private fun evaluateBlock(requestUrl: String, pageUrl: String): Boolean {
@@ -308,6 +338,9 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
         val sameSite = reqHost.isNotEmpty() && originHost.isNotEmpty() && isSameSiteDomain(reqHost, originHost)
 
         val strict = strictMode
+        val hostVerdict = if (reqHost.isEmpty()) HostVerdict.FINE else judgeHost(reqHost, originHost)
+        if (hostVerdict == HostVerdict.AD) return true
+        if (hostVerdict == HostVerdict.STRONG_LIST && !isFile(normalized) && !isGentleSite(originHost)) return true
         val pathAndQueryKey = normalized.substringBefore('#')
         val cacheKey = if (pathAndQueryKey.length <= 220) {
             "$strict|$reqHost|$sameSite|$pathAndQueryKey"
@@ -318,11 +351,7 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
 
         var blocked = false
 
-        if (reqHost.isNotEmpty() && matchesBlockedDomain(reqHost)) {
-            blocked = true
-        }
-
-        if (!blocked && !sameSite && reqHost.isNotEmpty()) {
+        if (!sameSite && reqHost.isNotEmpty()) {
             if (reqHost.count { it == '.' } >= 2 && blockedSubdomainPrefixes.any { reqHost.startsWith(it) }) {
                 blocked = true
             } else if (sketchyCrossOriginKeywords.any { reqHost.contains(it) }) {
@@ -345,14 +374,14 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
 
     /** The filter lists decide some of the remembered answers. */
     private fun dropOldAnswers() {
-        val current = FilterLists.version
+        val current = lists.version
         if (current == listsVersion) return
         listsVersion = current
         hostBlockCache.evictAll()
         requestVerdictCache.evictAll()
     }
 
-    private fun matchesBlockedDomain(host: String): Boolean {
+    private fun verdictFor(host: String): HostVerdict {
         dropOldAnswers()
         val clean = host.removePrefix("www.")
         hostBlockCache.get(clean)?.let { return it }
@@ -370,9 +399,9 @@ class AdBlockEngine(initialEnabled: Boolean = true) {
                 dot = candidate.indexOf('.')
             }
         }
-        if (!matched) matched = FilterLists.blocks(clean)
-        hostBlockCache.put(clean, matched)
-        return matched
+        val verdict = if (matched) HostVerdict.AD else lists.judge(clean)
+        hostBlockCache.put(clean, verdict)
+        return verdict
     }
 
     fun isSameSiteDomain(hostA: String, hostB: String): Boolean {

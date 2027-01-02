@@ -186,6 +186,16 @@
         return verdict;
     }
 
+    // Frames the filter lists block are empty, so they are hidden as well.
+    function isBlockedFrame(src) {
+        const u = parseUrl(src);
+        try {
+            return isHttpUrl(u) && !!window.OPDHost.isBlockedFrameUrl(u.href, location.href);
+        } catch (_) {
+            return false;
+        }
+    }
+
     function viewportSize() {
         const de = document.documentElement;
         return {
@@ -1183,7 +1193,7 @@
                 const frame = iframes[f];
                 patchChildFrameOpen(frame);
                 const src = frame.getAttribute('src') || '';
-                if (src && !frame.hasAttribute('data-opd-trap') && isAdLikeUrl(src)) {
+                if (src && !frame.hasAttribute('data-opd-trap') && (isAdLikeUrl(src) || isBlockedFrame(src))) {
                     // Hidden rather than removed: pages that manage their own DOM break when nodes vanish.
                     frame.style.setProperty('display', 'none', 'important');
                     neutralizeTrap(frame);

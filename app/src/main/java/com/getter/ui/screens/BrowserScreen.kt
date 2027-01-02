@@ -118,7 +118,6 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -197,6 +196,7 @@ import com.getter.browser.ClosedTabSnapshot
 import com.getter.browser.CosmeticRules
 import com.getter.browser.DataUriParser
 import com.getter.browser.FilterLists
+import com.getter.browser.NavigationVerdict
 import com.getter.browser.IntentUrlParser
 import com.getter.browser.SearchSuggestions
 import com.getter.browser.ShieldHostRules
@@ -232,6 +232,7 @@ import com.getter.ui.browser.BlockedOpenKind
 import com.getter.ui.browser.BlockedOpenNotice
 import com.getter.ui.browser.BlockedOpenPill
 import com.getter.ui.browser.BookmarkEditorDialog
+import com.getter.ui.browser.BarMenu
 import com.getter.ui.browser.BookmarksAndNewTabButtons
 import com.getter.ui.browser.BrowserJsDialog
 import com.getter.ui.browser.BrowserJsDialogKind
@@ -299,7 +300,6 @@ import com.getter.ui.components.AutoFitText
 import com.getter.ui.components.MediaFinderSheet
 import com.getter.ui.components.SignInDialog
 import com.getter.ui.components.keepLogin
-import com.getter.ui.components.menuMaxHeight
 import com.getter.ui.components.videoAddedText
 import java.io.File
 import java.io.IOException
@@ -348,7 +348,7 @@ private const val POPUP_APPROVAL_TTL_MS = 3_000L
 private const val TAB_UNDER_WINDOW_MS = 2_000L
 private const val ALLOW_ONCE_MS = 20_000L
 private const val POPUP_ALLOWANCE_MS = 30_000L
-private const val BLOCKED_NOTICE_VISIBLE_MS = 5_000L
+private const val BLOCKED_NOTICE_VISIBLE_MS = 8_000L
 private const val UNDO_CLOSE_WINDOW_MS = 5_000L
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -417,7 +417,10 @@ fun BrowserScreen(
     val chromeCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
 
     val adBlockEngine = remember {
-        AdBlockEngine(initialEnabled = UserPreferencesManager.browserShieldEnabled.value).apply {
+        AdBlockEngine(
+            initialEnabled = UserPreferencesManager.browserShieldEnabled.value,
+            isGentleSite = { isHostWhitelisted(it, UserPreferencesManager.browserGentleHosts.value) }
+        ).apply {
             strictMode = UserPreferencesManager.browserPopupBlockMode.value == PopupBlockMode.STRICT
         }
     }
@@ -987,10 +990,12 @@ fun BrowserScreen(
             return GuardVerdict.ALLOW to guard
         }
         val host = parseHostName(trimmed)
-        if (adBlockEngine.isAdNavigation(trimmed, guard.parentUrl)) {
+        val adVerdict = adBlockEngine.judgeNavigation(trimmed, guard.parentUrl)
+        if (adVerdict != NavigationVerdict.ALLOW) {
             // A popup the page script vetted after a real tap that lands on an ad or tracker domain
             // (affiliate redirects, mostly): let the user overrule. Anything else is an ad popup.
-            return (if (guard.jsApproved) GuardVerdict.BLOCK_OFFER else GuardVerdict.BLOCK_SILENT) to guard
+            val canOverrule = guard.jsApproved || adVerdict == NavigationVerdict.OFFER
+            return (if (canOverrule) GuardVerdict.BLOCK_OFFER else GuardVerdict.BLOCK_SILENT) to guard
         }
         if (!UserPreferencesManager.browserBlockScriptPopups.value || guard.parentTrusted) {
             return GuardVerdict.ALLOW to guard
@@ -1567,8 +1572,17 @@ fun BrowserScreen(
                         return if (UserPreferencesManager.browserPopupBlockMode.value == PopupBlockMode.STRICT) {
                             adBlockEngine.shouldBlockRequest(candidate, pageUrl.orEmpty())
                         } else {
-                            adBlockEngine.isAdNavigation(candidate, pageUrl.orEmpty())
+                            // What only a strong list blocks goes on to the checks of the app, which ask.
+                            adBlockEngine.judgeNavigation(candidate, pageUrl.orEmpty()) == NavigationVerdict.BLOCK
                         }
+                    }
+
+                    @JavascriptInterface
+                    fun isBlockedFrameUrl(rawUrl: String?, pageUrl: String?): Boolean {
+                        val candidate = rawUrl?.trim().orEmpty()
+                        return candidate.isNotEmpty() && UserPreferencesManager.browserShieldEnabled.value &&
+                            !isHostWhitelisted(resolveTabHost(pageUrl), UserPreferencesManager.browserWhitelistedHosts.value) &&
+                            adBlockEngine.isAdNavigation(candidate, pageUrl.orEmpty())
                     }
 
                     @JavascriptInterface
@@ -1854,9 +1868,11 @@ fun BrowserScreen(
                             return true
                         }
                     } else if (shieldActiveForPage && isMainFrame && !isAllowOnceActive(tab.id)) {
-                        if (adBlockEngine.isAdNavigation(targetUrl, pageOriginUrl)) {
-                            if (request?.hasGesture() == true) {
-                                // The user tapped a link to an ad or tracker domain: refuse, but let them overrule.
+                        val adVerdict = adBlockEngine.judgeNavigation(targetUrl, pageOriginUrl)
+                        if (adVerdict != NavigationVerdict.ALLOW) {
+                            if (request?.hasGesture() == true || adVerdict == NavigationVerdict.OFFER) {
+                                // The user tapped a link to an ad or tracker domain, or only a strong list knows
+                                // it, which also has download servers: refuse, but let them overrule.
                                 showBlockedOpenNotice(tab.id, targetUrl, BlockedOpenKind.NAVIGATION)
                             } else {
                                 adBlockEngine.incrementBlockedCount()
@@ -2607,10 +2623,10 @@ fun BrowserScreen(
                         return false
                     }
 
-                    if (candidateUrl.isNotEmpty() && !allowanceActive &&
-                        adBlockEngine.isAdNavigation(candidateUrl, parentUrl)
-                    ) {
-                        if (isUserGesture && approval == null && candidateUrl == tappedLinkUrl) {
+                    val adVerdict = adBlockEngine.judgeNavigation(candidateUrl, parentUrl)
+                    if (!allowanceActive && adVerdict != NavigationVerdict.ALLOW) {
+                        val isTappedLink = approval == null && candidateUrl == tappedLinkUrl
+                        if (isUserGesture && (isTappedLink || adVerdict == NavigationVerdict.OFFER)) {
                             // A visible link the user tapped, to a listed ad or tracker domain.
                             showBlockedOpenNotice(tab.id, candidateUrl, BlockedOpenKind.POPUP)
                         } else {
@@ -3048,11 +3064,7 @@ fun BrowserScreen(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                DropdownMenu(
-                    modifier = Modifier.heightIn(max = menuMaxHeight()),
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
+                BarMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
                     if (!BrowserTab.isNewTabUrl(activeTab.url) && activeTab.url.startsWith("http", true)) {
                         DropdownMenuItem(
                             text = { Text(tr("Download Video")) },

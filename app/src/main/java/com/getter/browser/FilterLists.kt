@@ -1,6 +1,7 @@
 package com.getter.browser
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.util.Log
 import com.getter.core.NetworkConnectionFactory
 import com.getter.core.NetworkMonitor
@@ -9,6 +10,8 @@ import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.text.SimpleDateFormat
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,9 +34,22 @@ data class FilterList(
     /** What it is good for; empty for a list the person added. */
     val about: String = "",
     /** Lists of one family contain each other, so only one of them is on. */
-    val family: String? = null
+    val family: String? = null,
+    /** Only has ads. The other lists also have domains that people open on purpose, such as download servers. */
+    val isGentle: Boolean = false,
+    /** A copy that comes with the app, so the list works without a download. */
+    val asset: String? = null
 ) {
     val isAdded: Boolean get() = about.isEmpty()
+}
+
+/** FINE: on no list. STRONG_LIST: only on a list that also has domains people open on purpose. */
+enum class HostVerdict { FINE, STRONG_LIST, AD }
+
+interface BlockedHosts {
+    /** Goes up when the lists change, so remembered answers can be dropped. */
+    val version: Int
+    fun judge(host: String): HostVerdict
 }
 
 enum class FilterListProblem { NO_CONNECTION, WEB_PAGE, NO_DOMAINS }
@@ -48,18 +64,29 @@ data class FilterListState(
 )
 
 /** The filter lists of the browser's ad blocker. They work on top of the rules built into [AdBlockEngine]. */
-object FilterLists {
+object FilterLists : BlockedHosts {
     private const val TAG = "FilterLists"
     private const val OLD_FILE = "adblock_dynamic_hosts.txt"
+    private const val CHOICE_VERSION = 2
     private const val MOST_BYTES = 100L * 1024 * 1024
     private val refreshAfterMs = TimeUnit.DAYS.toMillis(7)
 
     private const val HAGEZI = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/wildcard"
 
+    /** On for everyone, until they switch it off. */
+    private val popupAds = FilterList(
+        "hagezi-popupads", "HaGeZi Pop-Up Ads", "$HAGEZI/popupads-onlydomains.txt", "Pop-ups and redirects. Hardly ever breaks a site.",
+        isGentle = true, asset = "filters/popup_ads.txt"
+    )
+
+    private val oisdSmall =
+        FilterList("oisd-small", "OISD Small", "https://small.oisd.nl/domainswild2", "Common ads. Hardly ever breaks a site.", "oisd", isGentle = true)
+
     val catalog = listOf(
-        FilterList("oisd-small", "OISD Small", "https://small.oisd.nl/domainswild2", "Common ads. Hardly ever breaks a site.", "oisd"),
+        popupAds,
+        oisdSmall,
         FilterList("oisd-big", "OISD Big", "https://big.oisd.nl/domainswild2", "Ads, trackers and harmful sites.", "oisd"),
-        FilterList("hagezi-light", "HaGeZi Light", "$HAGEZI/light-onlydomains.txt", "Ads and trackers. Hardly ever breaks a site.", "hagezi"),
+        FilterList("hagezi-light", "HaGeZi Light", "$HAGEZI/light-onlydomains.txt", "Ads and trackers. Hardly ever breaks a site.", "hagezi", isGentle = true),
         FilterList("hagezi-normal", "HaGeZi Normal", "$HAGEZI/multi-onlydomains.txt", "Ads, trackers and harmful sites.", "hagezi"),
         FilterList("hagezi-pro", "HaGeZi Pro", "$HAGEZI/pro-onlydomains.txt", "Strong. Now and then a site needs to be allowed.", "hagezi"),
         FilterList("hagezi-pro-plus", "HaGeZi Pro++", "$HAGEZI/pro.plus-onlydomains.txt", "Very strong. Some sites may stop working.", "hagezi"),
@@ -78,20 +105,25 @@ object FilterLists {
     val items: StateFlow<List<FilterListState>> = _items.asStateFlow()
 
     private val rules = HashMap<String, FilterRules>()
+    private var assets: AssetManager? = null
+
+    private class Active(val gentle: List<FilterRules>, val strong: List<FilterRules>)
 
     @Volatile
-    private var active: List<FilterRules> = emptyList()
+    private var active = Active(emptyList(), emptyList())
 
-    /** Goes up when the lists change, so remembered answers can be dropped. */
     @Volatile
-    var version = 0
+    override var version = 0
         private set
 
-    fun blocks(host: String): Boolean {
+    override fun judge(host: String): HostVerdict {
         val lists = active
-        if (lists.isEmpty()) return false
         val hashes = FilterRules.hashesOf(host)
-        return lists.any { it.blocks(hashes) }
+        return when {
+            lists.gentle.any { it.blocks(hashes) } -> HostVerdict.AD
+            lists.strong.any { it.blocks(hashes) } -> HostVerdict.STRONG_LIST
+            else -> HostVerdict.FINE
+        }
     }
 
     /** Reads the lists from the phone, then fetches those that are missing or a week old. */
@@ -102,11 +134,13 @@ object FilterLists {
                 if (folder != null) return@launch
                 val files = File(app.filesDir, "filter_lists").apply { mkdirs() }
                 folder = files
+                assets = app.assets
                 takeOverOldFile(app)
                 val (on, added) = readChoice(UserPreferencesManager.adblockLists.value)
                 _items.value = (catalog + added).map { FilterListState(it, it.id in on) }
                 _items.value.filter { it.isOn }.forEach { item ->
                     val file = fileOf(item.list)
+                    unpack(item.list, file)
                     if (file.isFile) {
                         runCatching { use(item.list, FilterRules.read(file), file.lastModified()) }
                             .onFailure { Log.w(TAG, "Can't read ${item.list.id}", it) }
@@ -140,10 +174,30 @@ object FilterLists {
             val list = item(id)?.list ?: return@launch
             val file = fileOf(list)
             val isThere = changes.withLock {
+                unpack(list, file)
                 file.isFile && runCatching { use(list, FilterRules.read(file), file.lastModified()) }.isSuccess
             }
             if (isThere) switchOffRelatives(list) else update(id)
         }
+    }
+
+    /** Takes the copy from the app when it is newer than the one on the phone, or the only one. */
+    private fun unpack(list: FilterList, to: File) {
+        val asset = list.asset ?: return
+        runCatching {
+            val date = assets?.open(asset)?.bufferedReader()?.useLines { listDate(it.take(12)) } ?: return
+            if (to.isFile && to.lastModified() >= date) return
+            val builder = FilterRules.Builder()
+            assets?.open(asset)?.bufferedReader()?.useLines { it.forEach(builder::add) }
+            builder.build().write(to)
+            to.setLastModified(date)
+        }.onFailure { Log.w(TAG, "Can't unpack ${list.id}", it) }
+    }
+
+    /** The day a list was made, from the lines at its start. */
+    internal fun listDate(lines: Sequence<String>): Long {
+        val text = lines.firstOrNull { it.startsWith("# Last modified: ") }?.substringAfter(": ").orEmpty()
+        return runCatching { SimpleDateFormat("dd MMM yyyy HH:mm z", Locale.US).parse(text)?.time }.getOrNull() ?: 1L
     }
 
     /** False when [link] is no web address. */
@@ -251,7 +305,8 @@ object FilterLists {
     }
 
     private fun apply() {
-        active = rules.values.toList()
+        val (gentle, strong) = rules.entries.partition { item(it.key)?.list?.isGentle == true }
+        active = Active(gentle.map { it.value }, strong.map { it.value })
         version++
     }
 
@@ -265,6 +320,7 @@ object FilterLists {
     private fun saveChoice() = UserPreferencesManager.setAdblockLists(writeChoice(_items.value))
 
     internal fun writeChoice(items: List<FilterListState>): String = JSONObject()
+        .put("version", CHOICE_VERSION)
         .put("on", JSONArray(items.filter { it.isOn }.map { it.list.id }))
         .put("added", JSONArray(items.filter { it.list.isAdded }.map { JSONObject().put("name", it.list.name).put("url", it.list.url) }))
         .toString()
@@ -274,11 +330,13 @@ object FilterLists {
         val json = JSONObject(text)
         val on = json.optJSONArray("on") ?: JSONArray()
         val added = json.optJSONArray("added") ?: JSONArray()
-        (0 until on.length()).map { on.optString(it) }.toSet() to (0 until added.length()).mapNotNull { index ->
+        // Choices from before the list of pop-up ads say nothing about it.
+        val new = if (json.optInt("version") < CHOICE_VERSION) setOf(popupAds.id) else emptySet()
+        (0 until on.length()).map { on.optString(it) }.toSet() + new to (0 until added.length()).mapNotNull { index ->
             val item = added.optJSONObject(index) ?: return@mapNotNull null
             listAddress(item.optString("url"))?.let { addedList(it, item.optString("name").take(60)) }
         }.distinctBy { it.id }
-    }.getOrDefault(emptySet<String>() to emptyList())
+    }.getOrDefault(setOf(popupAds.id) to emptyList())
 
     private fun addedList(url: String, name: String?) =
         FilterList(idOf(url), name?.ifBlank { null } ?: url.substringAfter("://").removePrefix("www."), url)
@@ -307,12 +365,12 @@ object FilterLists {
     private fun takeOverOldFile(context: Context) {
         val old = File(context.filesDir, OLD_FILE).takeIf { it.isFile } ?: return
         runCatching {
-            val list = catalog.first()
+            val list = oisdSmall
             val file = fileOf(list)
             FilterRules.Builder().apply { old.forEachLine(action = ::add) }.build().write(file)
             file.setLastModified(old.lastModified())
             if (UserPreferencesManager.adblockLists.value.isEmpty()) {
-                UserPreferencesManager.setAdblockLists(writeChoice(listOf(FilterListState(list, isOn = true))))
+                UserPreferencesManager.setAdblockLists(writeChoice(listOf(popupAds, list).map { FilterListState(it, isOn = true) }))
             }
         }.onFailure { Log.w(TAG, "Can't take over the old filter file", it) }
         old.delete()
