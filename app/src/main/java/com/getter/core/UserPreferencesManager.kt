@@ -168,6 +168,8 @@ object UserPreferencesManager {
     internal const val KEY_AUTO_RESUME_ON_RECONNECT = "pref_auto_resume_on_reconnect_v10"
     internal const val KEY_AUTO_REFRESH_EXPIRED_LINKS = "pref_auto_refresh_expired_links_v10"
     internal const val KEY_BATTERY_PROMPT_DISMISSED = "pref_battery_prompt_dismissed_v10"
+    internal const val KEY_SHOW_SUPPORT_CARD = "pref_show_support_card_v1"
+    internal const val KEY_SUPPORT_ASKED = "pref_support_asked_v1"
     internal const val KEY_BATTERY_SAVER_ENABLED = "pref_battery_saver_mode_v1"
     internal const val KEY_SMART_DUPLICATE_DETECTION = "pref_smart_duplicate_detection_v1"
     internal const val KEY_PREALLOCATE_DISK_SPACE = "pref_preallocate_disk_space_v1"
@@ -406,6 +408,13 @@ object UserPreferencesManager {
     private val _autoRefreshExpiredLinks = MutableStateFlow(true)
     val autoRefreshExpiredLinks: StateFlow<Boolean> = _autoRefreshExpiredLinks.asStateFlow()
 
+    /** The card about supporting Getter at the top of the settings. */
+    private val _showSupportCard = MutableStateFlow(true)
+    val showSupportCard: StateFlow<Boolean> = _showSupportCard.asStateFlow()
+
+    private val _supportAsked = MutableStateFlow(false)
+    val supportAsked: StateFlow<Boolean> = _supportAsked.asStateFlow()
+
     private val _batteryPromptDismissed = MutableStateFlow(false)
     val batteryPromptDismissed: StateFlow<Boolean> = _batteryPromptDismissed.asStateFlow()
 
@@ -608,6 +617,8 @@ object UserPreferencesManager {
             _autoResumeOnReconnect.value = shared.getBoolean(KEY_AUTO_RESUME_ON_RECONNECT, true)
             _autoRefreshExpiredLinks.value = shared.getBoolean(KEY_AUTO_REFRESH_EXPIRED_LINKS, true)
             _batteryPromptDismissed.value = shared.getBoolean(KEY_BATTERY_PROMPT_DISMISSED, false)
+            _showSupportCard.value = shared.getBoolean(KEY_SHOW_SUPPORT_CARD, true)
+            _supportAsked.value = shared.getBoolean(KEY_SUPPORT_ASKED, false)
             _batterySaverEnabled.value = shared.getBoolean(KEY_BATTERY_SAVER_ENABLED, false)
             _smartDuplicateDetection.value = shared.getBoolean(KEY_SMART_DUPLICATE_DETECTION, true)
             _preallocateDiskSpace.value = shared.getBoolean(KEY_PREALLOCATE_DISK_SPACE, true)
@@ -1021,6 +1032,16 @@ object UserPreferencesManager {
     fun setAutoRefreshExpiredLinks(enabled: Boolean) {
         _autoRefreshExpiredLinks.value = enabled
         prefs?.edit()?.putBoolean(KEY_AUTO_REFRESH_EXPIRED_LINKS, enabled)?.apply()
+    }
+
+    fun setShowSupportCard(show: Boolean) {
+        _showSupportCard.value = show
+        prefs?.edit()?.putBoolean(KEY_SHOW_SUPPORT_CARD, show)?.apply()
+    }
+
+    fun setSupportAsked() {
+        _supportAsked.value = true
+        prefs?.edit()?.putBoolean(KEY_SUPPORT_ASKED, true)?.apply()
     }
 
     fun setBatteryPromptDismissed(dismissed: Boolean) {

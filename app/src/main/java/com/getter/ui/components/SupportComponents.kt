@@ -1,5 +1,6 @@
 package com.getter.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,10 +47,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.getter.core.SupportRequest
 import com.getter.core.Supporter
 import com.getter.core.SupportersFeed
+import com.getter.core.UserPreferencesManager
+import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsTopSupportCard(
@@ -137,9 +149,94 @@ fun SettingsTopSupportCard(
                     }
                 }
             }
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            ) {
+                TextButton(
+                    onClick = { SupporterManager.openSourceCodePage(context) },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(tr("Star on GitHub"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(
+                    onClick = {
+                        UserPreferencesManager.setShowSupportCard(false)
+                        Toast.makeText(context, tr("Hidden. Turn it on again in About & App Updates."), Toast.LENGTH_LONG).show()
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Text(tr("Hide"), maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
+
+/** Shows once ever, and only when Getter was just opened and nothing else is on the screen. */
+@Composable
+internal fun SupportRequestWindow(onDownloadsTab: Boolean, onDonate: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val window = LocalWindowInfo.current
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(onDownloadsTab, lifecycle) {
+        if (!onDownloadsTab) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(QUIET_MS)
+            // Any other window of the app, or the keyboard's, has the focus then.
+            if (window.isWindowFocused && SupportRequest.isDue(context)) {
+                SupportRequest.neverAskAgain(context)
+                isOpen = true
+            }
+        }
+    }
+    if (!isOpen) return
+    AlertDialog(
+        onDismissRequest = { isOpen = false },
+        modifier = Modifier.widthIn(max = 480.dp),
+        icon = { Icon(Icons.Filled.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(tr("Enjoying Getter?")) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Getter is free, has no ads and is made by one student. A star on GitHub helps others find it, and a small donation keeps it going."))
+                Text(
+                    tr("You won't be asked again."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = {
+                        isOpen = false
+                        SupporterManager.openSourceCodePage(context)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(tr("Star on GitHub"), maxLines = 1)
+                }
+                if (SupporterManager.hasGumroadUrlConfigured()) {
+                    OutlinedButton(
+                        onClick = {
+                            isOpen = false
+                            onDonate()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(tr("Donate"), maxLines = 1) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { isOpen = false }) { Text(tr("No thanks")) } }
+    )
+}
+
+/** Time to start something first after opening Getter. */
+private const val QUIET_MS = 2_000L
 
 @Composable
 fun SupportAndDonateDialog(

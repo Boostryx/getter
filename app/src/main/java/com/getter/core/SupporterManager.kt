@@ -9,6 +9,7 @@ import com.getter.BuildConfig
 import java.net.URLEncoder
 
 object SupporterManager {
+    const val SOURCE_CODE_URL = "https://github.com/Boostryx/getter"
 
     fun hasFeedbackFormConfigured(): Boolean = BuildConfig.FEEDBACK_FORM_URL.isNotBlank()
 
@@ -68,6 +69,15 @@ object SupporterManager {
         }
     }
 
+    fun openSourceCodePage(context: Context) {
+        SupportRequest.neverAskAgain(context)
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_CODE_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            Toast.makeText(context, tr("Unable to open browser"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun hasGumroadUrlConfigured(): Boolean = BuildConfig.GUMROAD_DONATE_URL.isNotBlank()
 
     fun openGumroadPage(context: Context): Boolean {
@@ -85,6 +95,7 @@ object SupporterManager {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            SupportRequest.neverAskAgain(context)
             true
         }.getOrElse {
             Toast.makeText(context, tr("Unable to open Gumroad page"), Toast.LENGTH_SHORT).show()

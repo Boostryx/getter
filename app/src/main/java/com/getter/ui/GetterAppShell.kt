@@ -996,6 +996,11 @@ fun GetterAppShell(
 
     com.getter.ui.components.ErrorNoticeWindow()
 
+    com.getter.ui.components.SupportRequestWindow(
+        onDownloadsTab = currentDestination == AppDestination.DOWNLOADS,
+        onDonate = { showSupportDonateDialog = true }
+    )
+
     com.getter.ui.components.QuickVideoWindow { openUrlInBrowser(it, inNewTab = true) }
 
     linkWithVideo?.let { link ->

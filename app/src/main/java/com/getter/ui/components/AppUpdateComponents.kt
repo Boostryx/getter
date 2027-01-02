@@ -36,17 +36,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.BuildConfig
 import com.getter.core.AppUpdateManager
 import com.getter.core.AppUpdateRelease
 import com.getter.core.AppUpdateState
 import com.getter.core.MdmFileUtils
+import com.getter.core.SupporterManager.SOURCE_CODE_URL
+import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
 import com.getter.core.trDynamic
 import com.getter.ui.screens.SettingsQuickSwitchRow
@@ -184,6 +188,14 @@ internal fun AboutUpdatesSettingsCard(
 
             SourceAndLicense()
 
+            val showSupportCard by UserPreferencesManager.showSupportCard.collectAsStateWithLifecycle()
+            SettingsQuickSwitchRow(
+                title = tr("Show the support card"),
+                subtitle = tr("The card about supporting Getter at the top of the settings"),
+                checked = showSupportCard,
+                onCheckedChange = UserPreferencesManager::setShowSupportCard
+            )
+
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -264,8 +276,6 @@ private fun SourceAndLicense() {
         }
     }
 }
-
-private const val SOURCE_CODE_URL = "https://github.com/Boostryx/getter"
 
 @Composable
 internal fun AppUpdateDialog(
