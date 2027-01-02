@@ -153,6 +153,7 @@ object UserPreferencesManager {
     internal const val KEY_BROWSER_LITE_HOSTS = "pref_browser_lite_hosts_v1"
     internal const val KEY_BROWSER_SEARCH_ENGINE = "pref_browser_search_engine_v6"
     internal const val KEY_BROWSER_FORCE_DARK = "pref_browser_force_dark_v6"
+    internal const val KEY_BROWSER_KEEP_HISTORY = "pref_browser_keep_history_v1"
     internal const val KEY_BROWSER_SEARCH_SUGGESTIONS = "pref_browser_search_suggestions_v1"
     internal const val KEY_BROWSER_TEXT_ZOOM = "pref_browser_text_zoom_v1"
     internal const val KEY_ADBLOCK_LISTS = "pref_adblock_lists"
@@ -370,6 +371,9 @@ object UserPreferencesManager {
     val browserForceDarkWeb: StateFlow<Boolean> = _browserForceDarkWeb.asStateFlow()
 
     // Live suggestions from the search engine while typing in the address bar (never in Incognito).
+    private val _browserKeepHistory = MutableStateFlow(true)
+    val browserKeepHistory: StateFlow<Boolean> = _browserKeepHistory.asStateFlow()
+
     private val _browserSearchSuggestions = MutableStateFlow(true)
     val browserSearchSuggestions: StateFlow<Boolean> = _browserSearchSuggestions.asStateFlow()
 
@@ -604,6 +608,7 @@ object UserPreferencesManager {
                 shared.getString(KEY_BROWSER_SEARCH_ENGINE, BrowserSearchEngine.GOOGLE.name)
             )
             _browserForceDarkWeb.value = shared.getBoolean(KEY_BROWSER_FORCE_DARK, false)
+            _browserKeepHistory.value = shared.getBoolean(KEY_BROWSER_KEEP_HISTORY, true)
             _browserSearchSuggestions.value = shared.getBoolean(KEY_BROWSER_SEARCH_SUGGESTIONS, true)
             _browserTextZoom.value = shared.getInt(KEY_BROWSER_TEXT_ZOOM, 100).coerceIn(50, 200)
             _adblockLists.value = shared.getString(KEY_ADBLOCK_LISTS, null).orEmpty()
@@ -968,6 +973,11 @@ object UserPreferencesManager {
     fun setBrowserForceDarkWeb(enabled: Boolean) {
         _browserForceDarkWeb.value = enabled
         prefs?.edit()?.putBoolean(KEY_BROWSER_FORCE_DARK, enabled)?.apply()
+    }
+
+    fun setBrowserKeepHistory(enabled: Boolean) {
+        _browserKeepHistory.value = enabled
+        prefs?.edit()?.putBoolean(KEY_BROWSER_KEEP_HISTORY, enabled)?.apply()
     }
 
     fun setBrowserSearchSuggestions(enabled: Boolean) {

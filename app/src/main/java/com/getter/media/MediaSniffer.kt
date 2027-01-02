@@ -10,6 +10,7 @@ import java.util.Locale
 object MediaSniffer {
     private const val MAX_PER_TAB = 150
     private const val MAX_SUBTITLES = 80
+    private const val MAX_LEFT_PAGES = 8
     private const val MAX_PLAYLIST_REPORT = 6 * 1024 * 1024
 
     data class TabMedia(
@@ -71,6 +72,7 @@ object MediaSniffer {
         else _tabs.value.values.flatMap { it.items }.filter { samePage(it.pageUrl, pageUrl) }.distinctBy { it.key }
 
     fun onPageStarted(tabId: String, pageUrl: String) {
+        _tabs.value[tabId]?.let { keepLeftPage(tabId, it, pageUrl) }
         _tabs.update { map ->
             val cur = map[tabId]
             if (cur != null && samePage(cur.pageUrl, pageUrl)) return@update map
@@ -87,16 +89,42 @@ object MediaSniffer {
         }
     }
 
+    // The pages a tab showed before. Going back can show one as it was, and it doesn't load its media again then.
+    private val leftPages = HashMap<String, List<TabMedia>>()
+
+    private fun keepLeftPage(tabId: String, media: TabMedia, nextUrl: String) {
+        if (samePage(media.pageUrl, nextUrl) || (media.items.isEmpty() && media.subtitles.isEmpty() && !media.hasPlayer)) return
+        synchronized(leftPages) {
+            val others = leftPages[tabId].orEmpty().filterNot { samePage(it.pageUrl, media.pageUrl) }
+            leftPages[tabId] = (others + media).takeLast(MAX_LEFT_PAGES)
+        }
+    }
+
+    /** The tab shows [pageUrl] again as it was left, without loading it. */
+    fun onPageCameBack(tabId: String, pageUrl: String) {
+        _tabs.value[tabId]?.let { keepLeftPage(tabId, it, pageUrl) }
+        val kept = synchronized(leftPages) { leftPages[tabId]?.lastOrNull { samePage(it.pageUrl, pageUrl) } }
+        _tabs.update { map ->
+            val now = map[tabId]?.takeIf { samePage(it.pageUrl, pageUrl) }
+            val back = kept ?: now ?: TabMedia(pageUrl = pageUrl)
+            val known = back.items.mapTo(HashSet()) { it.key }
+            map + (tabId to back.copy(items = back.items + now?.items.orEmpty().filter { it.key !in known }))
+        }
+    }
+
     fun clearTab(tabId: String) {
+        synchronized(leftPages) { leftPages.remove(tabId) }
         _tabs.update { it - tabId }
     }
 
     /** Clear Browsing Data: forget every video found on every tab. */
     fun clearAll() {
+        synchronized(leftPages) { leftPages.clear() }
         _tabs.value = emptyMap()
     }
 
     fun retainTabs(tabIds: Set<String>) {
+        synchronized(leftPages) { leftPages.keys.retainAll(tabIds) }
         _tabs.update { map -> if (map.keys.all { it in tabIds }) map else map.filterKeys { it in tabIds } }
     }
 
@@ -217,6 +245,10 @@ object MediaSniffer {
                 val headers = if (frame != null) mapOf("Referer" to frame) else emptyMap()
                 add(tabId, url, StreamKind.HLS, null, headers, pageUrl, o.optString("title").ifBlank { pageTitle }, 0.0)
             }
+            return
+        }
+        if (kindRaw == "back") {
+            if (url.startsWith("http", true)) onPageCameBack(tabId, url)
             return
         }
         if (kindRaw == "player") {

@@ -87,4 +87,26 @@ class StreamDetectionTest {
         assertEquals("application/octet-stream", typeByContent("application/octet-stream", bytes("PK\u0003\u0004............")))
         assertEquals("video/mp4", typeByContent("video/mp4", bytes("ID3\u0004")))
     }
+
+    @Test
+    fun goingBackToAPageBringsBackWhatItHad() {
+        val tab = "going-back"
+        fun report(json: String, page: String) = MediaSniffer.onScriptReport(tab, json, page, "")
+        fun found() = MediaSniffer.forTab(tab).items.map { it.url }
+        MediaSniffer.onPageStarted(tab, "$site/one")
+        report("""{"kind":"file","url":"$site/one.mp4"}""", "$site/one")
+        MediaSniffer.onPageStarted(tab, "$site/two")
+        report("""{"kind":"file","url":"$site/two.mp4"}""", "$site/two")
+        assertEquals(listOf("$site/two.mp4"), found())
+        // The page is shown as it was left and says so.
+        MediaSniffer.onPageStarted(tab, "$site/one")
+        assertEquals(emptyList<String>(), found())
+        report("""{"kind":"back","url":"$site/one"}""", "$site/one")
+        assertEquals(listOf("$site/one.mp4"), found())
+        // It doesn't matter whether Getter or the page is first.
+        report("""{"kind":"back","url":"$site/two"}""", "$site/one")
+        MediaSniffer.onPageStarted(tab, "$site/two")
+        assertEquals(listOf("$site/two.mp4"), found())
+        MediaSniffer.clearTab(tab)
+    }
 }

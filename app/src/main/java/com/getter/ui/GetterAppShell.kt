@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -112,7 +113,6 @@ import com.getter.torrent.scheduleTorrentStart
 import com.getter.torrent.setTorrentSpeedLimits
 import com.getter.torrent.streamOrOpenTorrentFile
 import com.getter.ui.browser.BrowserDownload
-import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.components.AddDownloadUrlDialog
 import com.getter.ui.components.AddTorrentPreFlightDialog
 import com.getter.ui.components.AddTorrentSourceDialog
@@ -143,6 +143,7 @@ import com.getter.ui.components.videoAddedText
 import com.getter.ui.navigation.AppDestination
 import com.getter.ui.screens.BrowserNavigationRequest
 import com.getter.ui.screens.BrowserScreen
+import com.getter.ui.screens.IncomingPage
 import com.getter.ui.screens.DownloadsScreen
 import com.getter.ui.screens.TorrentsScreen
 import com.getter.ui.search.SourcesModel
@@ -188,12 +189,16 @@ fun GetterAppShell(
     onConsumeSharedRequest: () -> Unit,
     incomingTorrentRequest: IncomingTorrentRequest? = null,
     onConsumeTorrentRequest: () -> Unit = {},
+    incomingPage: IncomingPage? = null,
+    onConsumePage: () -> Unit = {},
     incomingCancelRequest: NotificationCancelRequest? = null,
     onConsumeCancelRequest: () -> Unit = {}
 ) {
     var notificationCancelRequest by remember { mutableStateOf<NotificationCancelRequest?>(null) }
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.DOWNLOADS) }
     var browserInitialized by rememberSaveable { mutableStateOf(false) }
+    // Where the browser was opened from, and where leaving it goes back to.
+    var tabBehindBrowser by rememberSaveable { mutableStateOf(AppDestination.DOWNLOADS) }
     var showAddDownloadDialog by rememberSaveable { mutableStateOf(false) }
     var mediaFinderUrl by rememberSaveable { mutableStateOf<String?>(null) }
     // Not saved: it can come from an Incognito tab.
@@ -415,6 +420,20 @@ fun GetterAppShell(
         }
     }
 
+    LaunchedEffect(incomingPage) {
+        if (incomingPage != null) {
+            pendingBrowserNavigation = BrowserNavigationRequest(
+                url = incomingPage.url,
+                inNewTab = true,
+                useTabWithIt = incomingPage.isFromHomeScreen,
+                isFromOutside = true
+            )
+            browserInitialized = true
+            currentDestination = AppDestination.BROWSER
+            onConsumePage()
+        }
+    }
+
     LaunchedEffect(incomingCancelRequest) {
         if (incomingCancelRequest != null) {
             notificationCancelRequest = incomingCancelRequest
@@ -481,8 +500,11 @@ fun GetterAppShell(
         torrentParseState = TorrentParseState.Idle
     }
 
+    LaunchedEffect(currentDestination) {
+        if (currentDestination != AppDestination.BROWSER) tabBehindBrowser = currentDestination
+    }
     BackHandler(enabled = currentDestination != AppDestination.DOWNLOADS) {
-        currentDestination = AppDestination.DOWNLOADS
+        currentDestination = if (currentDestination == AppDestination.BROWSER) tabBehindBrowser else AppDestination.DOWNLOADS
     }
 
     val latestDownloadsForClipboard by rememberUpdatedState(downloads)
@@ -582,90 +604,26 @@ fun GetterAppShell(
     // The side bar has no room for the add button on a phone held sideways, so there it floats over the list.
     val floatingAddButton = !useNavigationRail || configuration.screenHeightDp < 480
     val railCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Start)
-    // A fullscreen page video in the browser takes the whole screen: no rail or bottom bar.
+    // The browser lies over the whole app and has a top bar of its own; only a fullscreen video hides that too.
+    val isInBrowser = currentDestination == AppDestination.BROWSER
     var browserVideoFullscreen by remember { mutableStateOf(false) }
-    val hideAppNavigation = browserVideoFullscreen && currentDestination == AppDestination.BROWSER
-    // Scrolling down a page slides the browser's bars away; the phone's bottom bar leaves with them.
-    val browserBars = rememberSlidingBars()
 
-    Row(modifier = Modifier.fillMaxSize()) {
-        if (useNavigationRail && !hideAppNavigation) {
-            AppNavigationRail(
-                selected = currentDestination,
-                onSelect = { destination ->
-                    if (currentDestination != destination) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        currentDestination = destination
-                    }
-                },
-                // In landscape the camera cutout can sit on the rail's side: the rail covers it, so the
-                // screens beside it don't need an empty strip of their own.
-                windowInsets = NavigationRailDefaults.windowInsets.union(railCutoutInsets),
-                hasHeader = !floatingAddButton,
-                showAction = !floatingAddButton && (currentDestination == AppDestination.DOWNLOADS || currentDestination == AppDestination.TORRENTS)
-            ) {
-                val isTorrentsTab = currentDestination == AppDestination.TORRENTS
-                FloatingActionButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (isTorrentsTab) {
-                            showAddTorrentSourceDialog = true
-                        } else {
-                            showAddDownloadDialog = true
+    Box(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (useNavigationRail && !isInBrowser) {
+                AppNavigationRail(
+                    selected = currentDestination,
+                    onSelect = { destination ->
+                        if (currentDestination != destination) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentDestination = destination
                         }
                     },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download"),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-        }
-
-        Scaffold(
-            modifier = Modifier
-                .weight(1f)
-                .then(
-                    if (useNavigationRail && !hideAppNavigation) {
-                        Modifier.consumeWindowInsets(railCutoutInsets.union(WindowInsets.systemBars.only(WindowInsetsSides.Start)))
-                    } else {
-                        Modifier
-                    }
-                ),
-            containerColor = MaterialTheme.colorScheme.background,
-            // System bars without the side camera cutout (Android 10 counts the cutout as part of the bars).
-            // The cutout is handled per screen below: the browser runs under it edge to edge, other screens pad
-            // for it on their own background, so it never shows as an empty strip.
-            contentWindowInsets = WindowInsets.systemBars.exclude(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
-            bottomBar = {
-                if (!useNavigationRail && !hideAppNavigation) {
-                    browserBars.Tabs {
-                        AppBottomBar(
-                            selected = currentDestination,
-                            onSelect = { destination ->
-                                if (currentDestination != destination) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    currentDestination = destination
-                                }
-                            }
-                        )
-                    }
-                }
-            },
-            floatingActionButton = {
-                AnimatedVisibility(
-                    visible = floatingAddButton && (
-                        currentDestination == AppDestination.DOWNLOADS ||
-                            currentDestination == AppDestination.TORRENTS
-                        ),
-                    enter = fadeIn() + scaleIn(initialScale = 0.88f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.88f)
+                    // In landscape the camera cutout can sit on the rail's side: the rail covers it, so the
+                    // screens beside it don't need an empty strip of their own.
+                    windowInsets = NavigationRailDefaults.windowInsets.union(railCutoutInsets),
+                    hasHeader = !floatingAddButton,
+                    showAction = !floatingAddButton && (currentDestination == AppDestination.DOWNLOADS || currentDestination == AppDestination.TORRENTS)
                 ) {
                     val isTorrentsTab = currentDestination == AppDestination.TORRENTS
                     FloatingActionButton(
@@ -678,290 +636,363 @@ fun GetterAppShell(
                             }
                         },
                         containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download"),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
+
+            Scaffold(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(
+                        if (useNavigationRail && !isInBrowser) {
+                            Modifier.consumeWindowInsets(railCutoutInsets.union(WindowInsets.systemBars.only(WindowInsetsSides.Start)))
+                        } else {
+                            Modifier
+                        }
+                    ),
+                containerColor = MaterialTheme.colorScheme.background,
+                // System bars without the side camera cutout (Android 10 counts the cutout as part of the bars).
+                // The cutout is handled below: the screens pad for it on their own background, so it never shows as an
+                // empty strip.
+                contentWindowInsets = WindowInsets.systemBars.exclude(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                bottomBar = {
+                    if (!useNavigationRail && !isInBrowser) {
+                        AppBottomBar(
+                            selected = currentDestination,
+                            onSelect = { destination ->
+                                if (currentDestination != destination) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    currentDestination = destination
+                                }
+                            }
+                        )
+                    }
+                },
+                floatingActionButton = {
+                    AnimatedVisibility(
+                        visible = floatingAddButton && (
+                            currentDestination == AppDestination.DOWNLOADS ||
+                                currentDestination == AppDestination.TORRENTS
+                            ),
+                        enter = fadeIn() + scaleIn(initialScale = 0.88f),
+                        exit = fadeOut() + scaleOut(targetScale = 0.88f)
+                    ) {
+                        val isTorrentsTab = currentDestination == AppDestination.TORRENTS
+                        FloatingActionButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (isTorrentsTab) {
+                                    showAddTorrentSourceDialog = true
+                                } else {
+                                    showAddDownloadDialog = true
+                                }
+                            },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download")
-                            )
-                            if (!useNavigationRail) {
-                                Text(
-                                    text = if (isTorrentsTab) tr("Add Torrent") else tr("New URL"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = if (isTorrentsTab) tr("Add Torrent") else tr("New Download")
                                 )
+                                if (!useNavigationRail) {
+                                    Text(
+                                        text = if (isTorrentsTab) tr("Add Torrent") else tr("New URL"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                ) {
+                    if (!isInBrowser) {
+                        com.getter.ui.components.QuickVideoNotices(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .zIndex(3f)
+                                // Above the button for a new download.
+                                .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
+                        )
+                    }
+                    if (currentDestination != AppDestination.BROWSER) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.background,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(2f)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize().displayCutoutPadding()) {
+                                if (currentDestination == AppDestination.DOWNLOADS) {
+                        DownloadsScreen(
+                            downloads = downloads,
+                            liveSegmentsMap = liveSegmentsMap,
+                            networkSnapshot = networkSnapshot,
+                            showBatteryTip = !isBatteryUnrestricted && !batteryPromptDismissed,
+                            onRequestBatteryExemption = {
+                                BackgroundPermissionsHelper.openBatteryOptimizationPrompt(context)
+                            },
+                            onDismissBatteryTip = {
+                                UserPreferencesManager.setBatteryPromptDismissed(true)
+                            },
+                            nerdModeEnabled = nerdModeEnabled,
+                            onToggleNerdMode = { UserPreferencesManager.setNerdModeEnabled(!nerdModeEnabled) },
+                            showFilePreviews = showFilePreviews,
+                            scheduleBannerText = scheduleBannerText,
+                            globalSpeedLimitKbps = globalSpeedLimitKbps,
+                            detectedClipboardUrl = detectedClipboardUrl,
+                            onDownloadClipboardUrl = { url ->
+                                UserPreferencesManager.setLastIgnoredClipboardUrl(url)
+                                detectedClipboardUrl = null
+                                if (TorrentFileHelper.isMagnetUri(url) || TorrentFileHelper.isTorrentUrl(url)) {
+                                    launchTorrentParse(magnetOrUrl = url)
+                                } else {
+                                    pendingPreFlight = PreFlightRequest(url = url)
+                                }
+                            },
+                            onDismissClipboardBanner = { url ->
+                                UserPreferencesManager.setLastIgnoredClipboardUrl(url)
+                                detectedClipboardUrl = null
+                            },
+                            onTogglePauseResume = { id ->
+                                val item = downloads.find { it.id == id }
+                                if (item != null) {
+                                    if (item.status == DownloadStatus.DOWNLOADING ||
+                                        item.status == DownloadStatus.QUEUED ||
+                                        item.status == DownloadStatus.MERGING
+                                    ) {
+                                        DownloadManagerCore.pauseDownload(id)
+                                    } else {
+                                        DownloadManagerCore.resumeDownload(id)
+                                    }
+                                }
+                            },
+                            onRequestDeleteTask = { item -> handleDeleteRequest(item) },
+                            onRefreshExpiredTask = { item -> triggerRefreshFlow(item) },
+                            onOpenFile = { item -> openDownloadWithSafetyGuard(item) },
+                            safetyReports = safetyReports,
+                            onClickSafetyBadge = { item -> safetyReportTask = item },
+                            onShareFile = { item -> SystemFileIntegration.shareDownloadedFile(context, item) },
+                            onOpenFolder = { item -> SystemFileIntegration.openContainingFolder(context, item) },
+                            onOpenDetails = { item -> selectedTaskForDetails = item },
+                            onViewHeaders = { item -> taskForRawHeaders = item },
+                            onStreamMedia = { item -> launchLiveStreamWithVlcTip(item) },
+                            onOpenNewUrlDialog = { showAddDownloadDialog = true },
+                            onOpenBatchImport = { showBatchImportDialog = true },
+                            onOpenSpeedLimitDialog = { showSpeedLimitDialog = true },
+                            onOpenSchedulerDialog = { showSchedulerDialog = true },
+                            onOpenBrowser = { currentDestination = AppDestination.BROWSER },
+                            batterySaverEnabled = batterySaverEnabled,
+                            onRequestDeleteAll = { showDeleteAllConfirmDialog = true }
+                        )
+                    }
+
+                    if (currentDestination == AppDestination.TORRENTS) {
+                        TorrentsScreen(
+                            torrents = torrents,
+                            engineError = torrentEngineError,
+                            networkSnapshot = networkSnapshot,
+                            nerdModeEnabled = nerdModeEnabled,
+                            onToggleNerdMode = { UserPreferencesManager.setNerdModeEnabled(!nerdModeEnabled) },
+                            batterySaverEnabled = batterySaverEnabled,
+                            onOpenAddMagnet = { showAddTorrentSourceDialog = true },
+                            onPickTorrentFile = { openTorrentFilePicker() },
+                            onPauseResume = { item ->
+                                if (item.status.isActiveTransfer) {
+                                    TorrentEngineManager.pauseTorrent(item.infoHash)
+                                } else {
+                                    TorrentEngineManager.resumeTorrent(item.infoHash, bypassMobilePolicy = true)
+                                }
+                            },
+                            onToggleSequential = { item, enabled ->
+                                TorrentEngineManager.toggleSequentialDownload(item.infoHash, enabled)
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) tr("Sequential streaming enabled") else tr("Sequential streaming off"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onPlayMedia = { item, fileItem ->
+                                TorrentEngineManager.streamOrOpenTorrentFile(context, item.infoHash, fileItem)
+                            },
+                            onOpenDetails = { item -> selectedTorrentForDetails = item },
+                            onRequestDelete = { item -> torrentPendingDelete = item },
+                            onPauseAll = {
+                                TorrentEngineManager.pauseAllActive()
+                                Toast.makeText(context, tr("Paused all active torrents"), Toast.LENGTH_SHORT).show()
+                            },
+                            onResumeAll = {
+                                TorrentEngineManager.resumeAllPaused()
+                                Toast.makeText(context, tr("Resumed paused torrents"), Toast.LENGTH_SHORT).show()
+                            },
+                            onBatchPause = { hashes -> TorrentEngineManager.pauseTorrents(hashes) },
+                            onBatchResume = { hashes -> TorrentEngineManager.resumeTorrents(hashes) },
+                            onBatchDelete = { hashes, deleteFiles -> TorrentEngineManager.deleteTorrents(hashes, deleteFiles) },
+                            onBatchForceRecheck = { hashes -> TorrentEngineManager.forceRecheckTorrents(hashes) },
+                            onBatchSetSequential = { hashes, enabled -> TorrentEngineManager.setSequentialForTorrents(hashes, enabled) },
+                            scheduleBannerText = scheduleBannerText,
+                            onOpenSchedulerDialog = { showSchedulerDialog = true }
+                        )
+                    }
+
+                    if (currentDestination == AppDestination.SEARCH) {
+                        SearchTab(
+                            onReviewDownload = { pendingPreFlight = it },
+                            onChooseVideoQuality = { mediaFinderUrl = it },
+                            onOpenTorrent = { launchTorrentParse(magnetOrUrl = it) },
+                            onOpenUrl = { openUrlInBrowser(it, inNewTab = true) }
+                        )
+                    }
+
+                    if (currentDestination == AppDestination.SETTINGS) {
+                        SettingsTab(
+                            fontChoice = fontChoice,
+                            isBatteryUnrestricted = isBatteryUnrestricted,
+                            isDataUnrestricted = isDataUnrestricted,
+                            canScheduleExactAlarms = canScheduleExactAlarms,
+                            oemGuide = oemGuide,
+                            oemAutostartAllowed = oemAutostartAllowed,
+                            oemAcknowledged = oemAcknowledged,
+                            onAskBandwidthPriorityPermission = { showBandwidthPriorityPermissionDialog = true },
+                            onOpenFreeNightDialog = { showFreeNightDialog = true },
+                            onOpenSpeedLimitDialog = { showSpeedLimitDialog = true },
+                            onOpenSchedulerDialog = { showSchedulerDialog = true },
+                            // Runs in this scope so the check carries on when the user leaves the Settings tab.
+                            onCheckAppUpdatesNow = {
+                                scope.launch {
+                                    AppUpdateManager.checkForUpdates(context, manual = true)
+                                    when (val res = AppUpdateManager.state.value) {
+                                        is AppUpdateState.UpToDate -> {
+                                            Toast.makeText(
+                                                context,
+                                                tr("Getter v{0} is up to date", BuildConfig.VERSION_NAME),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        is AppUpdateState.Available,
+                                        is AppUpdateState.ReadyToInstall -> {
+                                            showAppUpdateDialog = true
+                                        }
+                                        is AppUpdateState.Error -> {
+                                            ErrorNotices.show(context, trDynamic(res.message))
+                                        }
+                                        else -> Unit
+                                    }
+                                }
+                            },
+                            onOpenAppUpdateDialog = { showAppUpdateDialog = true },
+                            onOpenSupportDonateDialog = { showSupportDonateDialog = true }
+                        )
+                                }
                             }
                         }
                     }
                 }
             }
-        ) { innerPadding ->
+        }
+
+        if (browserInitialized) {
+            // It keeps its size when it is left, as a big page needs long to arrange itself again. In landscape it runs
+            // edge to edge and keeps its own buttons clear of a camera cutout.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding)
+                    .zIndex(if (isInBrowser) 1f else -1f)
+                    .alpha(if (isInBrowser) 1f else 0f)
+                    .background(if (isInBrowser && browserVideoFullscreen) Color.Black else MaterialTheme.colorScheme.background)
+                    .then(
+                        if (isInBrowser && browserVideoFullscreen) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .windowInsetsPadding(WindowInsets.systemBars.exclude(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)))
+                                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical))
+                        }
+                    )
             ) {
-                if (!hideAppNavigation) {
+                BrowserScreen(
+                    isVisible = isInBrowser,
+                    navigationRequest = pendingBrowserNavigation,
+                    onConsumeNavigationRequest = { pendingBrowserNavigation = null },
+                    initialUrl = BrowserTab.DEFAULT_HOME_URL,
+                    refreshTargetTask = refreshTargetTask,
+                    onCancelRefreshMode = {
+                        DownloadManagerCore.setPendingRefreshTask(null)
+                    },
+                    onFullscreenChanged = { browserVideoFullscreen = it },
+                    onAddToSearch = sourcesModel::openFor,
+                    onLeave = { currentDestination = tabBehindBrowser },
+                    onRedirectToBatchDownload = { files, isIncognito, pageUrl ->
+                        batchFromIncognito = isIncognito
+                        batchPageUrl = pageUrl
+                        batchNames = files.mapNotNull { (url, name) -> name?.let { url to it } }.toMap()
+                        batchImportInitialInput = files.keys.joinToString("\n")
+                        showBatchImportDialog = true
+                    },
+                    onOpenTorrentSource = { source, cookies, userAgent ->
+                        launchTorrentParse(
+                            magnetOrUrl = source,
+                            cookies = cookies.ifBlank { null },
+                            userAgent = userAgent.ifBlank { null }
+                        )
+                    },
+                    onFindVideo = { linkWithVideo = it },
+                    onStartDownload = { link ->
+                        val (url, title, cookies, userAgent, refererUrl) = link
+                        val matchedExisting = DownloadManagerCore.tryRefreshOrMatchExpiredTask(
+                            explicitTaskId = refreshingTaskId,
+                            capturedFileName = title,
+                            newUrl = url,
+                            refererUrl = refererUrl.ifBlank { null },
+                            cookies = cookies.ifBlank { null },
+                            userAgent = userAgent.ifBlank { null }
+                        )
+                        if (matchedExisting) {
+                            Toast.makeText(
+                                context,
+                                tr("Link refreshed & resumed"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            pendingPreFlight = PreFlightRequest(
+                                url = url,
+                                suggestedName = title.ifBlank { null },
+                                cookies = cookies.ifBlank { null },
+                                userAgent = userAgent.ifBlank { null },
+                                refererUrl = refererUrl.ifBlank { null },
+                                fromBrowser = true,
+                                browserLink = link
+                            )
+                        }
+                    }
+                )
+                if (isInBrowser && !browserVideoFullscreen) {
                     com.getter.ui.components.QuickVideoNotices(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .zIndex(3f)
-                            // Above the browser's own buttons and the one for a new download.
-                            .padding(start = 16.dp, end = 16.dp, bottom = if (currentDestination == AppDestination.BROWSER) 136.dp else 88.dp)
+                            .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
                     )
-                }
-                if (browserInitialized) {
-                    val isBrowserActive = currentDestination == AppDestination.BROWSER
-                    // The browser runs edge to edge in landscape and keeps its own buttons clear of a camera cutout.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (hideAppNavigation) Modifier
-                                else Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Vertical))
-                            )
-                            .alpha(if (isBrowserActive) 1f else 0f)
-                            .zIndex(if (isBrowserActive) 1f else 0f)
-                    ) {
-                        BrowserScreen(
-                            isVisible = isBrowserActive,
-                            navigationRequest = pendingBrowserNavigation,
-                            onConsumeNavigationRequest = { pendingBrowserNavigation = null },
-                            initialUrl = BrowserTab.DEFAULT_HOME_URL,
-                            refreshTargetTask = refreshTargetTask,
-                            onCancelRefreshMode = {
-                                DownloadManagerCore.setPendingRefreshTask(null)
-                            },
-                            onFullscreenChanged = { browserVideoFullscreen = it },
-                            onAddToSearch = sourcesModel::openFor,
-                            bars = browserBars,
-                            onRedirectToBatchDownload = { files, isIncognito, pageUrl ->
-                                batchFromIncognito = isIncognito
-                                batchPageUrl = pageUrl
-                                batchNames = files.mapNotNull { (url, name) -> name?.let { url to it } }.toMap()
-                                batchImportInitialInput = files.keys.joinToString("\n")
-                                showBatchImportDialog = true
-                            },
-                            onOpenTorrentSource = { source, cookies, userAgent ->
-                                launchTorrentParse(
-                                    magnetOrUrl = source,
-                                    cookies = cookies.ifBlank { null },
-                                    userAgent = userAgent.ifBlank { null }
-                                )
-                            },
-                            onFindVideo = { linkWithVideo = it },
-                            onStartDownload = { link ->
-                                val (url, title, cookies, userAgent, refererUrl) = link
-                                val matchedExisting = DownloadManagerCore.tryRefreshOrMatchExpiredTask(
-                                    explicitTaskId = refreshingTaskId,
-                                    capturedFileName = title,
-                                    newUrl = url,
-                                    refererUrl = refererUrl.ifBlank { null },
-                                    cookies = cookies.ifBlank { null },
-                                    userAgent = userAgent.ifBlank { null }
-                                )
-                                if (matchedExisting) {
-                                    Toast.makeText(
-                                        context,
-                                        tr("Link refreshed & resumed"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    currentDestination = AppDestination.DOWNLOADS
-                                } else {
-                                    pendingPreFlight = PreFlightRequest(
-                                        url = url,
-                                        suggestedName = title.ifBlank { null },
-                                        cookies = cookies.ifBlank { null },
-                                        userAgent = userAgent.ifBlank { null },
-                                        refererUrl = refererUrl.ifBlank { null },
-                                        fromBrowser = true,
-                                        browserLink = link
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-
-                if (currentDestination != AppDestination.BROWSER) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.background,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .zIndex(2f)
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize().displayCutoutPadding()) {
-                            if (currentDestination == AppDestination.DOWNLOADS) {
-                    DownloadsScreen(
-                        downloads = downloads,
-                        liveSegmentsMap = liveSegmentsMap,
-                        networkSnapshot = networkSnapshot,
-                        showBatteryTip = !isBatteryUnrestricted && !batteryPromptDismissed,
-                        onRequestBatteryExemption = {
-                            BackgroundPermissionsHelper.openBatteryOptimizationPrompt(context)
-                        },
-                        onDismissBatteryTip = {
-                            UserPreferencesManager.setBatteryPromptDismissed(true)
-                        },
-                        nerdModeEnabled = nerdModeEnabled,
-                        onToggleNerdMode = { UserPreferencesManager.setNerdModeEnabled(!nerdModeEnabled) },
-                        showFilePreviews = showFilePreviews,
-                        scheduleBannerText = scheduleBannerText,
-                        globalSpeedLimitKbps = globalSpeedLimitKbps,
-                        detectedClipboardUrl = detectedClipboardUrl,
-                        onDownloadClipboardUrl = { url ->
-                            UserPreferencesManager.setLastIgnoredClipboardUrl(url)
-                            detectedClipboardUrl = null
-                            if (TorrentFileHelper.isMagnetUri(url) || TorrentFileHelper.isTorrentUrl(url)) {
-                                currentDestination = AppDestination.TORRENTS
-                                launchTorrentParse(magnetOrUrl = url)
-                            } else {
-                                pendingPreFlight = PreFlightRequest(url = url)
-                            }
-                        },
-                        onDismissClipboardBanner = { url ->
-                            UserPreferencesManager.setLastIgnoredClipboardUrl(url)
-                            detectedClipboardUrl = null
-                        },
-                        onTogglePauseResume = { id ->
-                            val item = downloads.find { it.id == id }
-                            if (item != null) {
-                                if (item.status == DownloadStatus.DOWNLOADING ||
-                                    item.status == DownloadStatus.QUEUED ||
-                                    item.status == DownloadStatus.MERGING
-                                ) {
-                                    DownloadManagerCore.pauseDownload(id)
-                                } else {
-                                    DownloadManagerCore.resumeDownload(id)
-                                }
-                            }
-                        },
-                        onRequestDeleteTask = { item -> handleDeleteRequest(item) },
-                        onRefreshExpiredTask = { item -> triggerRefreshFlow(item) },
-                        onOpenFile = { item -> openDownloadWithSafetyGuard(item) },
-                        safetyReports = safetyReports,
-                        onClickSafetyBadge = { item -> safetyReportTask = item },
-                        onShareFile = { item -> SystemFileIntegration.shareDownloadedFile(context, item) },
-                        onOpenFolder = { item -> SystemFileIntegration.openContainingFolder(context, item) },
-                        onOpenDetails = { item -> selectedTaskForDetails = item },
-                        onViewHeaders = { item -> taskForRawHeaders = item },
-                        onStreamMedia = { item -> launchLiveStreamWithVlcTip(item) },
-                        onOpenNewUrlDialog = { showAddDownloadDialog = true },
-                        onOpenBatchImport = { showBatchImportDialog = true },
-                        onOpenSpeedLimitDialog = { showSpeedLimitDialog = true },
-                        onOpenSchedulerDialog = { showSchedulerDialog = true },
-                        onOpenBrowser = { currentDestination = AppDestination.BROWSER },
-                        batterySaverEnabled = batterySaverEnabled,
-                        onRequestDeleteAll = { showDeleteAllConfirmDialog = true }
-                    )
-                }
-
-                if (currentDestination == AppDestination.TORRENTS) {
-                    TorrentsScreen(
-                        torrents = torrents,
-                        engineError = torrentEngineError,
-                        networkSnapshot = networkSnapshot,
-                        nerdModeEnabled = nerdModeEnabled,
-                        onToggleNerdMode = { UserPreferencesManager.setNerdModeEnabled(!nerdModeEnabled) },
-                        batterySaverEnabled = batterySaverEnabled,
-                        onOpenAddMagnet = { showAddTorrentSourceDialog = true },
-                        onPickTorrentFile = { openTorrentFilePicker() },
-                        onPauseResume = { item ->
-                            if (item.status.isActiveTransfer) {
-                                TorrentEngineManager.pauseTorrent(item.infoHash)
-                            } else {
-                                TorrentEngineManager.resumeTorrent(item.infoHash, bypassMobilePolicy = true)
-                            }
-                        },
-                        onToggleSequential = { item, enabled ->
-                            TorrentEngineManager.toggleSequentialDownload(item.infoHash, enabled)
-                            Toast.makeText(
-                                context,
-                                if (enabled) tr("Sequential streaming enabled") else tr("Sequential streaming off"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        onPlayMedia = { item, fileItem ->
-                            TorrentEngineManager.streamOrOpenTorrentFile(context, item.infoHash, fileItem)
-                        },
-                        onOpenDetails = { item -> selectedTorrentForDetails = item },
-                        onRequestDelete = { item -> torrentPendingDelete = item },
-                        onPauseAll = {
-                            TorrentEngineManager.pauseAllActive()
-                            Toast.makeText(context, tr("Paused all active torrents"), Toast.LENGTH_SHORT).show()
-                        },
-                        onResumeAll = {
-                            TorrentEngineManager.resumeAllPaused()
-                            Toast.makeText(context, tr("Resumed paused torrents"), Toast.LENGTH_SHORT).show()
-                        },
-                        onBatchPause = { hashes -> TorrentEngineManager.pauseTorrents(hashes) },
-                        onBatchResume = { hashes -> TorrentEngineManager.resumeTorrents(hashes) },
-                        onBatchDelete = { hashes, deleteFiles -> TorrentEngineManager.deleteTorrents(hashes, deleteFiles) },
-                        onBatchForceRecheck = { hashes -> TorrentEngineManager.forceRecheckTorrents(hashes) },
-                        onBatchSetSequential = { hashes, enabled -> TorrentEngineManager.setSequentialForTorrents(hashes, enabled) },
-                        scheduleBannerText = scheduleBannerText,
-                        onOpenSchedulerDialog = { showSchedulerDialog = true }
-                    )
-                }
-
-                if (currentDestination == AppDestination.SEARCH) {
-                    SearchTab(
-                        onReviewDownload = { pendingPreFlight = it },
-                        onChooseVideoQuality = { mediaFinderUrl = it },
-                        onOpenTorrent = { launchTorrentParse(magnetOrUrl = it) },
-                        onOpenUrl = { openUrlInBrowser(it, inNewTab = true) }
-                    )
-                }
-
-                if (currentDestination == AppDestination.SETTINGS) {
-                    SettingsTab(
-                        fontChoice = fontChoice,
-                        isBatteryUnrestricted = isBatteryUnrestricted,
-                        isDataUnrestricted = isDataUnrestricted,
-                        canScheduleExactAlarms = canScheduleExactAlarms,
-                        oemGuide = oemGuide,
-                        oemAutostartAllowed = oemAutostartAllowed,
-                        oemAcknowledged = oemAcknowledged,
-                        onAskBandwidthPriorityPermission = { showBandwidthPriorityPermissionDialog = true },
-                        onOpenFreeNightDialog = { showFreeNightDialog = true },
-                        onOpenSpeedLimitDialog = { showSpeedLimitDialog = true },
-                        onOpenSchedulerDialog = { showSchedulerDialog = true },
-                        // Runs in this scope so the check carries on when the user leaves the Settings tab.
-                        onCheckAppUpdatesNow = {
-                            scope.launch {
-                                AppUpdateManager.checkForUpdates(context, manual = true)
-                                when (val res = AppUpdateManager.state.value) {
-                                    is AppUpdateState.UpToDate -> {
-                                        Toast.makeText(
-                                            context,
-                                            tr("Getter v{0} is up to date", BuildConfig.VERSION_NAME),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                    is AppUpdateState.Available,
-                                    is AppUpdateState.ReadyToInstall -> {
-                                        showAppUpdateDialog = true
-                                    }
-                                    is AppUpdateState.Error -> {
-                                        ErrorNotices.show(context, trDynamic(res.message))
-                                    }
-                                    else -> Unit
-                                }
-                            }
-                        },
-                        onOpenAppUpdateDialog = { showAppUpdateDialog = true },
-                        onOpenSupportDonateDialog = { showSupportDonateDialog = true }
-                    )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -1070,7 +1101,6 @@ fun GetterAppShell(
                     sequentialDownload = torrentDefaultSequential,
                     context = context
                 )
-                currentDestination = AppDestination.TORRENTS
                 Toast.makeText(context, tr("Added magnet — fetching metadata…"), Toast.LENGTH_SHORT).show()
             },
             onRetryMetadata = { rawMagnet ->
@@ -1093,7 +1123,6 @@ fun GetterAppShell(
                     startImmediately = startNow,
                     context = context
                 )
-                currentDestination = AppDestination.TORRENTS
                 Toast.makeText(
                     context,
                     if (startNow) tr("Torrent started") else tr("Torrent added (paused)"),
@@ -1109,7 +1138,7 @@ fun GetterAppShell(
             onDismiss = { debridRequest = null },
             onAdded = {
                 debridRequest = null
-                currentDestination = AppDestination.DOWNLOADS
+                Toast.makeText(context, tr("Download started"), Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1231,7 +1260,6 @@ fun GetterAppShell(
                 } else {
                     Toast.makeText(context, tr("Reading the playlist…"), Toast.LENGTH_SHORT).show()
                 }
-                currentDestination = AppDestination.DOWNLOADS
             }
         )
     }
@@ -1311,7 +1339,6 @@ fun GetterAppShell(
                     pendingPreFlight = null
                     if (startImmediately) {
                         Toast.makeText(context, tr("Download started"), Toast.LENGTH_SHORT).show()
-                        currentDestination = AppDestination.DOWNLOADS
                     } else {
                         Toast.makeText(context, tr("Added to queue (Download Later)"), Toast.LENGTH_SHORT).show()
                     }
@@ -1338,7 +1365,6 @@ fun GetterAppShell(
                                 DownloadManagerCore.redownloadTask(existing.id)
                                 pendingPreFlight = null
                                 pendingDuplicate = null
-                                currentDestination = AppDestination.DOWNLOADS
                                 Toast.makeText(context, tr("Redownloading existing item"), Toast.LENGTH_SHORT).show()
                             }
                         }

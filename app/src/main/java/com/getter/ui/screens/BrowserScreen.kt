@@ -3,6 +3,7 @@ package com.getter.ui.screens
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -88,8 +89,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -101,7 +100,6 @@ import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
@@ -109,7 +107,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -118,8 +115,6 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -152,6 +147,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -193,6 +189,7 @@ import com.getter.browser.GraphicsDriver
 import com.getter.browser.PageCrashGuard
 import com.getter.browser.AdBlockEngine
 import com.getter.browser.BookmarkToggleResult
+import com.getter.browser.BookmarkUrls
 import com.getter.browser.BridgeToken
 import com.getter.browser.BrowserDnsProxy
 import com.getter.browser.BrowserTab
@@ -235,6 +232,7 @@ import com.getter.ui.browser.BlockedOpenKind
 import com.getter.ui.browser.BlockedOpenNotice
 import com.getter.ui.browser.BlockedOpenPill
 import com.getter.ui.browser.BookmarkEditorDialog
+import com.getter.ui.browser.BookmarksAndNewTabButtons
 import com.getter.ui.browser.BrowserJsDialog
 import com.getter.ui.browser.BrowserJsDialogKind
 import com.getter.ui.browser.BrowserJsDialogState
@@ -243,6 +241,11 @@ import com.getter.ui.browser.BrowserLinkSheet
 import com.getter.ui.browser.BrowserShieldSheet
 import com.getter.ui.browser.BrowserStartPage
 import com.getter.ui.browser.BrowserTextZoomDialog
+import com.getter.ui.browser.FullscreenVideoButtons
+import com.getter.ui.browser.LeaveBrowserButton
+import com.getter.ui.browser.PageActionItems
+import com.getter.ui.browser.PageHistoryButtons
+import com.getter.ui.browser.ShieldButton
 import com.getter.ui.browser.ExternalAppDialog
 import com.getter.ui.browser.ExternalAppPrompt
 import com.getter.ui.browser.GetterWebView
@@ -257,7 +260,6 @@ import com.getter.ui.browser.PopupGuard
 import com.getter.ui.browser.SearchEngineDialog
 import com.getter.ui.browser.SitePermissionDialog
 import com.getter.ui.browser.SitePermissionPrompt
-import com.getter.ui.browser.SlidingBars
 import com.getter.ui.browser.SslErrorDialog
 import com.getter.ui.browser.SslErrorPrompt
 import com.getter.ui.browser.TabSwitcherOverlay
@@ -287,6 +289,8 @@ import com.getter.ui.browser.loadAssetScript
 import com.getter.ui.browser.loadAssetText
 import com.getter.ui.browser.mapFriendlyWebError
 import com.getter.ui.browser.parseHostName
+import com.getter.ui.browser.floatingVideoState
+import com.getter.ui.browser.keepLeftPages
 import com.getter.ui.browser.rememberSlidingBars
 import com.getter.ui.browser.setWebSqlEnabled
 import com.getter.ui.browser.sslErrorReason
@@ -325,8 +329,15 @@ data class BrowserNavigationRequest(
     val inNewTab: Boolean = false,
     // The link comes from the open tab: from an Incognito tab it opens in another one of those.
     val fromOpenTab: Boolean = false,
+    /** Goes to the tab that shows this page already, if there is one. */
+    val useTabWithIt: Boolean = false,
+    /** Opened by another app, which the Back button returns to. */
+    val isFromOutside: Boolean = false,
     val nonce: Long = System.nanoTime()
 )
+
+/** A web page that the home screen or another app opens. */
+data class IncomingPage(val url: String, val isFromHomeScreen: Boolean = false)
 
 private const val INCOGNITO_WEBVIEW_PROFILE = "getter_incognito"
 
@@ -364,8 +375,8 @@ fun BrowserScreen(
     // A site's file is open that Search can use.
     /** Gets the page of a site's file, or null to show the list of sites. */
     onAddToSearch: (String?) -> Unit = {},
-    // Slides the browser's bars away while scrolling down a page, together with the app's own tabs below them.
-    bars: SlidingBars = rememberSlidingBars()
+    /** Back to the rest of Getter. */
+    onLeave: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -517,6 +528,10 @@ fun BrowserScreen(
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var webViewRecreateNonce by remember { mutableIntStateOf(0) }
 
+    val hasLittleMemory = remember { context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true }
+    // Tabs opened by another app: with nothing to go back to, they go back to that app.
+    val tabsFromOutside = remember { mutableStateMapOf<String, Boolean>() }
+    val bars = rememberSlidingBars()
     val webViewPool = remember { mutableStateMapOf<String, WebView>() }
     val childTabOrigins = remember { ConcurrentHashMap<String, String>() }
     // Popup tabs still on their first load, keyed by the popup's tab id. Read on WebView IO threads.
@@ -585,6 +600,15 @@ fun BrowserScreen(
             // Back to the phone's own rule: the rotation lock, or auto-rotate following the sensor.
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             latestOnFullscreenChanged(false)
+        }
+    }
+    LaunchedEffect(isVisible) { if (!isVisible) tabsFromOutside.clear() }
+    val isVideoFloating = floatingVideoState(isVideoFullscreen = fullscreenActive)
+    LaunchedEffect(isVideoFloating) {
+        // Back from the small window, Android shows its bars again.
+        val window = context.findHostActivity()?.window
+        if (!isVideoFloating && fullscreenActive && window != null) {
+            WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
         }
     }
     LaunchedEffect(isVisible) {
@@ -1117,7 +1141,11 @@ fun BrowserScreen(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> webViewPool.values.forEach { it.onPause() }
+                // A video in the small window goes on until that is closed.
+                Lifecycle.Event.ON_PAUSE -> if (context.findHostActivity()?.isInPictureInPictureMode != true) {
+                    webViewPool.values.forEach { it.onPause() }
+                }
+                Lifecycle.Event.ON_STOP -> webViewPool.values.forEach { it.onPause() }
                 Lifecycle.Event.ON_RESUME -> if (latestIsVisible) {
                     webViewPool[tabManager.activeTab.value.id]?.onResume()
                 }
@@ -1154,7 +1182,7 @@ fun BrowserScreen(
     )
 
     // Sliding bars
-    val chromeCollapseAllowed = isVisible &&
+    val canBarsSlide = isVisible &&
         !BrowserTab.isNewTabUrl(activeTab.url) &&
         !omniboxFocused &&
         !showFindBar &&
@@ -1164,16 +1192,13 @@ fun BrowserScreen(
         !bars.isTypingInPage &&
         tabErrors[activeTab.id] == null &&
         !isPageHeld
-    val chromeCollapseAllowedState = rememberUpdatedState(chromeCollapseAllowed)
+    val canBarsSlideState = rememberUpdatedState(canBarsSlide)
     // Another tab, or a reason the bars must stay (typing, find bar, ...), brings them back.
-    LaunchedEffect(activeTab.id, chromeCollapseAllowed) { bars.show() }
+    LaunchedEffect(activeTab.id, canBarsSlide) { bars.show() }
     LaunchedEffect(isVisible, omniboxFocused) { bars.usePage(isVisible && !omniboxFocused) }
     DisposableEffect(bars) {
         bars.page = { webViewPool[tabManager.activeTab.value.id] as? GetterWebView }
-        onDispose {
-            bars.page = { null }
-            bars.show()
-        }
+        onDispose { bars.page = { null } }
     }
 
     // Address bar: live search suggestions
@@ -1329,12 +1354,9 @@ fun BrowserScreen(
             // The page itself (not an inner scroller such as a map) was pulled past its top edge.
             onTopOverscroll = { topOverscrollAtMs[tab.id] = SystemClock.uptimeMillis() }
 
-            // Scrolling down slides the bars away, scrolling up (or reaching the top) brings them back.
-            setOnScrollChangeListener { v, _, newScrollY, _, oldScrollY ->
-                if (tabManager.activeTab.value.id != tab.id || !chromeCollapseAllowedState.value) {
-                    return@setOnScrollChangeListener
-                }
-                bars.onScroll(newScrollY - oldScrollY, atTop = !v.canScrollVertically(-1), roomBelow = (v as GetterWebView).roomBelow)
+            slidingBars = { bars.takeIf { tabManager.activeTab.value.id == tab.id && canBarsSlideState.value } }
+            setOnScrollChangeListener { v, _, _, _, _ ->
+                if (tabManager.activeTab.value.id == tab.id) bars.onScroll(atTop = !v.canScrollVertically(-1))
             }
 
             // Pull-to-refresh. Only watches touches (never consumes them), and only arms when the page is
@@ -1367,14 +1389,10 @@ fun BrowserScreen(
                 @SuppressLint("ClickableViewAccessibility")
                 override fun onTouch(v: View, event: MotionEvent): Boolean {
                     when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> bars.onFingerDown()
-                        MotionEvent.ACTION_POINTER_DOWN -> bars.onSecondFinger()
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> bars.onFingerUp()
-                    }
-                    when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
-                            downX = event.x
-                            downY = event.y
+                            // On the screen: the page itself can move with the bars.
+                            downX = event.rawX
+                            downY = event.rawY
                             downAtMs = SystemClock.uptimeMillis()
                             topAtDown = v.scrollY == 0 && !v.canScrollVertically(-1)
                             pulling = false
@@ -1384,8 +1402,8 @@ fun BrowserScreen(
                             stopPull()
                         }
                         MotionEvent.ACTION_MOVE -> {
-                            val dx = event.x - downX
-                            val dy = event.y - downY
+                            val dx = event.rawX - downX
+                            val dy = event.rawY - downY
                             if (!pulling) {
                                 val pageOverscrolled = (topOverscrollAtMs[tab.id] ?: 0L) >= downAtMs
                                 if (topAtDown && pageOverscrolled && event.pointerCount == 1 &&
@@ -1450,6 +1468,7 @@ fun BrowserScreen(
                     !initialWhitelisted
                 javaScriptCanOpenWindowsAutomatically = !initialRestrictPopups
                 cacheMode = if (tab.isIncognito) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
+                if (!tab.isIncognito && !hasLittleMemory) keepLeftPages()
                 userAgentString = if (tab.desktopMode) desktopUa else defaultMobileUa
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
                     runCatching { WebSettingsCompat.setSafeBrowsingEnabled(this, true) }
@@ -1968,7 +1987,7 @@ fun BrowserScreen(
                         return
                     }
                     tabErrors.remove(tab.id)
-                    if (tabManager.activeTab.value.id == tab.id) bars.show(isNewPage = true)
+                    if (tabManager.activeTab.value.id == tab.id) bars.show()
                     MediaSniffer.onPageStarted(tab.id, safeUrl)
                     if (tab.isIncognito) IncognitoCookieFallback.noteVisit(safeUrl)
                     val previousTabUrl = tabManager.tabs.value.firstOrNull { it.id == tab.id }?.url
@@ -2085,7 +2104,7 @@ fun BrowserScreen(
                     }
                     httpAuthAttempts.remove(tab.id)
                     pendingMainFrameUrls.remove(tab.id)
-                    if (tabManager.activeTab.value.id == tab.id && chromeCollapseAllowedState.value) bars.onPageLoaded()
+                    if (tabManager.activeTab.value.id == tab.id) bars.onPageLoaded()
                     val shieldActiveForPage = UserPreferencesManager.browserShieldEnabled.value &&
                         !isHostWhitelisted(pageHost, UserPreferencesManager.browserWhitelistedHosts.value)
                     if (shieldActiveForPage) {
@@ -2851,7 +2870,15 @@ fun BrowserScreen(
         val req = navigationRequest ?: return@LaunchedEffect
         val urlToLoad = req.url.trim()
         if (urlToLoad.isNotBlank()) {
-            if (req.inNewTab && (activeTab.isIncognito || !BrowserTab.isNewTabUrl(activeTab.url))) {
+            val openTab = if (req.useTabWithIt) {
+                tabs.firstOrNull { !it.isIncognito && BookmarkUrls.normalize(it.url) == BookmarkUrls.normalize(urlToLoad) }
+            } else {
+                null
+            }
+            showTabSwitcher = false
+            if (openTab != null) {
+                tabManager.selectTab(openTab.id)
+            } else if (req.inNewTab && (activeTab.isIncognito || !BrowserTab.isNewTabUrl(activeTab.url))) {
                 tabManager.openTab(
                     url = buildTargetUrl(urlToLoad, searchEngine),
                     isIncognito = req.fromOpenTab && activeTab.isIncognito
@@ -2859,6 +2886,7 @@ fun BrowserScreen(
             } else {
                 navigateActiveTab(urlToLoad)
             }
+            if (req.isFromOutside) tabsFromOutside[tabManager.activeTab.value.id] = true
         }
         onConsumeNavigationRequest()
     }
@@ -2877,7 +2905,8 @@ fun BrowserScreen(
             omniboxFocused ||
             showTabSwitcher ||
             canWebGoBack ||
-            hasParentTab
+            hasParentTab ||
+            activeTab.id in tabsFromOutside
         )
 
     BackHandler(enabled = shouldInterceptBack) {
@@ -2913,6 +2942,10 @@ fun BrowserScreen(
                 destroyWebViewSafely(webViewPool.remove(closingId))
                 tabManager.closeTab(closingId)
             }
+            activeTab.id in tabsFromOutside -> {
+                tabsFromOutside.remove(activeTab.id)
+                context.findHostActivity()?.moveTaskToBack(true)
+            }
         }
     }
 
@@ -2940,7 +2973,7 @@ fun BrowserScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(with(bars) { Modifier.browserFrame() })
+            .clipToBounds()
             .background(MaterialTheme.colorScheme.background)
             // Hidden behind another screen: keep it out of TalkBack and other accessibility services.
             .then(if (isVisible) Modifier else Modifier.clearAndSetSemantics { })
@@ -3007,7 +3040,7 @@ fun BrowserScreen(
             Box {
                 IconButton(
                     onClick = { menuExpanded = true },
-                    modifier = Modifier.size(if (isLandscape) 34.dp else 38.dp)
+                    modifier = Modifier.size(if (isLandscape) 34.dp else 40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
@@ -3201,6 +3234,12 @@ fun BrowserScreen(
                             )
                         }
                     )
+                    PageActionItems(
+                        tab = activeTab,
+                        currentWebView = { webViewPool[activeTab.id] },
+                        onOpenPage = { url -> navigateActiveTab(url) },
+                        onPicked = { menuExpanded = false }
+                    )
                     if (tabs.any { it.isIncognito }) {
                         DropdownMenuItem(
                             text = { Text(tr("Close Incognito Tabs")) },
@@ -3240,6 +3279,34 @@ fun BrowserScreen(
             }
         }
 
+        val buttonSize = if (isLandscape) 34.dp else 40.dp
+        val historyButtons: @Composable () -> Unit = {
+            PageHistoryButtons(
+                size = buttonSize,
+                canGoBack = canWebGoBack,
+                canGoForward = liveCanGoForward || activeTab.canGoForward,
+                onBack = { webViewPool[activeTab.id]?.goBack() },
+                onForward = { webViewPool[activeTab.id]?.goForward() },
+                onHome = { navigateActiveTab(BrowserTab.DEFAULT_HOME_URL) }
+            )
+        }
+        val shieldButton: @Composable () -> Unit = {
+            ShieldButton(buttonSize, shieldEnabled, blockedCount, onClick = { showShieldModal = true })
+        }
+        val bookmarksAndNewTab: @Composable () -> Unit = {
+            BookmarksAndNewTabButtons(
+                size = buttonSize,
+                onBookmarks = {
+                    libraryInitialTab = 1
+                    showHistoryModal = true
+                },
+                onNewTab = {
+                    tabManager.openTab(isIncognito = false)
+                    showTabSwitcher = false
+                }
+            )
+        }
+
         if (customFullscreenView == null) {
             Surface(
                 color = if (activeTab.isIncognito) {
@@ -3248,81 +3315,25 @@ fun BrowserScreen(
                     MaterialTheme.colorScheme.surface
                 },
                 tonalElevation = 1.dp,
-                modifier = with(bars) { Modifier.zIndex(1f).addressBar() }.fillMaxWidth()
+                modifier = with(bars) { Modifier.zIndex(1f).topBar() }.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(chromeCutoutInsets)
                 ) {
-                    // Slides away while scrolling down a page.
-                    Box(modifier = with(bars) { Modifier.addressRow() }) {
+                    Box {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 4.dp else 6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = if (isLandscape) 5.dp else 8.dp)
+                                .padding(start = 8.dp, end = 10.dp, top = if (isLandscape) 5.dp else 6.dp, bottom = if (isLandscape) 5.dp else 6.dp)
                         ) {
+                            LeaveBrowserButton(if (isLandscape) 34.dp else 36.dp, onLeave)
                             if (isLandscape) {
-                                IconButton(
-                                    onClick = { webViewPool[activeTab.id]?.goBack() },
-                                    enabled = canWebGoBack,
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = tr("Back"),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { webViewPool[activeTab.id]?.goForward() },
-                                    enabled = liveCanGoForward || activeTab.canGoForward,
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = tr("Forward"),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { navigateActiveTab(BrowserTab.DEFAULT_HOME_URL) },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Home,
-                                        contentDescription = tr("Home"),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            IconButton(
-                                onClick = { showShieldModal = true },
-                                modifier = Modifier.size(if (isLandscape) 34.dp else 36.dp)
-                            ) {
-                                BadgedBox(
-                                    badge = {
-                                        if (blockedCount > 0) {
-                                            Badge {
-                                                Text(
-                                                    text = if (blockedCount > 99) "99+" else blockedCount.toString(),
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Security,
-                                        contentDescription = tr("Adblock Shield"),
-                                        tint = if (shieldEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                historyButtons()
+                                shieldButton()
                             }
 
                             val isStartPage = BrowserTab.isNewTabUrl(activeTab.url)
@@ -3554,34 +3565,11 @@ fun BrowserScreen(
                             }
 
                             if (isLandscape) {
-                                IconButton(
-                                    onClick = {
-                                        libraryInitialTab = 1
-                                        showHistoryModal = true
-                                    },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Bookmark,
-                                        contentDescription = tr("Bookmarks"),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { tabManager.openTab(isIncognito = false) },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = tr("New Tab"),
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
+                                bookmarksAndNewTab()
                                 renderOverflowMenuButton()
                             }
                         }
                     }
-
                     // Fades, because growing would change the page's height on every frame.
                     AnimatedVisibility(visible = showFindBar, enter = fadeIn(tween(150)), exit = fadeOut(tween(120))) {
                         Row(
@@ -3698,7 +3686,7 @@ fun BrowserScreen(
                         (showQuickActions || clipboardHasUrl || bookmarkMatches.isNotEmpty() || historyMatches.isNotEmpty() ||
                             (candidateQuery.isNotEmpty() && !isWebUrl(candidateQuery)))
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = with(bars) { Modifier.addressBarEnd() })
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = with(bars) { Modifier.topBarEnd() })
                     // Lies over the page.
                     AnimatedVisibility(
                         visible = showSuggestions,
@@ -4166,19 +4154,8 @@ fun BrowserScreen(
                             }
                         }
                     )
-                    IconButton(
-                        onClick = { exitCustomFullscreen() },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(12.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Color.Black.copy(alpha = 0.55f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = tr("Exit Fullscreen"),
-                            tint = Color.White
-                        )
+                    if (!isVideoFloating) {
+                        FullscreenVideoButtons(onExit = { exitCustomFullscreen() }, modifier = Modifier.align(Alignment.TopEnd))
                     }
                 }
             }
@@ -4259,13 +4236,10 @@ fun BrowserScreen(
             }
         }
 
+        // In landscape the top bar has room for these.
         if (!isLandscape && !showTabSwitcher && customFullscreenView == null) {
             bars.Toolbar {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(
@@ -4275,66 +4249,9 @@ fun BrowserScreen(
                                 .fillMaxWidth()
                                 .height(46.dp)
                         ) {
-                            IconButton(
-                                onClick = { webViewPool[activeTab.id]?.goBack() },
-                                enabled = canWebGoBack,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = tr("Back"),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = { webViewPool[activeTab.id]?.goForward() },
-                                enabled = liveCanGoForward || activeTab.canGoForward,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = tr("Forward"),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = { navigateActiveTab(BrowserTab.DEFAULT_HOME_URL) },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Home,
-                                    contentDescription = tr("Home"),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    libraryInitialTab = 1
-                                    showHistoryModal = true
-                                },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Bookmark,
-                                    contentDescription = tr("Bookmarks"),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
-                            IconButton(
-                                onClick = { tabManager.openTab(isIncognito = false) },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = tr("New Tab"),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-
+                            historyButtons()
+                            bookmarksAndNewTab()
+                            shieldButton()
                             renderOverflowMenuButton()
                         }
                     }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.getter.core.DefaultBrowser
 import com.getter.core.AppIcon
 import com.getter.core.AppIntegrityGuard
 import com.getter.core.DownloadManagerCore
@@ -31,6 +32,7 @@ import com.getter.service.DownloadForegroundService
 import com.getter.torrent.TorrentEngineManager
 import com.getter.torrent.TorrentFileHelper
 import com.getter.ui.GetterAppShell
+import com.getter.ui.screens.IncomingPage
 import com.getter.ui.IncomingTorrentRequest
 import com.getter.ui.NotificationCancelRequest
 import com.getter.ui.PreFlightRequest
@@ -43,8 +45,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class AppActivity : ComponentActivity() {
+    companion object {
+        /** A page that was put on the home screen. */
+        const val ACTION_OPEN_PAGE = "com.getter.action.OPEN_PAGE"
+    }
+
     private val _pendingSharedPreFlight = MutableStateFlow<PreFlightRequest?>(null)
     private val _pendingTorrentRequest = MutableStateFlow<IncomingTorrentRequest?>(null)
+    private val _pendingPage = MutableStateFlow<IncomingPage?>(null)
     private val _pendingCancelRequest = MutableStateFlow<NotificationCancelRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +89,7 @@ class AppActivity : ComponentActivity() {
             val customPrimaryColor = remember(customThemePrimaryHex) { parseHexColor(customThemePrimaryHex) }
             val pendingShared by _pendingSharedPreFlight.asStateFlow().collectAsStateWithLifecycle()
             val pendingTorrent by _pendingTorrentRequest.asStateFlow().collectAsStateWithLifecycle()
+            val pendingPage by _pendingPage.asStateFlow().collectAsStateWithLifecycle()
             val pendingCancel by _pendingCancelRequest.asStateFlow().collectAsStateWithLifecycle()
 
             GetterTheme(
@@ -96,6 +105,8 @@ class AppActivity : ComponentActivity() {
                         onConsumeSharedRequest = { _pendingSharedPreFlight.value = null },
                         incomingTorrentRequest = pendingTorrent,
                         onConsumeTorrentRequest = { _pendingTorrentRequest.value = null },
+                        incomingPage = pendingPage,
+                        onConsumePage = { _pendingPage.value = null },
                         incomingCancelRequest = pendingCancel,
                         onConsumeCancelRequest = { _pendingCancelRequest.value = null }
                     )
@@ -173,9 +184,17 @@ class AppActivity : ComponentActivity() {
                         }
                     }
                     uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true) -> {
-                        _pendingSharedPreFlight.value = PreFlightRequest(url = uriStr)
+                        if (DefaultBrowser.isEntry(intent.component) && !MdmFileUtils.isDirectDownloadableUrl(uriStr)) {
+                            _pendingPage.value = IncomingPage(uriStr)
+                        } else {
+                            _pendingSharedPreFlight.value = PreFlightRequest(url = uriStr)
+                        }
                     }
                 }
+            }
+            ACTION_OPEN_PAGE -> {
+                val page = intent.dataString?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) } ?: return
+                _pendingPage.value = IncomingPage(page, isFromHomeScreen = true)
             }
             Intent.ACTION_SEND -> {
                 if (intent.type == "text/plain") {

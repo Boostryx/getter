@@ -494,6 +494,13 @@
     }
   } catch (e) {}
 
+  // Going back can show a page as it was left. Nothing loads again then, so Getter brings back what it had found.
+  if (window === window.top) {
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) send({ kind: "back", url: location.href });
+    });
+  }
+
   // Players are often in a frame of another site, where the page itself can't look.
   if (window !== window.top) {
     const inFrame = new RegExp("(?:https?:)?//[^\\s\"'<>\\\\(){}|^`]+?\\.(?:mp4|m4v|webm|mkv|mp3|m4a|flac|ogg|opus|wav|m3u8|mpd)(?![a-z0-9])(?:\\?[^\\s\"'<>\\\\)]*)?", "gi");

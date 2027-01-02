@@ -26,6 +26,13 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Batch downloads take links to videos, playlists and YouTube channels too, all in one quality you pick. Links you already have are left unticked.
 - When a download fails, Getter says in plain words what went wrong and what you can do. Tap the message to read all of it, see technical details and copy them for a report. The copied text has no links or file names.
 - Sort and filter the results of a category in the Search tab: by size, seeders, length, year, type or source, whatever its results have.
+- The browser fills the screen: Getter's tabs are gone while you browse, and the cross at the top left brings you back. Its two bars slide away with your finger and come back with it, without the jerk from before.
+- Going back in the browser shows the last page at once, just as you left it.
+- Downloads start without leaving the page or tab you are on.
+- Getter can be your phone's browser: Settings > Browser > Default Browser. Web links from other apps open in it, and links to files go to the download window.
+- Translate a page, print it or save it as a PDF, or put it on your home screen, all in the browser's menu.
+- Fullscreen videos go on in a small window when you leave Getter.
+- Browse without a history: Settings > Browser > Keep Browsing History.
 
 ### Fixed
 - Long error messages were cut off on download cards, and after two lines at the bottom of the screen on Android 12 and newer.

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Hub
@@ -102,6 +103,7 @@ import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
 import com.getter.search.added.AddedSources
 import com.getter.service.DownloadForegroundService
+import com.getter.ui.components.BrowserSettings
 import com.getter.ui.components.AboutUpdatesSettingsCard
 import com.getter.ui.components.AppIconPicker
 import com.getter.ui.components.ThemePicker
@@ -256,7 +258,6 @@ internal fun SettingsScreen(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val showSupportCard by UserPreferencesManager.showSupportCard.collectAsStateWithLifecycle()
-    val browserAllowOncePrompt by UserPreferencesManager.browserAllowOncePrompt.collectAsStateWithLifecycle()
     var showLanguageDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showLanguageDialog) {
@@ -275,6 +276,7 @@ internal fun SettingsScreen(
     val allSectionKeys = remember {
         listOf(
             "appearance",
+            "browser",
             "downloads",
             "data_speed",
             "background_safety",
@@ -685,22 +687,17 @@ internal fun SettingsScreen(
                         checked = showFilePreviews,
                         onCheckedChange = onShowFilePreviewsChange
                     )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-
-                    SettingsQuickSwitchRow(
-                        title = tr("Allow Once Prompt"),
-                        subtitle = tr("Show a bar in browser tabs when a popup or trap link is blocked, so you can open it once"),
-                        checked = browserAllowOncePrompt,
-                        onCheckedChange = { enabled ->
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            UserPreferencesManager.setBrowserAllowOncePrompt(enabled)
-                        }
-                    )
                 }
+            }
+
+            item(key = "sec_browser") {
+                SettingsAccordionCard(
+                    title = tr("Browser"),
+                    subtitle = tr("Default browser, history, blocked popups"),
+                    icon = Icons.Default.Language,
+                    expanded = "browser" in expandedSet,
+                    onToggle = { toggleSection("browser") }
+                ) { BrowserSettings() }
             }
 
             item(key = "sec_downloads") {
