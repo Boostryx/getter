@@ -1,5 +1,6 @@
 package com.getter.ui.browser
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -9,6 +10,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -18,6 +20,7 @@ import android.webkit.WebView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.getter.core.tr
@@ -32,12 +35,21 @@ private const val THUMBNAIL_WIDTH_PX = 320
 internal class GetterWebView(context: Context) : WebView(context) {
     var onTopOverscroll: (() -> Unit)? = null
 
+    /** Set while the browser's bars slide with the finger on this page. */
+    var slidingBars: () -> SlidingBars? = { null }
+
     /** How far the page can still scroll down, in pixels. */
     val roomBelow: Int get() = computeVerticalScrollRange() - computeVerticalScrollExtent() - scrollY
+
+    // Only passes the finger on, so the WebView still handles clicks itself.
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean =
+        slidingBars()?.onTouch(this, event) { super.onTouchEvent(it) } ?: super.onTouchEvent(event)
 
     override fun onOverScrolled(scrollX: Int, scrollY: Int, clampedX: Boolean, clampedY: Boolean) {
         super.onOverScrolled(scrollX, scrollY, clampedX, clampedY)
         if (clampedY && scrollY <= 0) onTopOverscroll?.invoke()
+        if (clampedY && scrollY > 0) slidingBars()?.onEndPulled()
     }
 }
 
@@ -131,6 +143,16 @@ internal fun destroyWebViewSafely(webView: WebView?) {
 @Suppress("DEPRECATION")
 internal fun WebSettings.setWebSqlEnabled(enabled: Boolean) {
     databaseEnabled = enabled
+}
+
+// Going back shows a page as it was left, instead of loading it again. Google still calls this experimental, and its
+// list of features for code checks doesn't have it yet.
+@SuppressLint("WrongConstant")
+@androidx.annotation.OptIn(WebSettingsCompat.ExperimentalBackForwardCache::class)
+internal fun WebSettings.keepLeftPages() {
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.BACK_FORWARD_CACHE)) {
+        runCatching { WebSettingsCompat.setBackForwardCacheEnabled(this, true) }
+    }
 }
 
 // evaluateJavascript hands back JSON: a quoted string, or null.

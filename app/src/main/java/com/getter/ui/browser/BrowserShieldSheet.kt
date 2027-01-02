@@ -328,6 +328,7 @@ internal fun BrowserShieldSheet(
                         }
                     )
                 }
+                GentleSiteSwitch(currentHost, save = !activeTab.isIncognito, onChanged = { currentWebView()?.reload() })
             }
 
             Spacer(modifier = Modifier.height(16.dp))

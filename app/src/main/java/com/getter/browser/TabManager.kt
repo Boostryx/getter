@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
+import com.getter.core.UserPreferencesManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -217,7 +218,7 @@ class TabManager(context: Context) {
 
     @Synchronized
     fun recordHistory(title: String, url: String, isIncognito: Boolean) {
-        if (isIncognito) return
+        if (isIncognito || !UserPreferencesManager.browserKeepHistory.value) return
         val cleanUrl = url.trim()
         if (cleanUrl.isEmpty() || cleanUrl.startsWith("about:") || cleanUrl.startsWith("javascript:")) {
             return

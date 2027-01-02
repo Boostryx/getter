@@ -86,6 +86,7 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -136,6 +137,26 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
                 <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Plain web links, for Getter as the phone's browser. Off until the user turns it on (see DefaultBrowser). -->
+        <activity-alias
+            android:name=".WebLink"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".AppActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.APP_BROWSER" />
             </intent-filter>
         </activity-alias>
 

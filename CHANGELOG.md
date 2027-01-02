@@ -26,8 +26,17 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Batch downloads take links to videos, playlists and YouTube channels too, all in one quality you pick. Links you already have are left unticked.
 - When a download fails, Getter says in plain words what went wrong and what you can do. Tap the message to read all of it, see technical details and copy them for a report. The copied text has no links or file names.
 - Sort and filter the results of a category in the Search tab: by size, seeders, length, year, type or source, whatever its results have.
+- The browser fills the screen: Getter's tabs are gone while you browse, and the cross at the top left brings you back. Its two bars slide away with your finger and come back with it, without the jerk from before.
+- Going back in the browser shows the last page at once, just as you left it.
+- Downloads start without leaving the page or tab you are on.
+- Getter can be your phone's browser: Settings > Browser > Default Browser. Web links from other apps open in it, and links to files go to the download window.
+- Translate a page, print it or save it as a PDF, or put it on your home screen, all in the browser's menu.
+- Fullscreen videos go on in a small window when you leave Getter.
+- Pop-ups and redirects to ads are blocked much better from the start: the list "HaGeZi Pop-Up Ads" with about 75,000 domains comes with Getter and is on for everyone.
+- Browse without a history: Settings > Browser > Keep Browsing History.
 
 ### Fixed
+- Strong ad lists such as HaGeZi Pro no longer make downloads disappear: files on servers they block load, and for pages Getter asks with "Allow once". If a site still doesn't work, switch the strong lists off for it in the shield window.
 - Long error messages were cut off on download cards, and after two lines at the bottom of the screen on Android 12 and newer.
 - APKs and other files are no longer taken for web pages when a server labels them wrongly.
 - When a site refuses a download or the file is gone, Getter says so instead of calling it a web page, and you can still try to download it.

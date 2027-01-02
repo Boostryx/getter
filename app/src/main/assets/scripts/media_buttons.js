@@ -111,6 +111,9 @@
     });
     const attach = Element.prototype.attachShadow;
     layer = attach.call(root, { mode: "closed" });
+    // Not on paper or in a PDF.
+    window.addEventListener("beforeprint", () => style(root, { display: "none" }));
+    window.addEventListener("afterprint", () => style(root, { display: "inline" }));
   };
   const makeButton = (el) => {
     const button = document.createElement("div");

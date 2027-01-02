@@ -44,6 +44,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,11 +55,45 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.browser.FilterListProblem
 import com.getter.browser.FilterListState
 import com.getter.browser.FilterLists
+import com.getter.core.UserPreferencesManager
 import com.getter.core.tr
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** For a site that a strong list breaks. Only there while such a list is on. */
+@Composable
+internal fun GentleSiteSwitch(host: String, save: Boolean, onChanged: () -> Unit) {
+    val items by FilterLists.items.collectAsStateWithLifecycle()
+    val gentleHosts by UserPreferencesManager.browserGentleHosts.collectAsStateWithLifecycle()
+    val strong = items.filter { it.isOn && !it.list.isGentle }
+    if (strong.isEmpty()) return
+    val isGentle = isHostWhitelisted(host, gentleHosts)
+    val haptic = LocalHapticFeedback.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp)
+            .toggleable(value = isGentle, role = Role.Switch) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                UserPreferencesManager.setHostGentle(host, it, save)
+                onChanged()
+            }
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(tr("Site or download not working?"), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = tr("Turns off {0} on this site. Pop-ups and common ads stay blocked.", strong.joinToString(", ") { it.list.name }),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = isGentle, onCheckedChange = null)
+    }
+}
 
 /** In the shield window: which filter lists are on. Opens the lists. */
 @Composable
