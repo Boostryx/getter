@@ -803,7 +803,7 @@ fun BrowserScreen(
         if (!sitePermissionNotices.add("$host|$what")) return
         Toast.makeText(
             context,
-            tr("{0} asked to use your {1}. Getter can't share it, so the request was declined.", host.ifBlank { tr("This site") }, what),
+            tr("{0} asked to use your {1}. Getter can't share it.", host.ifBlank { tr("This site") }, what),
             Toast.LENGTH_LONG
         ).show()
     }

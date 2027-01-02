@@ -40,7 +40,7 @@ internal fun TorrentEngineManager.resolveWritableTorrentDir(preferredPath: Strin
     Handler(Looper.getMainLooper()).post {
         Toast.makeText(
             ctx,
-            tr("Download folder isn't writable. Saving torrent in app storage; it will be copied to Downloads when finished."),
+            tr("Can't write to the download folder. Finished files go to Downloads."),
             Toast.LENGTH_LONG
         ).show()
     }

@@ -1013,7 +1013,7 @@ fun TorrentDetailsBottomSheet(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
-                                            maxLines = 2,
+                                            maxLines = if (tr.status == TorrentTrackerStatus.ERROR) Int.MAX_VALUE else 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }

@@ -137,6 +137,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import com.getter.core.isPartMissing
+import com.getter.core.isRefused
 import com.getter.core.isStreamableMediaTask
 import com.getter.core.stopRecording
 import com.getter.core.tr
@@ -419,6 +420,8 @@ fun DownloadTaskCard(
                 }
                 DownloadStatus.NEEDS_REFRESH -> if (item.loginSite != null) {
                     tr("Login needed")
+                } else if (item.isRefused) {
+                    refusedText(item)
                 } else if (nerdModeEnabled) {
                     tr("Link expired (HTTP {0})", item.errorCode ?: 403)
                 } else {
@@ -456,16 +459,20 @@ fun DownloadTaskCard(
                     resetKey = item.status,
                     modifier = Modifier.fillMaxWidth(),
                     start = {
-                        Text(
+                        val hasProblem = item.status == DownloadStatus.FAILED || item.status == DownloadStatus.NEEDS_REFRESH
+                        if (hasProblem) DownloadProblemText(
+                            task = item,
+                            text = primaryInfoText,
+                            maxLines = if (compact) 2 else 4,
+                            isEnabled = !isInMultiSelectMode,
+                            onRetry = onTogglePauseResume,
+                            onRefresh = onRefreshAddress
+                        ) else Text(
                             text = primaryInfoText,
                             style = MaterialTheme.typography.bodySmall.withTabularDigits(),
-                            color = when (item.status) {
-                                DownloadStatus.FAILED, DownloadStatus.NEEDS_REFRESH -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = when {
                                 isLiveTransfer -> 1
-                                compact && (item.status == DownloadStatus.FAILED || item.status == DownloadStatus.NEEDS_REFRESH) -> 2
                                 compact -> 1
                                 else -> Int.MAX_VALUE
                             },
@@ -929,7 +936,7 @@ fun DownloadTaskCard(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (item.loginSite != null) tr("Sign in") else tr("Refresh Address"),
+                                    text = if (item.loginSite != null) tr("Sign in") else if (item.isRefused) tr("Open page") else tr("Refresh Address"),
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
                                     softWrap = false
@@ -1183,6 +1190,10 @@ fun DownloadDetailsBottomSheet(
                 }
             }
 
+            if (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.NEEDS_REFRESH) {
+                item { DownloadProblemCard(task, onRetry = onTogglePauseResume, onRefresh = onRefreshAddress) }
+            }
+
             if (task.status == DownloadStatus.COMPLETED) {
                 item {
                     FileSafetyDetailsCard(
@@ -1432,7 +1443,7 @@ fun DownloadDetailsBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            if (task.loginSite != null) tr("Sign in") else tr("Refresh Download Address"),
+                            if (task.loginSite != null) tr("Sign in") else if (task.isRefused) tr("Open page") else tr("Refresh Download Address"),
                             maxLines = 1,
                             softWrap = false
                         )

@@ -459,14 +459,12 @@ fun TorrentTaskCard(
 
             if (!task.errorMessage.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
-                Text(
+                if (task.status == TorrentStatusState.ERROR) {
+                    TorrentProblemText(task, maxLines = if (compact) 1 else 3, isEnabled = !isMultiSelectMode, onRetry = onPauseResume)
+                } else Text(
                     text = trDynamic(task.errorMessage),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (task.status == TorrentStatusState.ERROR) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = if (compact) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )

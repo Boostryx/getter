@@ -81,12 +81,14 @@ import com.getter.core.DownloadScheduler
 import com.getter.core.DownloadStatus
 import com.getter.core.DownloadTask
 import com.getter.core.DuplicateMatch
+import com.getter.core.ErrorNotices
 import com.getter.core.FileSafetyScanner
 import com.getter.core.OemBackgroundSettings
 import com.getter.core.SafetyVerdict
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
 import com.getter.core.cancelTaskSchedule
+import com.getter.core.isRefused
 import com.getter.core.loginSite
 import com.getter.core.refreshPageUrlFor
 import com.getter.core.resumePendingBackgroundWork
@@ -571,7 +573,7 @@ fun GetterAppShell(
             signInTask = task
             return
         }
-        val targetReferer = DownloadManagerCore.refreshPageUrlFor(task) ?: "https://www.google.com"
+        val targetReferer = DownloadManagerCore.refreshPageUrlFor(task) ?: if (task.isRefused) task.url else "https://www.google.com"
         DownloadManagerCore.setPendingRefreshTask(task.id)
         openUrlInBrowser(url = targetReferer)
     }
@@ -948,7 +950,7 @@ fun GetterAppShell(
                                         showAppUpdateDialog = true
                                     }
                                     is AppUpdateState.Error -> {
-                                        Toast.makeText(context, trDynamic(res.message), Toast.LENGTH_LONG).show()
+                                        ErrorNotices.show(context, trDynamic(res.message))
                                     }
                                     else -> Unit
                                 }
@@ -991,6 +993,8 @@ fun GetterAppShell(
             }
         )
     }
+
+    com.getter.ui.components.ErrorNoticeWindow()
 
     com.getter.ui.components.QuickVideoWindow { openUrlInBrowser(it, inNewTab = true) }
 
