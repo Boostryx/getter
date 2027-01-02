@@ -2,12 +2,7 @@ package com.getter.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -81,6 +76,8 @@ import com.getter.torrent.TorrentFileItem
 import com.getter.torrent.TorrentPieceMap
 import com.getter.torrent.TorrentStatusState
 import com.getter.torrent.TorrentTask
+import com.getter.ui.navigation.LocalTabIsShown
+import com.getter.ui.navigation.pulse
 import com.getter.ui.theme.LocalTransferCardSize
 import com.getter.ui.theme.TransferCardScale
 import com.getter.ui.theme.TransferCardSize
@@ -278,7 +275,7 @@ fun TorrentTaskCard(
 
             Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
 
-            if (task.status == TorrentStatusState.FETCHING_METADATA || task.status == TorrentStatusState.CHECKING) {
+            if ((task.status == TorrentStatusState.FETCHING_METADATA || task.status == TorrentStatusState.CHECKING) && LocalTabIsShown.current) {
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -719,16 +716,7 @@ fun TorrentPieceVisualizerBar(
 ) {
     if (pieceMap.buckets.isEmpty()) return
 
-    val infiniteTransition = rememberInfiniteTransition(label = "piece_head_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "piece_cursor"
-    )
+    val pulseAlpha by pulse(from = 0.45f, millis = 750, isMoving = isActive)
 
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val primaryColor = MaterialTheme.colorScheme.primary

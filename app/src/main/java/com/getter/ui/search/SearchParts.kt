@@ -61,6 +61,7 @@ import com.getter.search.SearchCategory
 import com.getter.search.SearchResult
 import com.getter.search.SearchSourceId
 import com.getter.ui.components.MediaPreviewLoader
+import com.getter.ui.navigation.LocalTabIsShown
 
 private const val IMAGE_PX = 480
 
@@ -160,7 +161,7 @@ internal fun DownloadTile(started: Boolean, busy: Boolean, title: String, onClic
     ) {
         Box(contentAlignment = Alignment.Center) {
             when {
-                busy -> CircularProgressIndicator(strokeWidth = 2.dp, color = scheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                busy && LocalTabIsShown.current -> CircularProgressIndicator(strokeWidth = 2.dp, color = scheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
                 started -> Icon(Icons.Filled.Check, contentDescription = tr("Download started"))
                 else -> Icon(Icons.Filled.Download, contentDescription = tr("Download {0}", title))
             }

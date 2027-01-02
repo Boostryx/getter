@@ -147,7 +147,9 @@ internal fun PageGrabber(
 
     val site = MediaExtractor.Request(
         pageUrl = tab.url, pageTitle = tab.title, cookies = cookiesFor(tab.url), userAgent = userAgent(), incognito = tab.isIncognito,
-        pageSubtitles = MediaSniffer.subtitlesFor(tab.id, tab.url)
+        pageSubtitles = MediaSniffer.subtitlesFor(tab.id, tab.url),
+        // Opened to get a new link for a download whose link ran out.
+        isFresh = remember { DownloadManagerCore.refreshingTaskId.value != null }
     )
     val loaded = media?.items.orEmpty()
     val streams = rememberStreams(tab, loaded, scanned, attempts, site)
@@ -314,7 +316,7 @@ private fun rememberSiteVideos(tab: BrowserTab, isNeeded: Boolean, site: MediaEx
     LaunchedEffect(tab.id, tab.url, isNeeded) {
         if (!isNeeded || found != null) return@LaunchedEffect
         // Most players load their stream in the meantime, which is faster.
-        delay(1_200)
+        if (!MediaExtractor.isRemembered(context, site)) delay(1_200)
         found = try {
             MediaExtractor.extract(context, site).items
         } catch (e: CancellationException) {

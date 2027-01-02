@@ -53,6 +53,7 @@ import com.getter.core.FindingSeverity
 import com.getter.core.SafetyVerdict
 import com.getter.core.tr
 import com.getter.core.trDynamic
+import com.getter.ui.navigation.LocalTabIsShown
 
 private val SafeGreenColor = Color(0xFF16A34A)
 private val CautionAmberColor = Color(0xFFD97706)
@@ -104,7 +105,7 @@ fun FileSafetyBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (report.verdict == SafetyVerdict.SCANNING) {
+            if (report.verdict == SafetyVerdict.SCANNING && LocalTabIsShown.current) {
                 CircularProgressIndicator(
                     strokeWidth = 1.6.dp,
                     color = tintColor,

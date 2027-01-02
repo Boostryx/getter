@@ -103,6 +103,7 @@ import com.getter.media.MediaSubtitle
 import com.getter.media.MediaSubtitles
 import com.getter.media.SniffedMedia
 import com.getter.media.YtdlpChannel
+import com.getter.ui.navigation.LocalTabIsShown
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -265,7 +266,8 @@ fun MediaFinderSheet(
                         referer = null,
                         incognito = isIncognito,
                         inBrowser = inBrowser && isPage,
-                        pageSubtitles = if (isPage) pageSubtitles() else emptyList()
+                        pageSubtitles = if (isPage) pageSubtitles() else emptyList(),
+                        isFresh = runNonce > 0 || DownloadManagerCore.refreshingTaskId.value != null
                     ),
                     onStage = { msg -> stage = msg },
                     onPartial = showEarly
@@ -1064,7 +1066,7 @@ fun MediaSettingsPanel() {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (state.updating || state.initializing) {
+                    if ((state.updating || state.initializing) && LocalTabIsShown.current) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
                     } else if (!state.ytdlpReady) {
                         OutlinedButton(onClick = { scope.launch { MediaRuntime.ensureReady(context) } }) {

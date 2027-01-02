@@ -133,6 +133,7 @@ import com.getter.core.SegmentSnapshot
 import com.getter.core.SystemFileIntegration
 import com.getter.core.UserPreferencesManager
 import com.getter.core.loginSite
+import com.getter.ui.navigation.LocalTabIsShown
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -805,8 +806,9 @@ fun DownloadTaskCard(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (item.status == DownloadStatus.MERGING ||
-                            (item.status == DownloadStatus.DOWNLOADING && item.totalBytes <= 0L)
+                        if ((item.status == DownloadStatus.MERGING ||
+                                (item.status == DownloadStatus.DOWNLOADING && item.totalBytes <= 0L)) &&
+                            LocalTabIsShown.current
                         ) {
                             LinearProgressIndicator(
                                 modifier = Modifier

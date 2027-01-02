@@ -204,10 +204,12 @@ import com.getter.browser.TabManager
 import com.getter.browser.WebFileNames
 import com.getter.browser.WebFileSaver
 import com.getter.browser.TappedMedia
+import com.getter.core.DnsOverHttpsResolver
 import com.getter.core.DownloadManagerCore
 import com.getter.core.DownloadTask
 import com.getter.core.DuplicateMatch
 import com.getter.core.MdmFileUtils
+import com.getter.core.MemoryRelief
 import com.getter.core.PopupBlockMode
 import com.getter.core.SiteLogin
 import com.getter.core.SiteLogins
@@ -219,6 +221,7 @@ import com.getter.core.tr
 import com.getter.core.trDynamic
 import com.getter.media.DecodedPlaylists
 import com.getter.media.MediaDownloadMode
+import com.getter.media.MediaExtractor
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
 import com.getter.search.added.SourceChecker
@@ -311,6 +314,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -606,6 +610,7 @@ fun BrowserScreen(
         }
     }
     LaunchedEffect(isVisible) { if (!isVisible) tabsFromOutside.clear() }
+    LaunchedEffect(isVisible, omniboxFocused) { if (isVisible) DnsOverHttpsResolver.warmUp() }
     val isVideoFloating = floatingVideoState(isVideoFullscreen = fullscreenActive)
     LaunchedEffect(isVideoFloating) {
         // Back from the small window, Android shows its bars again.
@@ -1314,6 +1319,24 @@ fun BrowserScreen(
         showTabSwitcher = true
     }
 
+    /** Frees the memory of a page that isn't shown. It loads again when its tab is opened. */
+    fun putAwayPage(tabId: String) {
+        webViewPool.remove(tabId)?.let { oldWv ->
+            val stateBundle = Bundle()
+            runCatching { oldWv.saveState(stateBundle) }
+            if (!stateBundle.isEmpty) {
+                savedWebViewBundles[tabId] = stateBundle
+            }
+            destroyWebViewSafely(oldWv)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        MemoryRelief.calls.drop(1).collect {
+            webViewPool.keys.filter { it != tabManager.activeTab.value.id }.forEach(::putAwayPage)
+        }
+    }
+
     fun createOrGetWebViewForTab(tab: BrowserTab): WebView {
         tabLastUsedAt[tab.id] = System.currentTimeMillis()
         webViewPool[tab.id]?.let { existing ->
@@ -1328,16 +1351,7 @@ fun BrowserScreen(
             val evictId = webViewPool.keys
                 .filter { it != tab.id && it != tabManager.activeTab.value.id }
                 .minByOrNull { tabLastUsedAt[it] ?: 0L }
-            if (evictId != null) {
-                webViewPool.remove(evictId)?.let { oldWv ->
-                    val stateBundle = Bundle()
-                    runCatching { oldWv.saveState(stateBundle) }
-                    if (!stateBundle.isEmpty) {
-                        savedWebViewBundles[evictId] = stateBundle
-                    }
-                    destroyWebViewSafely(oldWv)
-                }
-            }
+            if (evictId != null) putAwayPage(evictId)
         }
 
         val newWebView = GetterWebView(context).apply {
@@ -3278,6 +3292,7 @@ fun BrowserScreen(
                             // Videos found on pages and the playlists saved for them are browsing data too.
                             MediaSniffer.clearAll()
                             DecodedPlaylists.clearAll()
+                            MediaExtractor.forgetAll(context)
                             CookieManager.getInstance().removeAllCookies(null)
                             CookieManager.getInstance().flush()
                             WebStorage.getInstance().deleteAllData()

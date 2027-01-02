@@ -86,6 +86,7 @@ import com.getter.search.SearchResult
 import com.getter.search.SearchSession
 import com.getter.search.SearchState
 import com.getter.search.added.AddedSources
+import com.getter.ui.navigation.WhenTabIsShown
 import com.getter.ui.search.AppTile
 import com.getter.ui.search.BookTile
 import com.getter.ui.search.HiddenByFilters
@@ -194,7 +195,7 @@ fun SearchScreen(actions: SearchActions) {
             }
         }
         val opened = model.opened
-        if (!isWide && opened != null) ResultSheet(model, opened, ::download, actions)
+        if (!isWide && opened != null) WhenTabIsShown { ResultSheet(model, opened, ::download, actions) }
     }
 }
 

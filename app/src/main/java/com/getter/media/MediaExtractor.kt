@@ -1,8 +1,11 @@
 package com.getter.media
 
-import com.getter.core.cleanMediaTitle
 import android.content.Context
 import android.util.Log
+import android.webkit.CookieManager
+import com.getter.core.NetworkMonitor
+import com.getter.core.UserPreferencesManager
+import com.getter.core.cleanMediaTitle
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +40,9 @@ object MediaExtractor {
         // The page is open in Getter's browser, so its video can be played there and picked up.
         val inBrowser: Boolean = true,
         // Subtitle files the page loaded or named.
-        val pageSubtitles: List<MediaSubtitle> = emptyList()
+        val pageSubtitles: List<MediaSubtitle> = emptyList(),
+        // Reads the site again even if it was read a moment ago, for "Search again" and links that have run out.
+        val isFresh: Boolean = false
     )
 
     data class Outcome(
@@ -65,12 +70,20 @@ object MediaExtractor {
             sniffed += SniffedMedia(req.pageUrl, directKind, req.pageUrl, req.pageTitle.orEmpty(), emptyMap(), null)
         }
 
+        // What was found here before is more than what the page has loaded by now.
+        var isKnownShown = false
         val runYtdlp = MediaPreferences.useYtdlp.value && directKind != StreamKind.HLS && directKind != StreamKind.PROGRESSIVE
         val ytdlpJob = if (runYtdlp) {
             async(Dispatchers.IO) {
                 onStage("Checking the site for videos…")
                 try {
-                    ytdlpExtract(app, req.pageUrl, req)
+                    ytdlpExtract(app, req.pageUrl, req) { known ->
+                        val items = withoutNumber(known.items.filter { it.formats.isNotEmpty() || it.drmProtected })
+                        if (items.isNotEmpty() && onPartial != null) {
+                            isKnownShown = true
+                            onPartial(Outcome(withPageSubtitles(items, req.pageSubtitles), emptyList()))
+                        }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -97,7 +110,7 @@ object MediaExtractor {
         }
         if (sniffedJobs.isNotEmpty()) onStage("Checking the videos this page loaded…")
         val sniffedItems = sniffedJobs.awaitAll().filterNotNull()
-        if (onPartial != null && ytdlpJob != null && ytdlpJob.isActive) {
+        if (onPartial != null && ytdlpJob != null && ytdlpJob.isActive && !isKnownShown) {
             val early = mergeSniffed(sniffedItems, req)
             if (early.any { it.formats.isNotEmpty() }) onPartial(Outcome(withPageSubtitles(early, req.pageSubtitles), emptyList()))
         }
@@ -314,10 +327,23 @@ object MediaExtractor {
     }.getOrNull()
 
     private suspend fun fromSniffed(context: Context, media: SniffedMedia, req: Request, isAskedFor: Boolean = false): MediaItem? {
-        val session = sessionFor(media, req)
         // A stream can load before the title of its page has changed, so the title it was seen with may be the last page's.
         val titleNow = req.pageTitle?.takeIf { !it.startsWith("http", true) && MediaSniffer.samePage(media.pageUrl, req.pageUrl) }.orEmpty()
         val title = media.name.ifBlank { titleNow }.ifBlank { media.pageTitle }.ifBlank { req.pageTitle.orEmpty() }.ifBlank { titleFromUrl(media.url) }
+        val key = "${media.kind} ${MediaPreferences.container.value} ${media.url}".takeUnless { req.incognito }
+        if (key != null && !req.isFresh) {
+            ReadStreams.get(key, networkNow())?.let { known ->
+                return known.copy(
+                    title = title, pageUrl = media.pageUrl.ifBlank { req.pageUrl }, song = media.song ?: known.song,
+                    thumbnailUrl = media.song?.coverUrl ?: known.thumbnailUrl
+                )
+            }
+        }
+        return readSniffed(context, media, req, title, isAskedFor)?.also { if (key != null) ReadStreams.put(key, it, networkNow()) }
+    }
+
+    private suspend fun readSniffed(context: Context, media: SniffedMedia, req: Request, title: String, isAskedFor: Boolean): MediaItem? {
+        val session = sessionFor(media, req)
         return when (media.kind) {
             StreamKind.HLS -> fromHls(media.url, session, title, media.pageUrl.ifBlank { req.pageUrl })
                 ?.copy(song = media.song, thumbnailUrl = media.song?.coverUrl)
@@ -501,16 +527,100 @@ object MediaExtractor {
         val error: String?,
         val playlist: MediaPlaylist? = null,
         // The site answered with an error that a plainer request might avoid (not a timeout, DRM, private video…).
-        val retryable: Boolean = false
+        val retryable: Boolean = false,
+        /** The answer of the video tools that this was read from. */
+        val answer: String? = null
     )
+
+    private fun foundFolder(context: Context) = File(context.applicationContext.cacheDir, FoundVideos.FOLDER)
+
+    private var savedIn: File? = null
+    // Without a history, nothing about the pages is written to the phone.
+    private val foundVideos = FoundVideos { savedIn?.takeIf { UserPreferencesManager.browserKeepHistory.value } }
+
+    private val startedAt = System.currentTimeMillis()
+
+    /** Another one after each change of the network and each start of the app. */
+    private fun networkNow(): String = "$startedAt ${NetworkMonitor.networkState.value.networkGeneration}"
+
+    private fun signInsFor(url: String, req: Request): Set<String> {
+        if (!MediaCookies.enabled()) return emptySet()
+        return FoundVideos.signInsIn(req.cookies?.takeIf { it.isNotBlank() } ?: runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull())
+    }
+
+    /** Whether what the site of [req] has is known already, so that it takes no time to ask. */
+    suspend fun isRemembered(context: Context, req: Request): Boolean = withContext(Dispatchers.IO) {
+        savedIn = foundFolder(context)
+        !req.incognito && !req.isFresh &&
+            foundVideos.get(FoundVideos.keyOf(req.pageUrl), signInsFor(req.pageUrl, req), MediaRuntime.state.value.ytdlpVersion) != null
+    }
+
+    /** Clear Browsing Data. */
+    fun forgetAll(context: Context) {
+        foundVideos.clear(foundFolder(context))
+        ReadStreams.clear()
+    }
+
+    /** [onUnchecked] gets what is known while it is found out whether that still works. */
+    private fun remembered(key: String, url: String, req: Request, wholePlaylist: Boolean, start: Int, onUnchecked: (YtdlpResult) -> Unit): YtdlpResult? {
+        val answer = foundVideos.get(key, signInsFor(url, req), MediaRuntime.state.value.ytdlpVersion) ?: return null
+        val result = runCatching { resultOf(answer.text(), url, wholePlaylist, start) }.getOrNull() ?: return null
+        if (answer.network != networkNow()) {
+            onUnchecked(result)
+            val code = tryOut(result.items, url, req)
+            if (code != null && code !in 200..299) {
+                Log.i(TAG, "What was found on ${MediaHttp.hostOf(url)} doesn't load anymore ($code); reading it again")
+                // Without a network, it may still be good later.
+                if (code > 0) foundVideos.remove(key)
+                return null
+            }
+            answer.network = networkNow()
+        }
+        return result
+    }
+
+    /** What a server says to one of the addresses in [items], 0 when it can't be reached. Null when there is none to try. */
+    private fun tryOut(items: List<MediaItem>, url: String, req: Request): Int? {
+        val format = items.flatMap { it.formats }.firstOrNull {
+            it.mode != MediaDownloadMode.YTDLP && it.url.startsWith("http") && it.availableAt * 1000 <= System.currentTimeMillis()
+        } ?: return null
+        fun header(name: String) = format.headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        val session = MediaHttp.Session(
+            cookies = req.cookies, cookieHost = MediaHttp.hostOf(url), userAgent = header("User-Agent") ?: req.userAgent,
+            referer = header("Referer") ?: url, headers = format.headers, allowBrowserCookies = !req.incognito
+        )
+        return MediaHttp.probe(format.url, session).code
+    }
+
+    private fun resultOf(answer: String, url: String, wholePlaylist: Boolean, start: Int): YtdlpResult {
+        val json = JSONObject(answer)
+        val playlist = if (wholePlaylist || MediaPlaylists.hasUnresolvedEntries(json)) MediaPlaylists.parse(json, url, start) else null
+        return YtdlpResult(parseYtdlpInfo(json, url), null, playlist, answer = answer)
+    }
 
     private suspend fun ytdlpExtract(
         context: Context,
         url: String,
         req: Request,
         wholePlaylist: Boolean = false,
-        start: Int = 1
+        start: Int = 1,
+        onUnchecked: (YtdlpResult) -> Unit = {}
     ): YtdlpResult {
+        if (req.incognito) return ytdlpExtractNow(context, url, req, wholePlaylist, start)
+        savedIn = foundFolder(context)
+        val key = FoundVideos.keyOf(url, wholePlaylist, start)
+        if (!req.isFresh) remembered(key, url, req, wholePlaylist, start, onUnchecked)?.let { return it }
+        val network = networkNow()
+        val result = ytdlpExtractNow(context, url, req, wholePlaylist, start)
+        val answer = result.answer
+        if (answer != null && (result.items.any { it.formats.isNotEmpty() } || result.playlist?.entries?.isNotEmpty() == true)) {
+            val until = FoundVideos.validUntil(JSONObject(answer), System.currentTimeMillis())
+            if (until != null) foundVideos.put(key, answer, until, signInsFor(url, req), MediaRuntime.state.value.ytdlpVersion, network)
+        }
+        return result
+    }
+
+    private suspend fun ytdlpExtractNow(context: Context, url: String, req: Request, wholePlaylist: Boolean, start: Int): YtdlpResult {
         // SoundCloud's page for phones never works for the video tools, so asking for it only costs time.
         if (isSoundCloud(url)) return ytdlpExtractOnce(context, url, req.copy(userAgent = null), wholePlaylist, start)
         val first = ytdlpExtractOnce(context, url, req, wholePlaylist, start)
@@ -564,14 +674,12 @@ object MediaExtractor {
             if (jsonStart < 0 || jsonEnd <= jsonStart) {
                 return@withContext YtdlpResult(emptyList(), friendlyYtdlpError(res.err), retryable = !isLastingYtdlpError(res.err))
             }
-            val json = try {
-                JSONObject(out.substring(jsonStart, jsonEnd + 1))
+            try {
+                resultOf(out.substring(jsonStart, jsonEnd + 1), url, wholePlaylist, start)
             } catch (e: Exception) {
                 Log.w(TAG, "yt-dlp output couldn't be read: $e")
-                return@withContext YtdlpResult(emptyList(), "Couldn't read the video details from this page. Tap Search again")
+                YtdlpResult(emptyList(), "Couldn't read the video details from this page. Tap Search again")
             }
-            val playlist = if (wholePlaylist || MediaPlaylists.hasUnresolvedEntries(json)) MediaPlaylists.parse(json, url, start) else null
-            YtdlpResult(parseYtdlpInfo(json, url), null, playlist)
         } finally {
             cookieFile?.delete()
         }
@@ -623,7 +731,7 @@ object MediaExtractor {
     private fun writeCookieFile(context: Context, url: String, cookies: String?, allowBrowserCookies: Boolean): File? {
         if (!MediaCookies.enabled()) return null
         val raw = cookies?.takeIf { it.isNotBlank() }
-            ?: (if (allowBrowserCookies) runCatching { android.webkit.CookieManager.getInstance().getCookie(url) }.getOrNull() else null)
+            ?: (if (allowBrowserCookies) runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull() else null)
             ?: return null
         val dir = File(context.cacheDir, "media_cookies").apply { mkdirs() }
         val stale = System.currentTimeMillis() - 60 * 60 * 1000L

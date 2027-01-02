@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.getter.core.StorageCleaner
+import com.getter.ui.navigation.LocalTabIsShown
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import com.getter.core.tr
@@ -58,7 +59,8 @@ private suspend fun refreshStorageReport(context: android.content.Context, force
 fun storageSettingsSummary(): String {
     val context = LocalContext.current
     val report by storageReport.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { refreshStorageReport(context) }
+    val isShown = LocalTabIsShown.current
+    LaunchedEffect(isShown) { if (isShown) refreshStorageReport(context) }
     val r = report ?: return tr("See what Getter keeps on your phone")
     val used = tr("Uses {0}", Formatter.formatShortFileSize(context, r.totalBytes))
     return if (r.leftoverBytes >= MIN_CLEANABLE_BYTES) {
@@ -72,7 +74,8 @@ fun StorageSettingsPanel() {
     val scope = rememberCoroutineScope()
     val report by storageReport.collectAsStateWithLifecycle()
     var cleaning by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { refreshStorageReport(context, force = true) }
+    val isShown = LocalTabIsShown.current
+    LaunchedEffect(isShown) { if (isShown) refreshStorageReport(context, force = true) }
 
     fun size(bytes: Long?): String = bytes?.let { Formatter.formatShortFileSize(context, it) } ?: "…"
 

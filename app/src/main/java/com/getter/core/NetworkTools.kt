@@ -196,16 +196,27 @@ object DnsOverHttpsResolver {
     private data class CachedEntry(
         val addresses: List<InetAddress>,
         val expiresAtMs: Long
-    )
+    ) {
+        /** Old, but sites seldom move. It is used at once while a newer answer is on its way. */
+        fun isUsable(now: Long) = now < expiresAtMs + STILL_USABLE_MS
+    }
 
     private val cache = ConcurrentHashMap<String, CachedEntry>()
     private val inFlightLocks = ConcurrentHashMap<String, Any>()
     private val ipv4Regex = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
     private const val DOH_CACHE_TTL_MS = 300_000L
+    private const val STILL_USABLE_MS = 3 * 60 * 60_000L
+    private val renewing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    // About as long as a provider keeps an unused connection open.
+    private const val WARM_MS = 60_000L
+
+    @Volatile
+    private var lastAnswerAtMs = 0L
 
     private val ipv6Cache = ConcurrentHashMap<String, CachedEntry>()
     private const val IPV6_PATIENCE_MS = 1_500L
-    private val lookups = Executors.newCachedThreadPool { task -> Thread(task, "ipv6-lookup").apply { isDaemon = true } }
+    private val lookups = Executors.newCachedThreadPool { task -> Thread(task, "dns-lookup").apply { isDaemon = true } }
 
     // Some networks block encrypted DNS. Without this, every new site would wait for it again.
     private val blocked = FailurePause<DnsProvider>(failures = 2, pauseMs = 60_000L)
@@ -213,6 +224,7 @@ object DnsOverHttpsResolver {
     fun clearCache() {
         cache.clear()
         blocked.clear()
+        lastAnswerAtMs = 0L
         inFlightLocks.clear()
         ipv6Cache.clear()
         DnsRescue.forgetUnreachable()
@@ -245,6 +257,10 @@ object DnsOverHttpsResolver {
         }
 
         if (blocked.isPaused(provider, now)) return staleEntry?.addresses?.ifEmpty { null }
+        if (staleEntry != null && staleEntry.addresses.isNotEmpty() && staleEntry.isUsable(now)) {
+            renew(cacheKey) { askAndKeep(host, provider, cacheKey) }
+            return staleEntry.addresses
+        }
 
         val hostLock = inFlightLocks.computeIfAbsent(cacheKey) { Any() }
         try {
@@ -256,21 +272,7 @@ object DnsOverHttpsResolver {
                     }
                 }
 
-                val resolved = try {
-                    queryDohAddresses(host, provider).also { blocked.onAnswer(provider) }
-                } catch (_: IOException) {
-                    blocked.onFailure(provider, System.currentTimeMillis())
-                    null
-                } catch (_: RuntimeException) {
-                    null
-                }
-                if (!resolved.isNullOrEmpty()) {
-                    if (cache.size > 256) {
-                        cache.clear()
-                    }
-                    cache[cacheKey] = CachedEntry(resolved, System.currentTimeMillis() + DOH_CACHE_TTL_MS)
-                    return resolved
-                }
+                askAndKeep(host, provider, cacheKey)?.let { return it }
 
                 if (staleEntry != null && staleEntry.addresses.isNotEmpty()) {
                     return staleEntry.addresses
@@ -281,6 +283,44 @@ object DnsOverHttpsResolver {
         }
 
         return null
+    }
+
+    private fun askAndKeep(host: String, provider: DnsProvider, cacheKey: String): List<InetAddress>? {
+        val resolved = try {
+            queryDohAddresses(host, provider).also { blocked.onAnswer(provider) }
+        } catch (_: IOException) {
+            blocked.onFailure(provider, System.currentTimeMillis())
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (resolved.isNullOrEmpty()) return null
+        if (cache.size > 256) cache.clear()
+        cache[cacheKey] = CachedEntry(resolved, System.currentTimeMillis() + DOH_CACHE_TTL_MS)
+        return resolved
+    }
+
+    private fun renew(key: String, ask: () -> Unit) {
+        if (!renewing.add(key)) return
+        lookups.execute {
+            try {
+                runCatching(ask)
+            } finally {
+                renewing.remove(key)
+            }
+        }
+    }
+
+    /**
+     * Connects to the chosen encrypted DNS before it is needed. The first lookup takes several times as long as the next
+     * ones, which use the same connection. Asks only for the provider's own name.
+     */
+    fun warmUp() {
+        val provider = UserPreferencesManager.dnsProvider.value
+        val now = System.currentTimeMillis()
+        if (provider == DnsProvider.SYSTEM || now - lastAnswerAtMs < WARM_MS || blocked.isPaused(provider, now)) return
+        val name = provider.dohEndpoint?.substringAfter("://")?.substringBefore('/') ?: return
+        renew("warm:${provider.name}") { queryDohRecord(name, provider, qType = 1) }
     }
 
     /**
@@ -301,11 +341,18 @@ object DnsOverHttpsResolver {
         if (ipv4Regex.matches(host) || host.contains(':')) return emptyList()
         val key = "${provider.name}:$host"
         val now = System.currentTimeMillis()
-        ipv6Cache[key]?.takeIf { it.expiresAtMs > now }?.let { return it.addresses }
+        ipv6Cache[key]?.takeIf { it.isUsable(now) }?.let { known ->
+            if (known.expiresAtMs <= now) renew("6:$key") { askIpv6(host, provider, key) }
+            return known.addresses
+        }
+        return askIpv6(host, provider, key)
+    }
+
+    private fun askIpv6(host: String, provider: DnsProvider, key: String): List<InetAddress> {
         val found = runCatching { queryDohRecord(host, provider, qType = 28) }.getOrNull() ?: return emptyList()
         if (ipv6Cache.size > 256) ipv6Cache.clear()
         // Also remembers that a site has none.
-        ipv6Cache[key] = CachedEntry(found, now + DOH_CACHE_TTL_MS)
+        ipv6Cache[key] = CachedEntry(found, System.currentTimeMillis() + DOH_CACHE_TTL_MS)
         return found
     }
 
@@ -360,6 +407,7 @@ object DnsOverHttpsResolver {
             }
             if (conn.responseCode !in 200..299) return emptyList()
             val responseBytes = conn.inputStream.use { it.readBytes() }
+            lastAnswerAtMs = System.currentTimeMillis()
             parseDnsResponse(responseBytes)
         } finally {
             conn?.disconnect()
