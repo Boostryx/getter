@@ -6,12 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,19 +43,15 @@ import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,16 +74,12 @@ fun SettingsTopSupportCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = scheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+        border = BorderStroke(1.dp, scheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier
-                .background(Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.16f), Color.Transparent)))
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp)
-        ) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Favorite, contentDescription = null, tint = HEART, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Favorite, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(22.dp))
                 Text(
                     text = tr("Support Getter"),
                     style = MaterialTheme.typography.titleMedium,
@@ -110,7 +98,7 @@ fun SettingsTopSupportCard(
                 }
             }
             SupportWords()
-            SupportTiles(onDonate = onOpenDonateDialog, modifier = Modifier.padding(top = 14.dp))
+            SupportButtons(onDonate = onOpenDonateDialog, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -134,71 +122,45 @@ private fun SupportWords(textAlign: TextAlign = TextAlign.Start) {
     )
 }
 
-/** The ways to help, side by side. What costs nothing comes first. */
+/** The ways to help, one below the other. What costs nothing comes first. */
 @Composable
-private fun SupportTiles(onDonate: () -> Unit, modifier: Modifier = Modifier, onChosen: () -> Unit = {}) {
+private fun SupportButtons(onDonate: () -> Unit, modifier: Modifier = Modifier, onChosen: () -> Unit = {}) {
     val context = LocalContext.current
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        val tile = Modifier.weight(1f).fillMaxHeight()
-        SupportTile(Icons.Filled.Star, STAR, tr("Star"), tr("Free, 1 minute"), tile) {
-            onChosen()
-            SupporterManager.openSourceCodePage(context)
-        }
-        if (SupporterManager.hasFeedbackFormConfigured()) {
-            SupportTile(Icons.Filled.Feedback, MaterialTheme.colorScheme.primary, tr("Feedback"), tr("Ideas, bugs"), tile) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Button(
+            onClick = {
                 onChosen()
-                SupporterManager.openFeedbackForm(context)
-            }
+                SupporterManager.openSourceCodePage(context)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { ButtonLabel(Icons.Filled.Star, tr("Star on GitHub")) }
+        if (SupporterManager.hasFeedbackFormConfigured()) {
+            OutlinedButton(
+                onClick = {
+                    onChosen()
+                    SupporterManager.openFeedbackForm(context)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { ButtonLabel(Icons.Outlined.Feedback, tr("Send feedback")) }
         }
         if (SupporterManager.hasGumroadUrlConfigured()) {
-            SupportTile(Icons.Filled.Favorite, HEART, tr("Donate"), tr("Any amount"), tile) {
-                onChosen()
-                onDonate()
-            }
+            OutlinedButton(
+                onClick = {
+                    onChosen()
+                    onDonate()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { ButtonLabel(Icons.Filled.Favorite, tr("Donate")) }
         }
     }
 }
 
 @Composable
-private fun SupportTile(icon: ImageVector, color: Color, title: String, hint: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = color.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
-        modifier = modifier.semantics { role = Role.Button }
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
-        ) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-            Text(
-                text = hint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+private fun ButtonLabel(icon: ImageVector, text: String) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(modifier = Modifier.width(8.dp))
+    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
-
-/** Strong enough for light and dark themes. */
-private val STAR = Color(0xFFE0A11B)
-private val HEART = Color(0xFFE5527A)
 
 /** Shows once ever, and only when Getter was just opened and nothing else is on the screen. */
 @Composable
@@ -224,20 +186,19 @@ internal fun SupportRequestWindow(onDownloadsTab: Boolean, onDonate: () -> Unit)
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = scheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, scheme.outlineVariant),
             modifier = Modifier.widthIn(max = 440.dp)
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .background(Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.22f), Color.Transparent)))
                     .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp)
             ) {
-                // On a phone held sideways it would push the tiles out of view.
+                // On a phone held sideways it would push the buttons out of view.
                 if (LocalConfiguration.current.screenHeightDp >= 480) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp).background(HEART.copy(alpha = 0.18f), CircleShape)) {
-                        Icon(Icons.Filled.Favorite, contentDescription = null, tint = HEART, modifier = Modifier.size(34.dp))
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp).background(scheme.primaryContainer, CircleShape)) {
+                        Icon(Icons.Filled.Favorite, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(34.dp))
                     }
                 }
                 Text(
@@ -249,7 +210,7 @@ internal fun SupportRequestWindow(onDownloadsTab: Boolean, onDonate: () -> Unit)
                     modifier = Modifier.padding(top = 14.dp, bottom = 10.dp)
                 )
                 SupportWords(TextAlign.Center)
-                SupportTiles(onDonate = onDonate, modifier = Modifier.padding(top = 18.dp), onChosen = { isOpen = false })
+                SupportButtons(onDonate = onDonate, modifier = Modifier.padding(top = 14.dp), onChosen = { isOpen = false })
                 TextButton(onClick = { isOpen = false }, modifier = Modifier.padding(top = 8.dp)) {
                     Text(tr("No thanks, don't ask again"), color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 }
