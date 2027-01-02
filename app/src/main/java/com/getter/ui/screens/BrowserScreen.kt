@@ -219,6 +219,7 @@ import com.getter.core.tr
 import com.getter.core.trDynamic
 import com.getter.media.DecodedPlaylists
 import com.getter.media.MediaDownloadMode
+import com.getter.media.MediaExtractor
 import com.getter.media.MediaPreferences
 import com.getter.media.MediaSniffer
 import com.getter.search.added.SourceChecker
@@ -3278,6 +3279,7 @@ fun BrowserScreen(
                             // Videos found on pages and the playlists saved for them are browsing data too.
                             MediaSniffer.clearAll()
                             DecodedPlaylists.clearAll()
+                            MediaExtractor.forgetAll(context)
                             CookieManager.getInstance().removeAllCookies(null)
                             CookieManager.getInstance().flush()
                             WebStorage.getInstance().deleteAllData()

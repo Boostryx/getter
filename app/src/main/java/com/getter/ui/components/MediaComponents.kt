@@ -265,7 +265,8 @@ fun MediaFinderSheet(
                         referer = null,
                         incognito = isIncognito,
                         inBrowser = inBrowser && isPage,
-                        pageSubtitles = if (isPage) pageSubtitles() else emptyList()
+                        pageSubtitles = if (isPage) pageSubtitles() else emptyList(),
+                        isFresh = runNonce > 0 || DownloadManagerCore.refreshingTaskId.value != null
                     ),
                     onStage = { msg -> stage = msg },
                     onPartial = showEarly

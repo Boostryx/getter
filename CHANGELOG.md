@@ -33,6 +33,7 @@ All notable changes to Getter are listed here. The format follows [Keep a Change
 - Translate a page, print it or save it as a PDF, or put it on your home screen, all in the browser's menu.
 - Fullscreen videos go on in a small window when you leave Getter.
 - Pop-ups and redirects to ads are blocked much better from the start: the list "HaGeZi Pop-Up Ads" with about 75,000 domains comes with Getter and is on for everyone.
+- Getter remembers what it found for a video link, so opening the same link again shows its qualities at once, also in the browser and after a restart. It searches again when the links have run out or you tap "Search again". Nothing is kept from Incognito tabs, and "Clear Browsing Data" deletes it.
 - Browse without a history: Settings > Browser > Keep Browsing History.
 
 ### Fixed

@@ -819,7 +819,8 @@ internal suspend fun DownloadManagerCore.tryRefreshMediaTask(task: DownloadTask)
                     cookies = task.cookies,
                     userAgent = task.userAgent,
                     referer = null,
-                    incognito = source.incognito
+                    incognito = source.incognito,
+                    isFresh = true
                 )
             )
         }
